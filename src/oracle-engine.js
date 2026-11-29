@@ -25,6 +25,54 @@ function recentRange(analysis, count=20) {
   return highs.length && lows.length ? { high: Math.max(...highs), low: Math.min(...lows) } : null;
 }
 
+
+const TIMEFRAME_WEIGHTS = { M1:1, M5:2, M15:2, H1:2, H4:3, D1:4 };
+function summarizeTimeframes(analyses, timeframes) {
+  const rows=timeframes.map(timeframe=>{
+    const analysis=analyses[timeframe];
+    const raw=String(analysis?.trend?.direction||"").toUpperCase();
+    const direction=["HAUSSIER","BAISSIER"].includes(raw)?raw:"NEUTRE";
+    return {timeframe,direction,weight:TIMEFRAME_WEIGHTS[timeframe],available:!!analysis};
+  });
+  const available=rows.filter(row=>row.available);
+  const signed=available.reduce((sum,row)=>sum+(row.direction==="HAUSSIER"?row.weight:row.direction==="BAISSIER"?-row.weight:0),0);
+  const total=available.reduce((sum,row)=>sum+row.weight,0);
+  const direction=signed>0?"HAUSSIER":signed<0?"BAISSIER":"NEUTRE";
+  return {direction,agreement:total?Math.round(Math.abs(signed)/total*100):null,available:available.length,total:rows.length,timeframes:rows};
+}
+function buildDecisionMatrix({m1,m5,m15,h1,h4,d1}) {
+  const micro=summarizeTimeframes({M1:m1,M5:m5,M15:m15},["M1","M5","M15"]);
+  const intraday=summarizeTimeframes({H1:h1,H4:h4},["H1","H4"]);
+  const daily=summarizeTimeframes({D1:d1},["D1"]);
+  const groups=[["Court terme",micro],["Intraday",intraday],["Journalier",daily]];
+  const conflicts=[];
+  for(let i=0;i<groups.length;i++)for(let j=i+1;j<groups.length;j++){
+    const [leftName,left]=groups[i], [rightName,right]=groups[j];
+    if(left.available&&right.available&&left.direction!=="NEUTRE"&&right.direction!=="NEUTRE"&&left.direction!==right.direction){
+      conflicts.push({between:[leftName,rightName],directions:[left.direction,right.direction],
+        explanation:leftName+" "+left.direction.toLowerCase()+" contre "+rightName.toLowerCase()+" "+right.direction.toLowerCase()});
+    }
+  }
+  const directional=groups.filter(([,group])=>group.available&&group.direction!=="NEUTRE");
+  const mode=conflicts.length?"CONFLIT_MULTI_HORIZON":
+    directional.length>=2&&directional.every(([,group])=>group.direction===directional[0][1].direction)?"ALIGNEMENT_MULTI_HORIZON":
+    directional.length>=2?"ALIGNEMENT_PARTIEL":"COUVERTURE_INSUFFISANTE";
+  const overall=micro.direction!=="NEUTRE"?micro.direction:intraday.direction!=="NEUTRE"?intraday.direction:daily.direction;
+  return {
+    mode, operationalBias:conflicts.length?"NEUTRE":overall,
+    groups:{shortTerm:micro,intraday,daily},
+    conflicts,
+    interpretation:conflicts.length
+      ?"Les horizons se contredisent : Oracle conserve les scénarios alternatifs et ne présente aucun biais opérationnel unique."
+      :mode==="ALIGNEMENT_MULTI_HORIZON"
+        ?"Les horizons directionnels disponibles convergent. La confirmation par le prix et les niveaux d'invalidation reste nécessaire."
+        :mode==="ALIGNEMENT_PARTIEL"
+          ?"Une partie des horizons converge, mais la couverture ou l'accord reste incomplet."
+          :"Couverture directionnelle insuffisante pour conclure entre les horizons.",
+    methodology:"Accord descriptif pondéré par horizon (M1 1, M5 2, M15 2, H1 2, H4 3, D1 4). Ce score mesure l'alignement des tendances observées, pas une probabilité ni un taux de réussite."
+  };
+}
+
 function scenarioEvidence(direction, daily, m5) {
   const dailyScenario = (daily?.scenarios || []).find(x => x.direction === direction);
   const directionalAgents = (m5?.agents || []).filter(x =>
@@ -95,6 +143,7 @@ export function buildOracleForecast({ results=[], quote=null, marketOpen=null, c
   const context={
     price, atr, m5Range:recentRange(m5), h1Range:recentRange(h1), h4Range:recentRange(h4), ready
   };
+  const decisionMatrix=buildDecisionMatrix({m1,m5,m15,h1,h4,d1});
   const directions=["HAUSSIER","BAISSIER","NEUTRE"];
   const scenarios=directions.map(direction=>{
     const evidence=scenarioEvidence(direction,dailyVision,m5Forecast);
@@ -119,6 +168,7 @@ export function buildOracleForecast({ results=[], quote=null, marketOpen=null, c
     },
     scenarioMethodology:"Classement relatif fondé sur la vision journalière et les votes M5 disponibles. Ce score n'est pas une probabilité calibrée.",
     scenarios,
+    decisionMatrix,
     liquidityContext: liquidityMap ? {
       nearestBuySide: liquidityMap.nearestBuySide?.price ?? null,
       nearestSellSide: liquidityMap.nearestSellSide?.price ?? null,

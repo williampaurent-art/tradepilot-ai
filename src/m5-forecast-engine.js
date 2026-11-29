@@ -92,7 +92,7 @@ export function forecastNextM5({ results=[], quote=null, marketOpen=null, calend
   return {
     version:"m5-forecast-v1",horizon:"PROCHAINE_BOUGIE_M5",generatedAt,
     status,direction:status==="BIAIS_DIRECTIONNEL"?direction:"NEUTRE",
-    evidenceScore:Math.round(clamp(50+raw/4,0,100)),directionalEdge:Math.round(edge*100),
+    evidenceScore:Math.round(clamp(50+raw/4,0,100)),directionalConsensus:Math.round(edge*100),directionalEdge:Math.round(edge*100),
     agentAgreement:{bullish,bearish,active:directional.filter(a=>a.available).length},
     scenarios:{bullishScore:Math.round(clamp(50+raw/4,0,100)),bearishScore:Math.round(clamp(50-raw/4,0,100)),neutralScore:Math.round((1-edge)*100)},
     reference:{lastClosedM5:last?.close??null,lastClosedM5OpenTime:lastOpenMs,lastClosedM5CloseTime:lastOpenMs===null?null:lastOpenMs+intervalMs,atr14:finite(atr)?atr:null},
