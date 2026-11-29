@@ -1,6 +1,7 @@
 import { runMultiAgentAnalysis } from "./multi-agent-engine.js";
 import { forecastNextM5 } from "./m5-forecast-engine.js";
 import { buildDailyMarketVision } from "./daily-market-vision.js";
+import { updateForecastMemory, readForecastPerformance } from "./forecast-memory.js";
 
 const CONFIG = {
   SERVICE: "TradePilot AI",
@@ -4545,6 +4546,7 @@ async function handleDashboardData(env) {
   const marketAnticipation = analyzeMarketAnticipation(results, marketOpen, calendar);
   const nextM5Forecast = forecastNextM5({ results, quote, marketOpen, calendar });
   const dailyMarketVision = buildDailyMarketVision({ results, quote, marketOpen, calendar });
+  const forecastMemory = await updateForecastMemory(env, dailyMarketVision, results, CONFIG.SYMBOL);
   const higherTrendFrames = results.filter(item =>
     ["H1", "H4", "D1"].includes(item.timeframe) &&
     item.ok === true &&
@@ -4615,6 +4617,7 @@ async function handleDashboardData(env) {
     marketAnticipation,
     nextM5Forecast,
     dailyMarketVision,
+    forecastMemory: { available: forecastMemory.available, recorded: forecastMemory.recorded === true, evaluated: forecastMemory.evaluated || 0, reason: forecastMemory.reason || null },
     economicCalendar: calendar,
     macroCrossAsset,
     execution: "AUCUN ORDRE REEL",
@@ -6532,7 +6535,7 @@ async function handleWorkerRequest(request, env) {
     ]);
     const publicApiRoutes = new Set([
       "/api/public-config", "/signal-history", "/x10",
-      "/dashboard-data", "/edge-stats", "/sniper-stats"
+      "/dashboard-data", "/edge-stats", "/sniper-stats", "/api/market-vision/performance"
     ]);
     if (request.method === "GET" && upstreamRoutes.has(path)) {
       const limited = await enforcePublicRateLimit(request, env, path, "upstream");
@@ -6634,6 +6637,10 @@ async function handleWorkerRequest(request, env) {
 
       if (path === "/dashboard-data") {
         return await handleDashboardData(env);
+      }
+
+      if (path === "/api/market-vision/performance" && request.method === "GET") {
+        return json(await readForecastPerformance(env, CONFIG.SYMBOL));
       }
 
       if (path === "/assistant-chat") {
