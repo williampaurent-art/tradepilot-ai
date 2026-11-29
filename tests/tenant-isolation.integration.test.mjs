@@ -1,11 +1,14 @@
+import { runMultiAgentAnalysis } from "../src/multi-agent-engine.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { DatabaseSync } from "node:sqlite";
 
 const workerSource = await readFile(new URL("../src/index.js", import.meta.url), "utf8");
-const workerFactorySource = workerSource.replace("export default {", "const __worker = {");
-const worker = new Function(workerFactorySource + "; return __worker;")();
+const workerFactorySource = workerSource
+  .replace('import { runMultiAgentAnalysis } from "./multi-agent-engine.js";', "")
+  .replace("export default {", "const __worker = {");
+const worker = new Function("runMultiAgentAnalysis", workerFactorySource + "; return __worker;")(runMultiAgentAnalysis);
 
 function base64url(value) {
   return Buffer.from(value).toString("base64url");

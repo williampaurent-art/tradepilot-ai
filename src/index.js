@@ -1,3 +1,5 @@
+import { runMultiAgentAnalysis } from "./multi-agent-engine.js";
+
 const CONFIG = {
   SERVICE: "TradePilot AI",
   SYMBOL: "XAUUSD",
@@ -2043,6 +2045,50 @@ async function getSignal(settings, env, recordStatistics = false) {
   };
 
   const filtered=applyEconomicFilter(result,economicContext);
+
+  // Optional shadow evaluation: disabled by default and never changes the
+  // production signal, Telegram decision, or order-execution behavior.
+  if (env.MULTI_AGENT_SHADOW_ENABLED === "true") {
+    const signalSide = filtered.signal === "ACHAT" ? "HAUSSIER"
+      : filtered.signal === "VENTE" ? "BAISSIER" : null;
+    const higherTimeframesWithDirection = frameResults.filter(frame =>
+      ["H1", "H4", "D1"].includes(frame.timeframe) &&
+      frame.ok === true &&
+      frame.analysis?.dataQuality?.ok === true &&
+      ["HAUSSIER", "BAISSIER"].includes(frame.analysis?.trend?.direction)
+    );
+    const alignedHigherTimeframes = signalSide && higherTimeframesWithDirection.length
+      ? higherTimeframesWithDirection.filter(frame => frame.analysis.trend.direction === signalSide).length
+      : null;
+    filtered.multiAgentShadow = runMultiAgentAnalysis({
+      symbol: CONFIG.SYMBOL,
+      timeframes: {
+        M1: { ok: true, dataQuality: quality.M1 },
+        M5: { ok: true, dataQuality: quality.M5 },
+        M15: { ok: true, dataQuality: quality.M15 }
+      },
+      liveQuote: {
+        quoteAgeSeconds: liveQuote?.quoteAgeSeconds,
+        spread: liveQuote?.spread
+      },
+      analysis: {
+        direction: filtered.signal,
+        signal: filtered.signal,
+        alertLevel: filtered.alertLevel,
+        score: filtered.score,
+        alignedHigherTimeframes,
+        evidence: filtered.reasons || []
+      },
+      riskChecks: filtered.riskChecks || {},
+      tradePlan: filtered.tradePlan || {},
+      liveTrading: false
+    }, {
+      minimumScore: 75,
+      maxQuoteAgeSeconds: CONFIG.LIVE_QUOTE_MAX_AGE_SECONDS,
+      maxSpreadToAtrRatio: 0.30
+    });
+  }
+
   return recordStatistics
     ? await updateSniperStatistics(env,filtered,m1,settings)
     : filtered;
