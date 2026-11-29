@@ -76,7 +76,7 @@ function buildScenario(direction, context) {
   };
 }
 
-export function buildOracleForecast({ results=[], quote=null, marketOpen=null, calendar=null, m5Forecast=null, dailyVision=null, now=Date.now() }={}) {
+export function buildOracleForecast({ results=[], quote=null, marketOpen=null, calendar=null, m5Forecast=null, dailyVision=null, liquidityMap=null, now=Date.now() }={}) {
   const m1=usable(results,"M1"), m5=usable(results,"M5"), m15=usable(results,"M15");
   const h1=usable(results,"H1"), h4=usable(results,"H4"), d1=usable(results,"D1");
   const last=lastClosed(m5), price=finite(quote?.mid) ? quote.mid : last?.close ?? null;
@@ -117,6 +117,14 @@ export function buildOracleForecast({ results=[], quote=null, marketOpen=null, c
     },
     scenarioMethodology:"Classement relatif fondé sur la vision journalière et les votes M5 disponibles. Ce score n'est pas une probabilité calibrée.",
     scenarios,
+    liquidityContext: liquidityMap ? {
+      nearestBuySide: liquidityMap.nearestBuySide?.price ?? null,
+      nearestSellSide: liquidityMap.nearestSellSide?.price ?? null,
+      reversalDirection: liquidityMap.reversalHunter?.direction || "NEUTRE",
+      reversalStage: liquidityMap.reversalHunter?.stage || "INDETERMINE",
+      reversalScore: liquidityMap.reversalHunter?.score ?? 0,
+      confirmationTimeframes: liquidityMap.reversalHunter?.structureConfirmations || []
+    } : null,
     agentCoverage:{available:agentCount,total:Array.isArray(m5Forecast?.agents)?m5Forecast.agents.length:0},
     dataCoverage:{availableTimeframes:availableFrames,quoteAgeSeconds:finite(quote?.quoteAgeSeconds)?quote.quoteAgeSeconds:null},
     blockers,
