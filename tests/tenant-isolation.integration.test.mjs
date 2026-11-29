@@ -1,6 +1,7 @@
 import { runMultiAgentAnalysis } from "../src/multi-agent-engine.js";
 import { forecastNextM5 } from "../src/m5-forecast-engine.js";
 import { buildDailyMarketVision } from "../src/daily-market-vision.js";
+import { updateForecastMemory, readForecastPerformance } from "../src/forecast-memory.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
@@ -11,8 +12,9 @@ const workerFactorySource = workerSource
   .replace('import { runMultiAgentAnalysis } from "./multi-agent-engine.js";', "")
   .replace('import { forecastNextM5 } from "./m5-forecast-engine.js";', "")
   .replace('import { buildDailyMarketVision } from "./daily-market-vision.js";', "")
+  .replace('import { updateForecastMemory, readForecastPerformance } from "./forecast-memory.js";', "")
   .replace("export default {", "const __worker = {");
-const worker = new Function("runMultiAgentAnalysis", "forecastNextM5", "buildDailyMarketVision", workerFactorySource + "; return __worker;")(runMultiAgentAnalysis, forecastNextM5, buildDailyMarketVision);
+const worker = new Function("runMultiAgentAnalysis", "forecastNextM5", "buildDailyMarketVision", "updateForecastMemory", "readForecastPerformance", workerFactorySource + "; return __worker;")(runMultiAgentAnalysis, forecastNextM5, buildDailyMarketVision, updateForecastMemory, readForecastPerformance);
 
 function base64url(value) {
   return Buffer.from(value).toString("base64url");
@@ -74,7 +76,8 @@ test("D1 migrations apply and authenticated customers cannot read or mutate anot
       "0003_bot_cron_rotation.sql",
       "0004_client_portal.sql",
       "0005_broker_promotions.sql",
-      "0006_partner_conversions.sql"
+      "0006_partner_conversions.sql",
+      "0007_market_vision_memory.sql"
     ]) {
       const sql = await readFile(new URL("../migrations/" + name, import.meta.url), "utf8");
       db.exec(sql);
