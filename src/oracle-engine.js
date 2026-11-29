@@ -115,7 +115,7 @@ export function buildOracleForecast({ results=[], quote=null, marketOpen=null, c
       intraday:{ timeframes:["M15","H1"], minutes:[15,60,240], status:m15&&h1?"AVAILABLE":"PARTIAL" },
       daily:{ timeframes:["H4","D1"], minutes:[240,1440], status:h4&&d1?"AVAILABLE":"PARTIAL" }
     },
-    scenarioMethodology:"Classement relatif fondé sur la vision journalière et les votes M5 disponibles. Aucun score n'est une probabilité calibrée.",
+    scenarioMethodology:"Classement relatif fondé sur la vision journalière et les votes M5 disponibles. Ce score n'est pas une probabilité calibrée.",
     scenarios,
     agentCoverage:{available:agentCount,total:Array.isArray(m5Forecast?.agents)?m5Forecast.agents.length:0},
     dataCoverage:{availableTimeframes:availableFrames,quoteAgeSeconds:finite(quote?.quoteAgeSeconds)?quote.quoteAgeSeconds:null},
