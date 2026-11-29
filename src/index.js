@@ -1,7 +1,7 @@
 import { runMultiAgentAnalysis } from "./multi-agent-engine.js";
 import { forecastNextM5 } from "./m5-forecast-engine.js";
 import { buildDailyMarketVision } from "./daily-market-vision.js";
-import { updateForecastMemory, readForecastPerformance } from "./forecast-memory.js";
+import { updateForecastMemory, readForecastPerformance, readForecastLearningProfile } from "./forecast-memory.js";
 import { buildOracleForecast, recordOracleSnapshot, readLatestOracleForecast } from "./oracle-engine.js";
 import { buildLiquidityMap } from "./liquidity-engine.js";
 import { buildOracleFutureRadar } from "./oracle-future-radar.js";
@@ -465,7 +465,8 @@ async function handleCryptoOracleMarket(env) {
   catch (error) { quoteError = String(error?.message || error); }
   const marketOpen = quote ? true : null;
   const calendar = { configured: false, stale: true, status: "NOT_APPLICABLE_CRYPTO", events: [], riskLevel: "UNKNOWN" };
-  const nextM5Forecast = forecastNextM5({ results, quote, marketOpen, calendar });
+  const learningProfile = await readForecastLearningProfile(env, "BTCUSD");
+  const nextM5Forecast = forecastNextM5({ results, quote, marketOpen, calendar, learningProfile });
   const dailyMarketVision = buildDailyMarketVision({ results, quote, marketOpen, calendar });
   const liquidityMap = buildLiquidityMap({ results, quote, marketOpen, instrument: "BTCUSD" });
   const oracleFutureRadar = buildOracleFutureRadar({ results, quote, marketOpen, dailyVision: dailyMarketVision, liquidityMap, instrument: "BTCUSD" });
@@ -4675,7 +4676,8 @@ async function handleDashboardData(env) {
   const setupConfluence = analyzeSetupConfluence(results, marketOpen);
   const reversalMultiTimeframe = analyzeReversalMultiTimeframe(results, marketOpen);
   const marketAnticipation = analyzeMarketAnticipation(results, marketOpen, calendar);
-  const nextM5Forecast = forecastNextM5({ results, quote, marketOpen, calendar });
+  const learningProfile = await readForecastLearningProfile(env, CONFIG.SYMBOL);
+  const nextM5Forecast = forecastNextM5({ results, quote, marketOpen, calendar, learningProfile });
   const dailyMarketVision = buildDailyMarketVision({ results, quote, marketOpen, calendar });
   const forecastMemory = await updateForecastMemory(env, dailyMarketVision, results, CONFIG.SYMBOL, nextM5Forecast);
   const liquidityMap = buildLiquidityMap({ results, quote, marketOpen, instrument: CONFIG.SYMBOL });

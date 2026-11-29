@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { updateForecastMemory, readForecastPerformance } from "../src/forecast-memory.js";
+import { updateForecastMemory, readForecastPerformance, readForecastLearningProfile } from "../src/forecast-memory.js";
 
 const candle=(time,close)=>({time,open:close-0.1,high:close+0.2,low:close-0.2,close});
 const baseTime=1_800_000_000_000;
@@ -101,6 +101,11 @@ test("performance reports neutral counts and four-hour sample",async()=>{
   assert.equal(result.forecasts.neutral,1);
   assert.equal(result.horizons["240"].directionalAccuracy,null);
   assert.equal(result.horizons["1440"].directionalAccuracy,null);
+  assert.equal(result.horizons["15"].reliabilityLevel,"ECHANTILLON_INSUFFISANT");
+  assert.equal(result.horizons["15"].reliabilityLabel,"Données insuffisantes (<30)");
+  assert.equal(result.learningStatus.minimumProvisionalSample,30);
+  assert.equal(result.learningStatus.minimumValidatedSample,100);
+  assert.equal(result.learningStatus.validatedHorizons,0);
   assert.match(result.methodology,/première clôture H1/);
 });
 
@@ -108,4 +113,27 @@ test("missing D1 binding fails closed without throwing",async()=>{
   const result=await updateForecastMemory({},vision,results());
   assert.equal(result.available,false);
   assert.equal(result.reason,"D1_BINDING_UNAVAILABLE");
+});
+
+
+test("rolling learning profile is instrument-scoped and waits for 30 outcomes", async()=>{
+  const DB={
+    prepare(sql){
+      assert.match(sql,/WHERE f\.instrument=\?/);
+      assert.match(sql,/rn<=200/);
+      return {bind(instrument){assert.equal(instrument,"BTCUSD");return {async all(){return {results:[
+        {agent_name:"Trend & régime",horizon_minutes:15,evaluated:29,correct:23},
+        {agent_name:"Momentum RSI",horizon_minutes:15,evaluated:40,correct:30}
+      ]};}};}};
+    }
+  };
+  const profile=await readForecastLearningProfile({DB},"BTCUSD");
+  assert.equal(profile.available,true);
+  const trend=profile.agents.find(x=>x.name==="Trend & régime");
+  const momentum=profile.agents.find(x=>x.name==="Momentum RSI");
+  assert.equal(trend.eligible,false);
+  assert.equal(trend.weight,1);
+  assert.equal(momentum.eligible,true);
+  assert.equal(momentum.accuracy,75);
+  assert.equal(momentum.weight,1.25);
 });
