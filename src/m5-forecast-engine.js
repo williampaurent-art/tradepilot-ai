@@ -83,10 +83,11 @@ export function forecastNextM5({ results=[], quote=null, marketOpen=null, calend
   const currentCloseMs=currentOpenMs+intervalMs;
   const targetOpenMs=last&&lastOpenMs!==null&&liveReference?currentCloseMs:null;
   const targetCloseMs=targetOpenMs===null?null:targetOpenMs+intervalMs;
-  const targetDirection=status==="BIAIS_DIRECTIONNEL"?direction:"NEUTRE";
-  const targetDistance=finite(atr)&&atr>0?atr*0.5:null;
-  const targetPrice=targetDirection==="HAUSSIER"&&finite(last?.close)&&finite(targetDistance)?last.close+targetDistance:
-    targetDirection==="BAISSIER"&&finite(last?.close)&&finite(targetDistance)?last.close-targetDistance:null;
+  // Continuous score-weighted close projection, never presented as a guaranteed target.
+  const normalizedVote=totalWeight>0?clamp(raw/totalWeight,-1,1):0;
+  const targetDirection=status==="BIAIS_DIRECTIONNEL"?direction:(normalizedVote>0.08?"HAUSSIER":normalizedVote< -0.08?"BAISSIER":"NEUTRE");
+  const targetDistance=finite(atr)&&atr>0?atr*0.5*normalizedVote:null;
+  const targetPrice=liveReference&&finite(last?.close)&&finite(targetDistance)?last.close+targetDistance:null;
   const targetBand=finite(targetPrice)&&finite(atr)?{low:targetPrice-atr*0.25,high:targetPrice+atr*0.25}:null;
   return {
     version:"m5-forecast-v1",horizon:"PROCHAINE_BOUGIE_M5",generatedAt,
@@ -96,7 +97,7 @@ export function forecastNextM5({ results=[], quote=null, marketOpen=null, calend
     scenarios:{bullishScore:Math.round(clamp(50+raw/4,0,100)),bearishScore:Math.round(clamp(50-raw/4,0,100)),neutralScore:Math.round((1-edge)*100)},
     reference:{lastClosedM5:last?.close??null,lastClosedM5OpenTime:lastOpenMs,lastClosedM5CloseTime:lastOpenMs===null?null:lastOpenMs+intervalMs,atr14:finite(atr)?atr:null},
     targetCandle:{timeframe:"M5",openTime:targetOpenMs,closeTime:targetCloseMs,currentOpenTime:currentOpenMs,currentCloseTime:currentCloseMs,lastClosedOpenTime:lastOpenMs,lastClosedCloseTime:lastOpenMs===null?null:lastOpenMs+intervalMs,alignmentOffsetMs,status:targetOpenMs!==null?"PROCHAINE_BOUGIE_HORODATEE":"HORAIRE_INDISPONIBLE",basis:"Fenêtres alignées sur l’horodatage des bougies de la source, et non sur une supposition de fuseau horaire."},
-    targetPrice:{direction:targetDirection,price:finite(targetPrice)?Number(targetPrice.toFixed(5)):null,range:targetBand?{low:Number(targetBand.low.toFixed(5)),high:Number(targetBand.high.toFixed(5))}:null,basis:"Projection indicative = 0,5 × ATR(14) depuis la dernière clôture M5 ; fourchette ±0,25 × ATR. Ce n'est pas une prédiction calibrée ni une cible de liquidité."},
+    targetPrice:{direction:targetDirection,price:finite(targetPrice)?Number(targetPrice.toFixed(5)):null,range:targetBand?{low:Number(targetBand.low.toFixed(5)),high:Number(targetBand.high.toFixed(5))}:null,basis:"Projection centrale pondérée par le score directionnel des agents, amplitude plafonnée à ±0,5 × ATR(14) depuis la dernière clôture M5 ; fourchette ±0,25 × ATR. Si le biais est faible, la projection reste neutre. Ce n'est pas une prédiction calibrée ni une cible de liquidité."},
     learning:{status:appliedLearning.length?"ADAPTATION_ACTIVE":learningProfile?.available?"COLLECTE_INSUFFISANTE":"MEMOIRE_INDISPONIBLE",instrument:learningProfile?.instrument||null,method:"Pondération bornée des votes M5 selon la précision directionnelle historique à 15 min, uniquement après 30 évaluations par agent et par actif.",adjustments:appliedLearning},
     agents,blockers:[...(!m1?["M1 indisponible"]:[]),...(!m5?["M5 indisponible"]:[]),...(!m15?["M15 indisponible"]:[]),...(marketOpen!==true?["Marché/cotation live non confirmé"]:[]),...(!guard?.available?["Contrôle spread/fraîcheur/annonce non validé"]:[])],
     disclaimer:"Scores heuristiques, pas des probabilités calibrées. Prévision observationnelle sur bougies clôturées. Aucun ordre réel."
