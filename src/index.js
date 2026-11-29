@@ -3159,6 +3159,26 @@ function applyUltraPrecisionPolicy(signal) {
 
 async function scheduledCheck(env) {
   await saveCronStatus(env, "RUNNING");
+  let oracleCron = { ok: false, status: "NOT_RUN" };
+  try {
+    // Reuse the production dashboard analysis pipeline so the Oracle runs from
+    // the same validated multi-timeframe data as the interactive dashboard.
+    // The D1 unique key prevents duplicate snapshots within the same closed M5 candle.
+    const dashboardResponse = await handleDashboardData(env);
+    const dashboard = await dashboardResponse.json();
+    oracleCron = {
+      ok: dashboard.ok === true,
+      status: dashboard.oracleForecast?.status || "UNAVAILABLE",
+      recorded: dashboard.oracleMemory?.recorded === true,
+      reason: dashboard.oracleMemory?.reason || null,
+      generatedAt: dashboard.oracleForecast?.generatedAt || dashboard.generatedAt || null,
+      blockers: dashboard.oracleForecast?.blockers || []
+    };
+    await writeKV(env, "oracle_cron_status", oracleCron, 7 * 86400);
+  } catch (error) {
+    oracleCron = { ok: false, status: "ERROR", reason: String(error?.message || error), generatedAt: new Date().toISOString() };
+    await writeKV(env, "oracle_cron_status", oracleCron, 7 * 86400);
+  }
   const customerBotExecution = await processActiveCustomerBots(env);
   await writeKV(env, "customer_bot_cron", customerBotExecution, 7 * 86400);
 
