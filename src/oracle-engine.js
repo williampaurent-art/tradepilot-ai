@@ -159,9 +159,9 @@ export async function readLatestOracleForecast(db, instrument="XAUUSD") {
     const row=await db.prepare(`
       SELECT forecast_id,created_at,payload_json
       FROM oracle_forecast_snapshots
-      WHERE instrument='XAUUSD'
-      ORDER BY anchor_time_ms DESC LIMIT 1
-    `).first();
+      WHERE instrument=?
+       ORDER BY anchor_time_ms DESC LIMIT 1
+    `).bind(instrument).first();
     if (!row) return {ok:true,available:true,forecast:null};
     return {ok:true,available:true,forecastId:row.forecast_id,createdAt:row.created_at,forecast:JSON.parse(row.payload_json)};
   } catch(error) {
