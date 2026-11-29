@@ -13,6 +13,7 @@ function snapshot(overrides = {}) {
     liveQuote: { quoteAgeSeconds: 2, spread: 0.2 },
     analysis: {
       direction: "BUY",
+      alertLevel: "CONFIRMED",
       score: 82,
       alignedHigherTimeframes: 2,
       atr: 2,
@@ -32,6 +33,13 @@ test("scanner blocks missing or stale market data", () => {
   assert.deepEqual(scannerAgent(missing).missingTimeframes, ["M5"]);
 });
 
+test("analyst requires an explicitly confirmed setup", () => {
+  const early = snapshot({ analysis: { ...snapshot().analysis, alertLevel: "EARLY" } });
+  assert.equal(analystAgent(early).status, "INSUFFICIENT");
+  const noAlertLevel = snapshot({ analysis: { ...snapshot().analysis, alertLevel: undefined } });
+  assert.equal(analystAgent(noAlertLevel).status, "INSUFFICIENT");
+});
+
 test("analyst consumes upstream direction and evidence without fabricating a bias", () => {
   assert.equal(analystAgent(snapshot()).direction, "BUY");
   assert.equal(analystAgent(snapshot({ analysis: { score: 90 } })).direction, "NEUTRAL");
@@ -43,6 +51,13 @@ test("brain requires explicit alignment and a score above threshold", () => {
   assert.ok(good.consensusScore >= 75);
   const missingAlignment = brainAgent(analystAgent(snapshot({ analysis: { direction: "BUY", score: 90 } })));
   assert.equal(missingAlignment.status, "NO_CONSENSUS");
+});
+
+test("risk agent fails closed when spread or ATR data is missing", () => {
+  const market = snapshot({ liveQuote: { quoteAgeSeconds: 2 }, analysis: { ...snapshot().analysis, atr: null } });
+  const result = riskAgent(market, scannerAgent(market));
+  assert.equal(result.approved, false);
+  assert.ok(result.reasons.some(reason => reason.includes("spread ou ATR")));
 });
 
 test("risk agent fails closed when any critical check is missing", () => {
