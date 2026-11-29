@@ -1,4 +1,5 @@
 import { runMultiAgentAnalysis } from "../src/multi-agent-engine.js";
+import { forecastNextM5 } from "../src/m5-forecast-engine.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
@@ -7,8 +8,9 @@ import { DatabaseSync } from "node:sqlite";
 const workerSource = await readFile(new URL("../src/index.js", import.meta.url), "utf8");
 const workerFactorySource = workerSource
   .replace('import { runMultiAgentAnalysis } from "./multi-agent-engine.js";', "")
+  .replace('import { forecastNextM5 } from "./m5-forecast-engine.js";', "")
   .replace("export default {", "const __worker = {");
-const worker = new Function("runMultiAgentAnalysis", workerFactorySource + "; return __worker;")(runMultiAgentAnalysis);
+const worker = new Function("runMultiAgentAnalysis", "forecastNextM5", workerFactorySource + "; return __worker;")(runMultiAgentAnalysis, forecastNextM5);
 
 function base64url(value) {
   return Buffer.from(value).toString("base64url");
