@@ -1,0 +1,43 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { buildDailyMarketVision } from "../src/daily-market-vision.js";
+
+const candleSeries = (count, start, step) => Array.from({length:count},(_,i)=>({
+  time: 1_800_000_000_000+i*300_000,
+  open:start+i*step, high:start+i*step+1, low:start+i*step-0.4,
+  close:start+i*step+0.7
+}));
+const frame = (timeframe, direction) => ({
+  timeframe, ok:true, analysis:{
+    dataQuality:{ok:true}, trend:{direction},
+    indicators:{rsi14: direction==="HAUSSIER"?62:38},
+    volatility:{status:"NORMAL"},
+    candles:candleSeries(timeframe==="H1"?40:timeframe==="H4"?20:60,2000,direction==="HAUSSIER"?0.2:-0.2)
+  }
+});
+
+test("daily vision creates a revisable bullish intraday scenario with fresh data",()=>{
+  const results=["M5","M15","H1","H4","D1"].map(tf=>frame(tf,"HAUSSIER"));
+  const vision=buildDailyMarketVision({results,quote:{mid:2010,quoteAgeSeconds:2},marketOpen:true,calendar:{riskLevel:"FAIBLE",stale:false},now:1800000000000});
+  assert.equal(vision.status,"SCENARIO_PROVISOIRE");
+  assert.equal(vision.bias,"HAUSSIER");
+  assert.equal(vision.horizon,"INTRADAY_REVISABLE");
+  assert.equal(vision.path.length,3);
+  assert.match(vision.note,/pas des probabilités calibrées/i);
+});
+
+test("daily vision fails closed when H1 context or fresh live quote is missing",()=>{
+  const results=["M5","M15"].map(tf=>frame(tf,"BAISSIER"));
+  const vision=buildDailyMarketVision({results,quote:null,marketOpen:null});
+  assert.equal(vision.status,"OBSERVATION_SEULEMENT");
+  assert.equal(vision.bias,"NEUTRE");
+  assert.deepEqual(vision.path,[]);
+  assert.ok(vision.blockers.includes("Historique H1 fiable indisponible"));
+  assert.ok(vision.blockers.includes("Cotation live absente ou périmée"));
+});
+
+test("daily vision treats stale event context as unknown rather than inventing event risk",()=>{
+  const results=["M5","M15","H1"].map(tf=>frame(tf,"NEUTRE"));
+  const vision=buildDailyMarketVision({results,quote:{mid:2000,quoteAgeSeconds:3},marketOpen:true,calendar:{riskLevel:"FENETRE_ANNONCE",stale:true}});
+  assert.equal(vision.blockers.includes("Fenêtre d'annonce économique active"),false);
+});
