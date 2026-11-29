@@ -116,7 +116,8 @@ export function buildDailyMarketVision({ results=[], quote=null, marketOpen=null
   return {
     version:"daily-market-vision-v1",
     status:ready ? (bias==="NEUTRE"?"SCENARIO_A_CONSTRUIRE":"SCENARIO_PROVISOIRE") : "OBSERVATION_SEULEMENT",
-    horizon:"INTRADAY_REVISABLE",
+    horizon:"NEXT_24H_REVISABLE",
+    horizonMinutes:1440,
     generatedAt:new Date(now).toISOString(),
     bias:ready?bias:"NEUTRE",
     phase,
