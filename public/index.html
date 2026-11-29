@@ -287,10 +287,20 @@ body.focus-mode .mainnav a[href="#macro-view"]{opacity:.42}
 }
 
 .mainnav a.bot-builder-tab{color:#1b160d;background:linear-gradient(135deg,#ffe09a,#e6b957);border-color:#f3c86b;box-shadow:0 5px 18px rgba(243,200,107,.16)}.mainnav a.bot-builder-tab:hover{color:#1b160d;background:#ffe09a;border-color:#ffe09a}
-.agent-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}.agent-card{background:#0b1422;border:1px solid #263650;border-radius:12px;padding:13px;min-width:0}.agent-card h3{font-size:12px;margin:0 0 7px}.agent-status{font-size:11px;font-weight:850;letter-spacing:.5px;margin-bottom:8px}.agent-status.ready{color:#42d6a0}.agent-status.blocked{color:#ffb86b}.agent-status.wait{color:#91a1b9}.agent-detail{font-size:11px;color:#aab8ca;line-height:1.55}.agent-consensus{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-top:12px;padding:12px;background:#0b1422;border:1px solid #263650;border-radius:11px}@media(max-width:900px){.agent-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:520px){.agent-grid{grid-template-columns:1fr 1fr}.agent-card{padding:10px}.agent-consensus{align-items:flex-start}}</style></head>
+.agent-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}.agent-card{background:#0b1422;border:1px solid #263650;border-radius:12px;padding:13px;min-width:0}.agent-card h3{font-size:12px;margin:0 0 7px}.agent-status{font-size:11px;font-weight:850;letter-spacing:.5px;margin-bottom:8px}.agent-status.ready{color:#42d6a0}.agent-status.blocked{color:#ffb86b}.agent-status.wait{color:#91a1b9}.agent-detail{font-size:11px;color:#aab8ca;line-height:1.55}.agent-consensus{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-top:12px;padding:12px;background:#0b1422;border:1px solid #263650;border-radius:11px}@media(max-width:900px){.agent-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:520px){.agent-grid{grid-template-columns:1fr 1fr}.agent-card{padding:10px}.agent-consensus{align-items:flex-start}}
+/* M5 next-candle forecast */
+.m5-hero{display:grid;grid-template-columns:1fr 1.4fr;gap:14px;padding:17px;border:1px solid rgba(105,217,237,.2);border-radius:13px;background:linear-gradient(115deg,rgba(17,35,53,.95),rgba(10,20,34,.95))}
+.m5-direction{font-size:clamp(20px,3vw,30px);font-weight:950;letter-spacing:-.7px;margin:6px 0}.m5-direction.bull{color:var(--green)}.m5-direction.bear{color:var(--red)}.m5-direction.neutral{color:var(--gold)}
+.m5-kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.m5-kpis>div{padding:10px;border:1px solid var(--line);border-radius:10px;background:rgba(4,12,22,.45)}.m5-kpis label{display:block;color:var(--muted);font-size:9px;text-transform:uppercase;letter-spacing:.6px}.m5-kpis strong{display:block;font-size:19px;margin-top:5px}
+.m5-scenarios{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin-top:12px}.m5-scenarios>div{padding:11px;border:1px solid var(--line);border-radius:10px;background:#0b1422}.m5-scenarios span{font-size:10px;color:var(--muted)}.m5-scenarios strong{float:right;font-size:12px}.m5-scenarios i{display:block;height:5px;background:#263650;border-radius:8px;margin-top:10px;overflow:hidden}.m5-scenarios i b{display:block;height:100%;width:0;background:var(--cyan);border-radius:8px}
+.m5-reference{display:flex;gap:18px;flex-wrap:wrap;margin:12px 0 17px;color:var(--muted);font-size:11px}.m5-reference strong{color:var(--text)}.m5-agent-heading{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px}.m5-agent-heading strong{font-size:13px}
+.m5-agent-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}.m5-agent{padding:12px;border:1px solid var(--line);border-radius:11px;background:#0b1422;min-width:0}.m5-agent-top{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}.m5-agent h3{font-size:11px;margin:0 0 7px}.m5-agent-score{font-size:12px;font-weight:900;white-space:nowrap}.m5-agent-state{font-size:9px;font-weight:850;letter-spacing:.5px;margin-bottom:7px}.m5-agent-state.ok{color:var(--green)}.m5-agent-state.off{color:var(--gold)}.m5-agent-evidence{font-size:10px;color:#aab8ca;line-height:1.55}.m5-blockers{margin-top:12px;padding:11px;border:1px solid rgba(243,200,107,.2);border-radius:10px;background:rgba(42,34,19,.35);font-size:11px;color:#e8d7aa;line-height:1.6}.m5-disclaimer{margin-top:10px;line-height:1.6}
+@media(max-width:850px){.m5-agent-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.m5-hero{grid-template-columns:1fr}}
+@media(max-width:520px){.m5-kpis{gap:6px}.m5-kpis>div{padding:8px}.m5-kpis strong{font-size:15px}.m5-scenarios{gap:6px}.m5-scenarios>div{padding:8px}.m5-agent-grid{grid-template-columns:1fr}.m5-reference{gap:8px 14px}.m5-agent-heading{align-items:flex-start;flex-direction:column}}
+</style></head>
 <body><main class="wrap">
 <header class="top"><div class="brand"><div class="logo">T</div><div><h1>TradePilot AI</h1><div class="sub">MARKET INTELLIGENCE · XAUUSD</div></div></div><div class="topright"><span class="pill"><i id="statusDot" class="dot"></i><span id="marketStatus">Vérification du marché</span></span><button class="btn" id="focusToggle" type="button" aria-pressed="false">◈ Vue cockpit</button><button class="btn primary" id="refresh">↻ Actualiser</button></div></header>
-<nav class="mainnav" aria-label="Navigation principale"><a href="/portal.html">ESPACE CLIENT</a><a class="bot-builder-tab" href="/builder.html" aria-label="Créer un bot de trading" title="Créer un bot de trading">＋ CRÉER MON BOT</a><a href="/bots.html" aria-label="Consulter mes bots" title="Consulter mes bots">MES BOTS</a><a href="#market-view">Vue d’ensemble</a><a href="#marketAlert">Alertes marché</a><a href="#multi-agent">Multi-Agent</a><a href="#timeframe-view">Multi-timeframe</a><a href="#deep-analysis">Analyse technique</a><a href="#macro-view">Macro & actualités</a><a href="#assistantPanel">Assistant IA</a><a href="#operations">Centre de contrôle</a></nav>
+<nav class="mainnav" aria-label="Navigation principale"><a href="/portal.html">ESPACE CLIENT</a><a class="bot-builder-tab" href="/builder.html" aria-label="Créer un bot de trading" title="Créer un bot de trading">＋ CRÉER MON BOT</a><a href="/bots.html" aria-label="Consulter mes bots" title="Consulter mes bots">MES BOTS</a><a href="#market-view">Vue d’ensemble</a><a href="#marketAlert">Alertes marché</a><a href="#multi-agent">Multi-Agent</a><a href="#m5-forecast">Prévision M5 · 12 agents</a><a href="#timeframe-view">Multi-timeframe</a><a href="#deep-analysis">Analyse technique</a><a href="#macro-view">Macro & actualités</a><a href="#assistantPanel">Assistant IA</a><a href="#operations">Centre de contrôle</a></nav>
 <section class="section card" id="bot-builder-entry" style="display:flex;align-items:center;justify-content:space-between;gap:18px;flex-wrap:wrap;border-color:rgba(243,200,107,.48);background:linear-gradient(110deg,rgba(39,33,22,.92),rgba(17,26,42,.98) 65%)">
  <div style="min-width:220px;flex:1">
   <div class="exec-kicker">NOUVEAU · BOT BUILDER</div>
@@ -332,6 +342,32 @@ body.focus-mode .mainnav a[href="#macro-view"]{opacity:.42}
  </div>
  <div class="agent-consensus"><div><div class="eyebrow">DÉCISION COLLECTIVE</div><strong id="agentDecision">ATTENTE DES DONNÉES</strong><div id="agentReasons" class="agent-detail">Aucune décision n'est émise avant validation des cinq étapes.</div></div><span class="pill">LIVE TRADING : OFF · AUCUN ORDRE RÉEL</span></div>
  <div class="hint" style="margin-top:10px">Cette première version affiche les contrôles réellement disponibles. Elle ne transforme pas les scores descriptifs en signal confirmé et n'intervient pas dans les alertes Telegram existantes.</div>
+
+</section>
+
+<section id="m5-forecast" class="section card">
+ <div class="sectionhead">
+  <div><h2>Anticipation de la prochaine bougie · M5</h2><div class="hint">12 agents spécialisés · lecture des bougies clôturées · horizon : prochaine bougie de 5 minutes</div></div>
+  <span id="m5ForecastUpdated" class="hint">En attente des données</span>
+ </div>
+ <div class="m5-hero">
+  <div><div class="eyebrow">SCÉNARIO DOMINANT</div><div id="m5Direction" class="m5-direction">OBSERVATION EN COURS</div><div id="m5Status" class="hint">Le moteur attend les données nécessaires.</div></div>
+  <div class="m5-kpis">
+   <div><label>Score d’évidence</label><strong id="m5Evidence">—</strong></div>
+   <div><label>Avantage directionnel</label><strong id="m5Edge">—</strong></div>
+   <div><label>Agents actifs</label><strong id="m5Agreement">—</strong></div>
+  </div>
+ </div>
+ <div class="m5-scenarios">
+  <div><span>Scénario haussier</span><strong id="m5Bull">—</strong><i><b id="m5BullBar"></b></i></div>
+  <div><span>Scénario baissier</span><strong id="m5Bear">—</strong><i><b id="m5BearBar"></b></i></div>
+  <div><span>Scénario neutre</span><strong id="m5Neutral">—</strong><i><b id="m5NeutralBar"></b></i></div>
+ </div>
+ <div class="m5-reference"><span>Dernière clôture M5 : <strong id="m5LastClose">—</strong></span><span>ATR 14 : <strong id="m5Atr">—</strong></span><span>Horizon : <strong>5 minutes</strong></span></div>
+ <div class="m5-agent-heading"><strong>Les 12 agents d’analyse</strong><span class="hint">Score signé : biais haussier (+) / baissier (−)</span></div>
+ <div id="m5AgentGrid" class="m5-agent-grid"><div class="hint">Chargement des agents…</div></div>
+ <div id="m5Blockers" class="m5-blockers">Les contrôles de disponibilité seront affichés ici.</div>
+ <div class="hint m5-disclaimer">Important : les scores sont des indices heuristiques, pas des probabilités calibrées ni une garantie de prédiction. Ce moteur observe uniquement et ne passe aucun ordre réel ; les alertes Telegram existantes restent inchangées.</div>
 </section>
 
 <section id="operations" class="section card">
@@ -392,7 +428,7 @@ body.focus-mode .mainnav a[href="#macro-view"]{opacity:.42}
 <footer class="foot">TRADEPILOT AI · MARKET INTELLIGENCE · Interface <span id="uiVersion">2026.11.10.2</span> · Horodatages affichés selon disponibilité réelle.</footer>
 </main>
 <script src="/session.js"></script><script>
-const UI_VERSION="2026.11.10.9";
+const UI_VERSION="2026.11.29.1";
 const API=location.origin,$=id=>document.getElementById(id);let snapshot=null,selected="M15",chartWindow=90,chartLevelsOn=true,chartRangeOn=true,chartHoverIndex=null,chartGeometry=null;
 const versionNode=$("uiVersion");if(versionNode)versionNode.textContent=UI_VERSION;
 const fmt=(v,d=2)=>v!==null&&v!==undefined&&Number.isFinite(Number(v))?Number(v).toLocaleString("fr-FR",{minimumFractionDigits:d,maximumFractionDigits:d}):"Indisponible";
@@ -915,7 +951,30 @@ function renderMultiAgent(data){
  grid.innerHTML=defs.map(([key,title,description])=>{const a=result?.agents?.[key]||{},s=a.status||"UNAVAILABLE",cls=["READY","ANALYZED","CONSENSUS","APPROVED","CONFIRMED"].includes(s)?"ready":["BLOCKED","INSUFFICIENT","NO_CONSENSUS"].includes(s)?"blocked":"wait",reasons=[...(a.reasons||[]),...(a.missingTimeframes?.length?["Unités manquantes : "+a.missingTimeframes.join(", ")]:[])],meta=key==="scanner"?(result?.context?.availableTimeframes||[]).join(" · ")||"Aucune unité exploitable":key==="analyst"?(a.direction&&a.direction!=="NEUTRAL"?"Direction : "+a.direction:"Aucun sens confirmé")+(a.score!=null?" · Score "+a.score:""):key==="brain"?(a.consensusScore!=null?"Consensus : "+a.consensusScore+"/100":"Consensus non établi"):key==="risk"?"Exécution réelle : désactivée":(a.signal||"Aucun signal confirmé");return '<article class="agent-card"><h3>'+esc(title)+'</h3><div class="agent-status '+cls+'">'+esc(labels[s]||s)+'</div><div class="agent-detail">'+esc(description)+'</div><div class="agent-detail" style="margin-top:7px">'+esc(meta)+'</div>'+(reasons.length?'<div class="agent-detail" style="margin-top:7px;color:#e8c58a">'+reasons.map(esc).join(" · ")+'</div>':'')+'</article>';}).join("");
  const signal=result?.agents?.signal||{};$("agentDecision").textContent=signal.signal||"ATTENDRE · AUCUN SIGNAL CONFIRMÉ";$("agentReasons").textContent=(signal.reasons||[]).join(" · ")||"La validation complète n'est pas encore acquise.";$("agentsUpdated").textContent="Actualisé · "+dateFmt(data.generatedAt);
 }
-async function refresh(){const btn=$("refresh"),errorBox=$("error");if(!btn||!errorBox)return;btn.disabled=true;btn.textContent="Analyse…";errorBox.classList.add("hide");try{const res=await fetch(API+"/dashboard-data?ui="+encodeURIComponent(UI_VERSION)+"&t="+Date.now(),{cache:"no-store",headers:{"accept":"application/json"}});const raw=await res.text();let d;try{d=JSON.parse(raw);}catch{throw new Error("Réponse serveur non JSON (HTTP "+res.status+"). Vérifie le déploiement Cloudflare.");}if(!res.ok||!d||d.ok!==true)throw new Error(d?.error||("Réponse API invalide (HTTP "+res.status+")."));snapshot=d;renderMultiAgent(d);const assistantMeta=$("assistantMeta");if(assistantMeta)assistantMeta.textContent="Analyse synchronisée · "+dateFmt(d.generatedAt)+" · "+(d.market?.open===true?"flux live confirmé":"flux live non confirmé")+".";renderTop(d);renderInvestorSummary(d);renderMarketAlert(d);renderFrames(d);renderSelected();renderCalendar(d.economicCalendar);renderMacroCrossAsset(d.macroCrossAsset);if(d.market?.quoteError){errorBox.textContent="Cours live indisponible : "+d.market.quoteError+". La dernière clôture OHLC est affichée si disponible.";errorBox.classList.remove("hide");}}catch(e){const message=e&&typeof e.message==="string"&&e.message.trim()?e.message:"Erreur inconnue pendant le chargement.";errorBox.textContent="Impossible de charger l'analyse : "+message+" · Interface "+UI_VERSION;errorBox.classList.remove("hide");put("dataState","INDISPONIBLE");}finally{btn.disabled=false;btn.textContent="↻ Actualiser";}}
+
+function renderM5Forecast(data){
+ const f=data?.nextM5Forecast,root=$("m5AgentGrid");
+ if(!root)return;
+ if(!f){$("m5Direction").textContent="MOTEUR NON DISPONIBLE";$("m5Status").textContent="L’API ne renvoie pas nextM5Forecast. Vérifie la version du Worker.";root.innerHTML='<div class="hint">Aucune donnée de prévision reçue.</div>';return;}
+ const statusLabels={OBSERVATION_SEULEMENT:"OBSERVATION SEULEMENT · données ou contrôles insuffisants",BIAIS_DIRECTIONNEL:"BIAIS DIRECTIONNEL · scénario à surveiller",PAS_D_AVANTAGE_NET:"PAS D’AVANTAGE NET · attendre une meilleure configuration"};
+ const dir=f.status==="BIAIS_DIRECTIONNEL"?f.direction:"NEUTRE";
+ const direction=$("m5Direction");direction.textContent=f.status==="BIAIS_DIRECTIONNEL"?(dir==="HAUSSIER"?"HAUSSIER ↑":"BAISSIER ↓"):(f.status==="OBSERVATION_SEULEMENT"?"OBSERVATION SEULEMENT":"NEUTRE · PAS D’AVANTAGE NET");
+ direction.className="m5-direction "+(dir==="HAUSSIER"?"bull":dir==="BAISSIER"?"bear":"neutral");
+ $("m5Status").textContent=statusLabels[f.status]||f.status||"Statut indisponible";
+ $("m5Evidence").textContent=f.evidenceScore!=null?f.evidenceScore+"/100":"—";
+ $("m5Edge").textContent=f.directionalEdge!=null?f.directionalEdge+"%":"—";
+ $("m5Agreement").textContent=(f.agentAgreement?.active??0)+"/10";
+ const scenarios=[["Bull",f.scenarios?.bullishScore],["Bear",f.scenarios?.bearishScore],["Neutral",f.scenarios?.neutralScore]];
+ for(const [key,val] of scenarios){const id=key==="Bull"?"m5Bull":key==="Bear"?"m5Bear":"m5Neutral";const bar=$(id+"Bar");$(id).textContent=val!=null?val+"/100":"—";if(bar)bar.style.width=Math.max(0,Math.min(100,Number(val)||0))+"%";}
+ $("m5LastClose").textContent=f.reference?.lastClosedM5!=null?fmt(f.reference.lastClosedM5):"—";
+ $("m5Atr").textContent=f.reference?.atr14!=null?fmt(f.reference.atr14,3):"—";
+ const names={"Trend & régime":"01 · Tendance & régime","Momentum RSI":"02 · Momentum RSI","MACD & accélération":"03 · MACD & accélération","Pression DMI / ADX":"04 · Pression DMI / ADX","Price action M5":"05 · Anatomie de bougie M5","Structure BOS / CHOCH":"06 · Structure BOS / CHOCH","Liquidité & sweeps":"07 · Liquidité & balayages","Volatilité & ATR":"08 · Volatilité & ATR","Bandes & oscillateurs":"09 · Bandes & oscillateurs","Détection retournement":"10 · Détection des retournements","Contexte multi-timeframe":"11 · Contexte multi-timeframe","Macro, spread & fraîcheur":"12 · Macro, spread & fraîcheur"};
+ root.innerHTML=(f.agents||[]).map(a=>{const ok=a.available===true,score=Number(a.score)||0;const ev=(a.evidence||[]).map(esc);return '<article class="m5-agent"><div class="m5-agent-top"><h3>'+esc(names[a.name]||a.name)+'</h3><span class="m5-agent-score '+(score>0?"up":score<0?"down":"neutral")+'">'+(score>0?"+":"")+score+'</span></div><div class="m5-agent-state '+(ok?"ok":"off")+'">'+(ok?"ACTIF · DONNÉES DISPONIBLES":"EN ATTENTE · NON VALIDÉ")+'</div><div class="m5-agent-evidence">'+(ev.length?ev.join(" · "):"Aucun élément exploitable pour cet agent.")+'</div></article>';}).join("");
+ if(!f.agents?.length)root.innerHTML='<div class="hint">Les agents ne sont pas présents dans la réponse API.</div>';
+ const blockers=f.blockers||[];$("m5Blockers").textContent=blockers.length?"Points bloquants : "+blockers.join(" · "):"Aucun blocage de disponibilité déclaré par le moteur.";
+ $("m5ForecastUpdated").textContent="Calculé · "+dateFmt(f.generatedAt||data.generatedAt);
+}
+async function refresh(){const btn=$("refresh"),errorBox=$("error");if(!btn||!errorBox)return;btn.disabled=true;btn.textContent="Analyse…";errorBox.classList.add("hide");try{const res=await fetch(API+"/dashboard-data?ui="+encodeURIComponent(UI_VERSION)+"&t="+Date.now(),{cache:"no-store",headers:{"accept":"application/json"}});const raw=await res.text();let d;try{d=JSON.parse(raw);}catch{throw new Error("Réponse serveur non JSON (HTTP "+res.status+"). Vérifie le déploiement Cloudflare.");}if(!res.ok||!d||d.ok!==true)throw new Error(d?.error||("Réponse API invalide (HTTP "+res.status+")."));snapshot=d;renderMultiAgent(d);renderM5Forecast(d);const assistantMeta=$("assistantMeta");if(assistantMeta)assistantMeta.textContent="Analyse synchronisée · "+dateFmt(d.generatedAt)+" · "+(d.market?.open===true?"flux live confirmé":"flux live non confirmé")+".";renderTop(d);renderInvestorSummary(d);renderMarketAlert(d);renderFrames(d);renderSelected();renderCalendar(d.economicCalendar);renderMacroCrossAsset(d.macroCrossAsset);if(d.market?.quoteError){errorBox.textContent="Cours live indisponible : "+d.market.quoteError+". La dernière clôture OHLC est affichée si disponible.";errorBox.classList.remove("hide");}}catch(e){const message=e&&typeof e.message==="string"&&e.message.trim()?e.message:"Erreur inconnue pendant le chargement.";errorBox.textContent="Impossible de charger l'analyse : "+message+" · Interface "+UI_VERSION;errorBox.classList.remove("hide");put("dataState","INDISPONIBLE");}finally{btn.disabled=false;btn.textContent="↻ Actualiser";}}
 
 /* Mobile dock scroll tracking: active destination follows the visible section. */
 (()=>{
