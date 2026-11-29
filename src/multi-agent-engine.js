@@ -13,7 +13,7 @@ const DEFAULTS = Object.freeze({
   requiredTimeframes: ["M1", "M5", "M15"]
 });
 
-const finite = value => Number.isFinite(Number(value));
+const finite = value => value !== null && value !== undefined && value !== "" && Number.isFinite(Number(value));
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 
 function blocked(reason, details = {}) {
@@ -108,11 +108,14 @@ export function riskAgent(snapshot, scanner, options = {}) {
   if (snapshot?.riskChecks?.structuralPlanConfirmed !== true) reasons.push("Plan de trade structurel non confirmé.");
   if (snapshot?.tradePlan?.confirmed !== true) reasons.push("Plan de trade non confirmé.");
 
+  const suppliedRatio = snapshot?.riskChecks?.spreadToATR;
   const spread = Number(snapshot?.liveQuote?.spread);
   const atr = Number(snapshot?.analysis?.atr);
-  if (!finite(spread) || spread < 0 || !finite(atr) || atr <= 0) {
+  const spreadToAtrRatio = finite(suppliedRatio) ? Number(suppliedRatio)
+    : finite(spread) && spread >= 0 && finite(atr) && atr > 0 ? spread / atr : null;
+  if (!finite(spreadToAtrRatio) || spreadToAtrRatio < 0) {
     reasons.push("Données de spread ou ATR indisponibles.");
-  } else if (spread / atr > config.maxSpreadToAtrRatio) {
+  } else if (spreadToAtrRatio > config.maxSpreadToAtrRatio) {
     reasons.push("Spread excessif par rapport à l'ATR.");
   }
 
