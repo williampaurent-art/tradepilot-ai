@@ -14,6 +14,7 @@ Hébergé sur Cloudflare Workers. Analyse technique multi-timeframe, alertes Tel
 - Cotation Bid/Ask live (BiQuote) avec contrôle de fraîcheur strict
 - Analyse M1 · M5 · M15 · H1 · H4 · D1
 - Oracle Future Engine : scénarios révisables sur 24 h, avec confirmation scalping M1/M5/M15 et contexte H1/H4/D1
+- Oracle Future Radar : enveloppes ATR indicatives 15 min / 1 h / 4 h / 24 h, détection de compression/expansion, cassures M5 clôturées et niveaux de liquidité proches
 - Mémoire prédictive évaluée à 15 min, 1 h, 4 h et 24 h ; le résultat 24 h est mesuré sur clôture H1
 - Indicateurs : EMA 20/50/200, RSI 14, MACD, ADX/DMI, Bollinger, ATR, Stochastique
 - Régime de marché (tendance / range / transition)
