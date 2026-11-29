@@ -1,0 +1,84 @@
+name: Deploy TradePilot Worker to Cloudflare
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "src/**"
+      - "public/**"
+      - "wrangler.toml"
+      - "scripts/cloudflare-preflight.mjs"
+      - ".github/workflows/cloudflare-deploy.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tradepilot-cloudflare-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID || '67520b4b5794d6449284821441a68463' }}
+      CLOUDFLARE_WORKER_NAME: tradepilot-ai
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Verify Cloudflare credentials
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "::error::GitHub Actions secret CLOUDFLARE_API_TOKEN is missing."
+            exit 1
+          fi
+          if [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::error::CLOUDFLARE_ACCOUNT_ID is missing."
+            exit 1
+          fi
+
+      - name: Check Cloudflare Worker bindings
+        run: node scripts/cloudflare-preflight.mjs
+
+      - name: Deploy Worker and static assets
+        run: npx --yes wrangler@4 deploy
+
+      - name: Verify production health endpoint
+        run: |
+          curl --fail --silent --show-error --max-time 20 \
+            "https://tradepilot-ai.williampaurent.workers.dev/health" \
+            -o /tmp/tradepilot-health.json
+          node -e '
+            const fs = require("node:fs");
+            const data = JSON.parse(fs.readFileSync("/tmp/tradepilot-health.json", "utf8"));
+            if (data.ok !== true || data.service !== "TradePilot AI") {
+              throw new Error("Production health check did not confirm TradePilot AI.");
+            }
+            console.log("Cloudflare production health confirmed.");
+          '
+
+      - name: Verify BTC/USD Oracle route
+        run: |
+          curl --fail --silent --show-error --max-time 90 \
+            "https://tradepilot-ai.williampaurent.workers.dev/api/oracle/market?symbol=BTCUSD" \
+            -o /tmp/tradepilot-btc-oracle.json
+          node -e '
+            const fs = require("node:fs");
+            const data = JSON.parse(fs.readFileSync("/tmp/tradepilot-btc-oracle.json", "utf8"));
+            if (data.instrument !== "BTCUSD" || data.oracleForecast?.instrument !== "BTCUSD") {
+              throw new Error("BTC/USD did not reach the instrument-specific Oracle pipeline.");
+            }
+            if (data.liveTrading !== false) {
+              throw new Error("Safety check failed: liveTrading must remain false.");
+            }
+            console.log("BTC/USD Oracle route confirmed; liveTrading remains false.");
+            if (data.ok !== true) console.log("::warning::BTC/USD endpoint responded, but one or more live data frames are unavailable.");
+          '
