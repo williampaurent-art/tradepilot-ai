@@ -22,8 +22,8 @@ function confirmedPivots(candles, left=2, right=2) {
       if (candles[j].high>=candle.high) high=false;
       if (candles[j].low<=candle.low) low=false;
     }
-    if (high) highs.push({price:candle.high,time:candle.time,index:i});
-    if (low) lows.push({price:candle.low,time:candle.time,index:i});
+    if (high) highs.push({price:candle.high,time:candle.time,index:i,side:"high"});
+    if (low) lows.push({price:candle.low,time:candle.time,index:i,side:"low"});
   }
   return {highs,lows};
 }
@@ -65,10 +65,8 @@ function analyzeFrame(item, price) {
   for (const pivot of [...pivots.highs.slice(-6),...pivots.lows.slice(-6)]) {
     // Only test the last closed candle against a pivot confirmed before it.
     if (pivot.index>=recent.length-3) continue;
-    const sweptHigh= pivot.price===pivots.highs.find(x=>x.time===pivot.time)?.price &&
-      latest.high>pivot.price+tolerance*0.05 && latest.close<pivot.price;
-    const sweptLow= pivot.price===pivots.lows.find(x=>x.time===pivot.time)?.price &&
-      latest.low<pivot.price-tolerance*0.05 && latest.close>pivot.price;
+    const sweptHigh=pivot.side==="high" && latest.high>pivot.price+tolerance*0.05 && latest.close<pivot.price;
+    const sweptLow=pivot.side==="low" && latest.low<pivot.price-tolerance*0.05 && latest.close>pivot.price;
     if (sweptHigh || sweptLow) {
       const range=Math.max(latest.high-latest.low,1e-9);
       const body=Math.abs(latest.close-latest.open);
