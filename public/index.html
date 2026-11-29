@@ -1070,11 +1070,13 @@ async function refreshForecastPerformance(){
   const res=await fetch(API+"/api/market-vision/performance?symbol="+encodeURIComponent(activeOracleMarket())+"&t="+Date.now(),{cache:"no-store",headers:{"accept":"application/json"}});
   const p=await res.json();
   if(!res.ok||!p?.ok){el.textContent=p?.reason==="D1_BINDING_UNAVAILABLE"?"Mémoire en attente : base D1 indisponible.":"Mémoire en attente : appliquer les migrations 0007 à 0010 dans l’ordre.";return;}
-  const a=p.horizons?.["15"]||{},b=p.horizons?.["60"]||{},c=p.horizons?.["240"]||{},d=p.horizons?.["1440"]||{};
-  const show=x=>x.directionalAccuracy==null?"—":x.directionalAccuracy+"% ("+x.evaluated+")";
-  el.textContent="PRÉCISION DIRECTIONNELLE · 15 min : "+show(a)+" · 1 h : "+show(b)+" · 4 h : "+show(c)+" · 24 h : "+show(d)+" · "+p.forecasts.total+" prévisions (dont "+(p.forecasts.neutral||0)+" neutres). Mesure directionnelle, pas un taux de trades gagnants.";
-  const mature=(p.agentPerformance||[]).filter(x=>x.evaluated>=10).sort((x,y)=>(y.directionalAccuracy??0)-(x.directionalAccuracy??0)).slice(0,3);
-  el.textContent += mature.length ? " · Agents les plus fiables (≥10 cas) : "+mature.map(x=>x.agent+" "+x.directionalAccuracy+"% sur "+x.evaluated+" évaluations à "+x.horizonMinutes+" min").join(" | ") : " · Agents : collecte en cours, classement affiché à partir de 10 évaluations par agent/horizon.";
+  const horizons=[["15 min",p.horizons?.["15"]],["1 h",p.horizons?.["60"]],["4 h",p.horizons?.["240"]],["24 h",p.horizons?.["1440"]]];
+  const show=([label,x])=>label+" : "+(x?.directionalAccuracy==null?"—":x.directionalAccuracy+"%")+" · "+(x?.reliabilityLabel||"Données insuffisantes")+" ("+(x?.evaluated||0)+")";
+  const status=p.learningStatus||{};
+  el.textContent="APPRENTISSAGE ORACLE · "+horizons.map(show).join(" | ")+" · "+p.forecasts.total+" prévisions enregistrées.";
+  const mature=(p.agentPerformance||[]).filter(x=>x.evaluated>=30&&x.directionalAccuracy!=null).sort((x,y)=>y.directionalAccuracy-x.directionalAccuracy).slice(0,3);
+  el.textContent += mature.length ? " Agents avec tendance provisoire ou mieux : "+mature.map(x=>x.agent+" "+x.directionalAccuracy+"% · "+x.evaluated+" cas · "+x.horizonMinutes+" min · "+(x.reliabilityLabel||"")).join(" | ") : " Classement des agents masqué : au moins 30 évaluations nécessaires par agent et horizon.";
+  el.textContent += " Seuils : 30 = tendance provisoire ; 100 = base plus exploitable. Précision directionnelle, pas rentabilité ni garantie.";
  }catch{el.textContent="Mémoire prédictive : statistiques temporairement indisponibles.";}
 }
 function renderOracleForecast(data){
