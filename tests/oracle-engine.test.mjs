@@ -56,3 +56,19 @@ test("Oracle latest read returns empty safely",async()=>{
   assert.equal(result.ok,true);
   assert.equal(result.forecast,null);
 });
+
+test("Oracle exposes a multi-horizon conflict instead of hiding opposing trends",()=>{
+  const mixed=[frame("M1",1800000000000,"HAUSSIER"),frame("M5",1800000000000,"HAUSSIER"),
+    frame("M15",1800000000000,"HAUSSIER"),frame("H1",1800000000000,"BAISSIER"),
+    frame("H4",1800000000000,"BAISSIER"),frame("D1",1800000000000,"BAISSIER")];
+  const result=buildOracleForecast({results:mixed,quote,marketOpen:true,calendar:{stale:true},m5Forecast,dailyVision,now:1800000000000});
+  assert.equal(result.decisionMatrix.mode,"CONFLIT_MULTI_HORIZON");
+  assert.equal(result.decisionMatrix.operationalBias,"NEUTRE");
+  assert.ok(result.decisionMatrix.conflicts.length>=1);
+  assert.match(result.decisionMatrix.interpretation,/se contredisent/);
+});
+test("Oracle reports aligned horizons when all available trends agree",()=>{
+  const result=buildOracleForecast({results,quote,marketOpen:true,calendar:{stale:true},m5Forecast,dailyVision,now:1800000000000});
+  assert.equal(result.decisionMatrix.mode,"ALIGNEMENT_MULTI_HORIZON");
+  assert.equal(result.decisionMatrix.operationalBias,"HAUSSIER");
+});
