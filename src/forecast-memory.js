@@ -71,7 +71,7 @@ async function recordForecast(db, vision, results, instrument="XAUUSD", m5Foreca
     anchorTime:new Date(m5.closeTime).toISOString(), predictedDirection:predicted };
 }
 
-async function evaluateMaturedForecasts(db, results) {
+async function evaluateMaturedForecasts(db, results, instrument="XAUUSD") {
   const m5 = getClosedM5(results);
   if (!m5) return { evaluated:0, reason:"CLOSED_M5_UNAVAILABLE" };
   const pending = await db.prepare(`
@@ -82,10 +82,10 @@ async function evaluateMaturedForecasts(db, results) {
     LEFT JOIN market_vision_agent_snapshots a ON a.forecast_id=f.forecast_id
     LEFT JOIN market_vision_horizon_outcomes o
       ON o.forecast_id=f.forecast_id AND o.horizon_minutes=h.horizon_minutes
-    WHERE o.id IS NULL AND f.anchor_time_ms < ?
+    WHERE o.id IS NULL AND f.anchor_time_ms < ? AND f.instrument=?
     ORDER BY f.anchor_time_ms ASC
     LIMIT 500
-  `).bind(m5.closeTime).all();
+  `).bind(m5.closeTime, instrument).all();
   let evaluated=0;
   for (const row of pending.results || []) {
     const targetTime = Number(row.anchor_time_ms) + Number(row.horizon_minutes)*60_000;
@@ -133,7 +133,7 @@ async function evaluateMaturedForecasts(db, results) {
 export async function updateForecastMemory(env, vision, results, instrument="XAUUSD", m5Forecast=null) {
   if (!env?.DB) return { available:false, reason:"D1_BINDING_UNAVAILABLE", recorded:false, evaluated:0 };
   try {
-    const evaluated=await evaluateMaturedForecasts(env.DB,results);
+    const evaluated=await evaluateMaturedForecasts(env.DB,results,instrument);
     const recorded=await recordForecast(env.DB,vision,results,instrument,m5Forecast);
     return { available:true, ...recorded, evaluated:evaluated.evaluated };
   } catch (error) {

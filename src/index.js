@@ -396,6 +396,113 @@ async function fetchLiveQuote() {
   };
 }
 
+
+async function fetchCryptoCandles(timeframe, limit = 250) {
+  const tf = TIMEFRAMES[timeframe];
+  const intervals = { M1:1, M5:5, M15:15, H1:60, H4:240, D1:1440 };
+  const interval = intervals[timeframe];
+  if (!tf || !interval) throw new Error("Unité de temps non prise en charge : " + timeframe);
+  const url = new URL("https://api.kraken.com/0/public/OHLC");
+  url.searchParams.set("pair", "XBTUSD");
+  url.searchParams.set("interval", String(interval));
+  const response = await fetch(url.toString(), {
+    headers: { accept: "application/json" },
+    signal: AbortSignal.timeout(12_000)
+  });
+  if (!response.ok) throw new Error("Kraken OHLC BTC/USD indisponible : HTTP " + response.status);
+  const payload = await response.json();
+  if (Array.isArray(payload?.error) && payload.error.length) throw new Error("Kraken OHLC : " + payload.error.join(", "));
+  const result = payload?.result || {};
+  const pairKey = Object.keys(result).find(key => key !== "last");
+  const rows = pairKey ? result[pairKey] : null;
+  if (!Array.isArray(rows)) throw new Error("Kraken n'a renvoyé aucune bougie XBT/USD.");
+  const bars = normalizeBars(rows.map(row => ({
+    time: row[0], open: row[1], high: row[2], low: row[3], close: row[4], volume: row[6]
+  }))).sort((a,b) => a.time-b.time);
+  const closed = bars.filter(bar => bar.time + tf.ms <= Date.now());
+  if (closed.length < 55) throw new Error("Historique BTC/USD insuffisant pour " + timeframe + " : " + closed.length + " bougies clôturées.");
+  return closed.slice(-Math.min(limit, CONFIG.MAX_CANDLES));
+}
+
+async function fetchCryptoQuote() {
+  const url = new URL("https://api.kraken.com/0/public/Ticker");
+  url.searchParams.set("pair", "XBTUSD");
+  const response = await fetch(url.toString(), {
+    headers: { accept: "application/json" },
+    signal: AbortSignal.timeout(8_000)
+  });
+  if (!response.ok) throw new Error("Cotation Kraken BTC/USD indisponible : HTTP " + response.status);
+  const payload = await response.json();
+  if (Array.isArray(payload?.error) && payload.error.length) throw new Error("Kraken ticker : " + payload.error.join(", "));
+  const result = payload?.result || {};
+  const pairKey = Object.keys(result)[0];
+  const ticker = pairKey ? result[pairKey] : null;
+  const bid = Number(ticker?.b?.[0]), ask = Number(ticker?.a?.[0]);
+  if (!Number.isFinite(bid) || !Number.isFinite(ask) || bid <= 0 || ask < bid) {
+    throw new Error("Carnet BTC/USD incomplet ou incohérent.");
+  }
+  const timestamp = new Date().toISOString();
+  return {
+    bid, ask, mid: (bid + ask) / 2, spread: ask - bid,
+    timestamp, quoteAgeSeconds: 0, quoteTimestampBasis: "Réponse REST reçue à cet instant",
+    marketState: "open", source: "Kraken Spot · XBT/USD"
+  };
+}
+
+async function handleCryptoOracleMarket(env) {
+  const timeframes = Object.keys(TIMEFRAMES);
+  const results = await Promise.all(timeframes.map(async timeframe => {
+    try {
+      const bars = await fetchCryptoCandles(timeframe, 250);
+      return { timeframe, ok: true, analysis: buildDashboardFrame(timeframe, bars) };
+    } catch (error) {
+      return { timeframe, ok: false, error: String(error?.message || error) };
+    }
+  }));
+  let quote = null, quoteError = null;
+  try { quote = await fetchCryptoQuote(); }
+  catch (error) { quoteError = String(error?.message || error); }
+  const marketOpen = quote ? true : null;
+  const calendar = { configured: false, stale: true, status: "NOT_APPLICABLE_CRYPTO", events: [], riskLevel: "UNKNOWN" };
+  const nextM5Forecast = forecastNextM5({ results, quote, marketOpen, calendar });
+  const dailyMarketVision = buildDailyMarketVision({ results, quote, marketOpen, calendar });
+  const liquidityMap = buildLiquidityMap({ results, quote, marketOpen });
+  const oracleForecast = buildOracleForecast({
+    results, quote, marketOpen, calendar, m5Forecast: nextM5Forecast,
+    dailyVision: dailyMarketVision, liquidityMap, instrument: "BTCUSD"
+  });
+  const forecastMemory = await updateForecastMemory(env, dailyMarketVision, results, "BTCUSD", nextM5Forecast);
+  const oracleMemory = await recordOracleSnapshot(env.DB, oracleForecast);
+  const available = results.filter(item => item.ok);
+  return json({
+    ok: available.length > 0,
+    instrument: "BTCUSD",
+    displaySymbol: "BTC/USD",
+    generatedAt: new Date().toISOString(),
+    market: {
+      open: marketOpen, status: marketOpen === true ? "OUVERT · 24/7" : "COTATION INDISPONIBLE",
+      price: quote?.mid ?? null, bid: quote?.bid ?? null, ask: quote?.ask ?? null,
+      quoteTimestamp: quote?.timestamp ?? null, quoteAgeSeconds: quote?.quoteAgeSeconds ?? null,
+      source: quote?.source ?? "Kraken Spot · XBT/USD", quoteError
+    },
+    source: "Kraken Spot · XBT/USD",
+    timeframes: results,
+    nextM5Forecast, dailyMarketVision, liquidityMap, oracleForecast,
+    forecastMemory, oracleMemory,
+    economicCalendar: calendar,
+    macroCrossAsset: { status:"NON APPLICABLE", bias:"NON_EVALUE", explanation:"Le contexte macro spécifique à l’or n’est pas appliqué au BTC/USD." },
+    execution: "ANALYSE UNIQUEMENT · AUCUN ORDRE RÉEL",
+    liveTrading: false
+  });
+}
+
+async function handleOracleMarket(request, env) {
+  const requested = String(new URL(request.url).searchParams.get("symbol") || "XAUUSD").toUpperCase();
+  if (requested === "XAUUSD" || requested === "XAU/USD") return handleDashboardData(env);
+  if (requested === "BTCUSD" || requested === "BTC/USD" || requested === "XBTUSD") return handleCryptoOracleMarket(env);
+  return json({ ok: false, error: "Marché non pris en charge par Oracle.", supported: ["XAUUSD", "BTCUSD"] }, 400);
+}
+
 // --------------------------------------------------
 // FRAICHEUR ET CONTINUITE
 // --------------------------------------------------
@@ -6567,7 +6674,7 @@ async function handleWorkerRequest(request, env) {
     ]);
     const publicApiRoutes = new Set([
       "/api/public-config", "/signal-history", "/x10",
-      "/dashboard-data", "/edge-stats", "/sniper-stats", "/api/market-vision/performance", "/api/oracle/latest"
+      "/dashboard-data", "/api/oracle/market", "/edge-stats", "/sniper-stats", "/api/market-vision/performance", "/api/oracle/latest"
     ]);
     if (request.method === "GET" && upstreamRoutes.has(path)) {
       const limited = await enforcePublicRateLimit(request, env, path, "upstream");
@@ -6671,12 +6778,16 @@ async function handleWorkerRequest(request, env) {
         return await handleDashboardData(env);
       }
 
+      if (path === "/api/oracle/market" && request.method === "GET") {
+        return await handleOracleMarket(request, env);
+      }
+
       if (path === "/api/market-vision/performance" && request.method === "GET") {
-        return json(await readForecastPerformance(env, CONFIG.SYMBOL));
+        return json(await readForecastPerformance(env, String(url.searchParams.get("symbol") || CONFIG.SYMBOL).toUpperCase()));
       }
 
       if (path === "/api/oracle/latest" && request.method === "GET") {
-        return json(await readLatestOracleForecast(env.DB));
+        return json(await readLatestOracleForecast(env.DB, String(url.searchParams.get("symbol") || CONFIG.SYMBOL).toUpperCase()));
       }
 
       if (path === "/assistant-chat") {

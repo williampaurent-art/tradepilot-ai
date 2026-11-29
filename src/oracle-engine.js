@@ -76,7 +76,7 @@ function buildScenario(direction, context) {
   };
 }
 
-export function buildOracleForecast({ results=[], quote=null, marketOpen=null, calendar=null, m5Forecast=null, dailyVision=null, liquidityMap=null, now=Date.now() }={}) {
+export function buildOracleForecast({ results=[], quote=null, marketOpen=null, calendar=null, m5Forecast=null, dailyVision=null, liquidityMap=null, instrument="XAUUSD", now=Date.now() }={}) {
   const m1=usable(results,"M1"), m5=usable(results,"M5"), m15=usable(results,"M15");
   const h1=usable(results,"H1"), h4=usable(results,"H4"), d1=usable(results,"D1");
   const last=lastClosed(m5), price=finite(quote?.mid) ? quote.mid : last?.close ?? null;
@@ -104,7 +104,7 @@ export function buildOracleForecast({ results=[], quote=null, marketOpen=null, c
   const anchorPrice=finite(last?.close) ? last.close : null;
   return {
     version:"oracle-core-v1",
-    instrument:"XAUUSD",
+    instrument,
     generatedAt:new Date(now).toISOString(),
     status:ready ? "SCENARIOS_CONDITIONNELS" : "OBSERVATION_SEULEMENT",
     marketRegime: m5?.regime?.regime || m15?.regime?.regime || "INDETERMINE",
@@ -139,7 +139,7 @@ export async function recordOracleSnapshot(db, forecast) {
       !Number.isFinite(forecast.reference?.anchorTime) || !Number.isFinite(forecast.reference?.anchorPrice)) {
     return { available:!!db, recorded:false, reason:db?"FORECAST_NOT_READY":"D1_BINDING_UNAVAILABLE" };
   }
-  const forecastId=`XAUUSD:${forecast.reference.anchorTime}:${forecast.version}`;
+  const forecastId=`${forecast.instrument||"XAUUSD"}:${forecast.reference.anchorTime}:${forecast.version}`;
   try {
     const result=await db.prepare(`
       INSERT OR IGNORE INTO oracle_forecast_snapshots
@@ -153,15 +153,23 @@ export async function recordOracleSnapshot(db, forecast) {
   }
 }
 
-export async function readLatestOracleForecast(db) {
+export async function readLatestOracleForecast(db, instrument="XAUUSD") {
   if (!db) return {ok:false,available:false,reason:"D1_BINDING_UNAVAILABLE"};
   try {
-    const row=await db.prepare(`
-      SELECT forecast_id,created_at,payload_json
-      FROM oracle_forecast_snapshots
-      WHERE instrument='XAUUSD'
-      ORDER BY anchor_time_ms DESC LIMIT 1
-    `).first();
+    const statement = instrument === "XAUUSD"
+      ? db.prepare(`
+          SELECT forecast_id,created_at,payload_json
+          FROM oracle_forecast_snapshots
+          WHERE instrument='XAUUSD'
+          ORDER BY anchor_time_ms DESC LIMIT 1
+        `)
+      : db.prepare(`
+          SELECT forecast_id,created_at,payload_json
+          FROM oracle_forecast_snapshots
+          WHERE instrument=?
+          ORDER BY anchor_time_ms DESC LIMIT 1
+        `).bind(instrument);
+    const row=await statement.first();
     if (!row) return {ok:true,available:true,forecast:null};
     return {ok:true,available:true,forecastId:row.forecast_id,createdAt:row.created_at,forecast:JSON.parse(row.payload_json)};
   } catch(error) {
