@@ -1,5 +1,6 @@
 import { runMultiAgentAnalysis } from "./multi-agent-engine.js";
 import { forecastNextM5 } from "./m5-forecast-engine.js";
+import { buildDailyMarketVision } from "./daily-market-vision.js";
 
 const CONFIG = {
   SERVICE: "TradePilot AI",
@@ -4543,6 +4544,7 @@ async function handleDashboardData(env) {
   const reversalMultiTimeframe = analyzeReversalMultiTimeframe(results, marketOpen);
   const marketAnticipation = analyzeMarketAnticipation(results, marketOpen, calendar);
   const nextM5Forecast = forecastNextM5({ results, quote, marketOpen, calendar });
+  const dailyMarketVision = buildDailyMarketVision({ results, quote, marketOpen, calendar });
   const higherTrendFrames = results.filter(item =>
     ["H1", "H4", "D1"].includes(item.timeframe) &&
     item.ok === true &&
@@ -4612,6 +4614,7 @@ async function handleDashboardData(env) {
     reversalMultiTimeframe,
     marketAnticipation,
     nextM5Forecast,
+    dailyMarketVision,
     economicCalendar: calendar,
     macroCrossAsset,
     execution: "AUCUN ORDRE REEL",

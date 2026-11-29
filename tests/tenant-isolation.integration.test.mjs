@@ -1,5 +1,6 @@
 import { runMultiAgentAnalysis } from "../src/multi-agent-engine.js";
 import { forecastNextM5 } from "../src/m5-forecast-engine.js";
+import { buildDailyMarketVision } from "../src/daily-market-vision.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
@@ -9,8 +10,9 @@ const workerSource = await readFile(new URL("../src/index.js", import.meta.url),
 const workerFactorySource = workerSource
   .replace('import { runMultiAgentAnalysis } from "./multi-agent-engine.js";', "")
   .replace('import { forecastNextM5 } from "./m5-forecast-engine.js";', "")
+  .replace('import { buildDailyMarketVision } from "./daily-market-vision.js";', "")
   .replace("export default {", "const __worker = {");
-const worker = new Function("runMultiAgentAnalysis", "forecastNextM5", workerFactorySource + "; return __worker;")(runMultiAgentAnalysis, forecastNextM5);
+const worker = new Function("runMultiAgentAnalysis", "forecastNextM5", "buildDailyMarketVision", workerFactorySource + "; return __worker;")(runMultiAgentAnalysis, forecastNextM5, buildDailyMarketVision);
 
 function base64url(value) {
   return Buffer.from(value).toString("base64url");
