@@ -256,6 +256,20 @@ main.wrap>.foot{order:42}
 .scalp-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}.scalp-title{font-size:18px;font-weight:900;letter-spacing:-.4px;margin:3px 0}.scalp-state{border:1px solid var(--line);border-radius:99px;padding:7px 10px;font-size:10px;font-weight:900;letter-spacing:.6px;background:#0b1422}.scalp-state.good{color:var(--green);border-color:rgba(66,214,160,.4)}.scalp-state.warn{color:var(--gold);border-color:rgba(243,200,107,.4)}.scalp-state.bad{color:var(--red);border-color:rgba(255,113,133,.4)}.scalp-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin-top:15px}.scalp-cell{background:rgba(5,12,22,.55);border:1px solid rgba(145,161,185,.16);border-radius:11px;padding:11px;min-width:0}.scalp-cell label{display:block;color:var(--muted);font-size:9px;font-weight:850;letter-spacing:1px;text-transform:uppercase;margin-bottom:5px}.scalp-cell strong{display:block;font-size:14px;overflow-wrap:anywhere}.scalp-detail{font-size:10px;color:var(--muted);margin-top:5px;line-height:1.5}.scalp-foot{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:11px}.scalp-note{background:rgba(5,12,22,.35);border:1px solid rgba(145,161,185,.13);border-radius:10px;padding:10px;font-size:11px;color:#bdc9d9;line-height:1.6}.scalp-note strong{color:var(--text)}
 @media(max-width:760px){.scalp-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.scalp-foot{grid-template-columns:1fr}.scalp-title{font-size:16px}}
 
+/* Scalper radar · compact ranked confluences */
+.fast-radar{margin-top:13px;padding:13px;border:1px solid rgba(105,217,237,.18);border-radius:13px;background:rgba(4,12,23,.55)}
+.fast-radar-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:10px}
+.fast-radar-head>div{display:grid;gap:3px}.fast-radar-head strong{font-size:13px}.fast-radar-head>span{font-size:10px;color:var(--muted);text-align:right}
+.fast-radar-items{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.fast-radar-item{min-width:0;padding:10px;border:1px solid rgba(145,161,185,.14);border-radius:10px;background:rgba(13,25,41,.8)}
+.fast-radar-item .radar-kind{font-size:9px;letter-spacing:1px;color:var(--cyan);font-weight:900;text-transform:uppercase}
+.fast-radar-item strong{display:block;font-size:12px;margin:4px 0}
+.fast-radar-item p{margin:0;color:#aabbd0;font-size:10px;line-height:1.5;overflow-wrap:anywhere}
+.fast-radar-item .radar-score{float:right;color:var(--gold);font-variant-numeric:tabular-nums}
+.fast-radar-empty{grid-column:1/-1;padding:12px;border:1px dashed rgba(145,161,185,.2);border-radius:9px;color:var(--muted);font-size:11px}
+.fast-radar-note{margin-top:8px;color:var(--muted);font-size:9px;line-height:1.45}
+@media(max-width:650px){.fast-radar{padding:10px}.fast-radar-items{grid-template-columns:1fr 1fr}.fast-radar-head{align-items:flex-start}.fast-radar-head strong{font-size:12px}}
+@media(max-width:380px){.fast-radar-items{grid-template-columns:1fr}}
 /* TRADEPILOT COCKPIT EXPERIENCE · 2026.11.10.9 */
 #focusToggle{border-color:rgba(105,217,237,.3);background:rgba(10,24,39,.82);color:#bfeefa}
 #focusToggle[aria-pressed="true"]{border-color:rgba(244,199,106,.55);color:#ffe5a1;background:rgba(80,58,20,.24)}
@@ -329,6 +343,11 @@ body.focus-mode #timeframe-view .sectionhead .hint{display:none}
  <div class="fast-bottom">
   <div class="fast-context"><span class="fast-label">CONTEXTE COURT TERME</span><strong id="fastContext">M1 — · M5 — · M15 —</strong><small id="fastRisk">Risque et qualité du flux en cours de vérification.</small></div>
   <div class="fast-actions"><a href="#market-view">GRAPHIQUE & PRIX ↓</a><a href="#m5-forecast">DÉTAIL DU MOTEUR ↓</a></div>
+ </div>
+ <div class="fast-radar" aria-label="Radar des configurations de scalping">
+  <div class="fast-radar-head"><div><span class="fast-label">RADAR · OPPORTUNITÉS À SURVEILLER</span><strong>Ce qui mérite ton attention maintenant</strong></div><span id="fastRadarStatus">Analyse des confluences…</span></div>
+  <div id="fastRadarItems" class="fast-radar-items"><div class="fast-radar-empty">En attente des 12 agents.</div></div>
+  <div class="fast-radar-note">Classement des éléments techniques détectés sur les bougies clôturées. Ce radar ne prédit pas une entrée et ne déclenche aucun ordre.</div>
  </div>
  <div class="fast-footnote">Mode scalper : l’essentiel d’abord, les diagnostics détaillés à la demande. Les scores ne sont pas des probabilités et ne déclenchent aucun ordre.</div>
 </section>
@@ -461,7 +480,7 @@ body.focus-mode #timeframe-view .sectionhead .hint{display:none}
 <footer class="foot">TRADEPILOT AI · MARKET INTELLIGENCE · Interface <span id="uiVersion">2026.11.10.2</span> · Horodatages affichés selon disponibilité réelle.</footer>
 </main>
 <script src="/session.js"></script><script>
-const UI_VERSION="2026.11.29.2";
+const UI_VERSION = "2026.11.29.3";
 const API=location.origin,$=id=>document.getElementById(id);let snapshot=null,selected="M15",chartWindow=90,chartLevelsOn=true,chartRangeOn=true,chartHoverIndex=null,chartGeometry=null;
 const versionNode=$("uiVersion");if(versionNode)versionNode.textContent=UI_VERSION;
 const fmt=(v,d=2)=>v!==null&&v!==undefined&&Number.isFinite(Number(v))?Number(v).toLocaleString("fr-FR",{minimumFractionDigits:d,maximumFractionDigits:d}):"Indisponible";
@@ -1010,6 +1029,31 @@ function renderFastCockpit(d){
  const risk=(f.blockers||[]).length?(f.blockers||[]).slice(0,3).join(" · "):(m.quoteAgeSeconds!=null?"Cotation "+m.quoteAgeSeconds+" s · contrôles à revérifier":"Contrôler le flux et le spread avant toute décision.");
  putFast("fastRisk",risk);
 }
+function renderScalpingRadar(data){
+ const root=$("fastRadarItems"),status=$("fastRadarStatus"),f=data?.nextM5Forecast;
+ if(!root||!status)return;
+ if(!f){status.textContent="Moteur indisponible";root.innerHTML='<div class="fast-radar-empty">Aucune donnée de prévision reçue du Worker.</div>';return;}
+ const labels={
+  "Détection retournement":"Retournement",
+  "Liquidité & sweeps":"Balayage de liquidité",
+  "Structure BOS / CHOCH":"Cassure de structure",
+  "MACD & accélération":"Accélération",
+  "Momentum RSI":"Momentum",
+  "Price action M5":"Price action",
+  "Contexte multi-timeframe":"Confluence multi-unités",
+  "Trend & régime":"Tendance"
+ };
+ const items=(f.agents||[]).filter(a=>a.available===true&&Math.abs(Number(a.score)||0)>=8&&labels[a.name])
+  .map(a=>({a,score:Math.abs(Number(a.score)||0)}))
+  .sort((x,y)=>y.score-x.score).slice(0,3);
+ status.textContent=items.length?items.length+" confluence(s) repérée(s)":"Aucun déclencheur net";
+ if(!items.length){root.innerHTML='<div class="fast-radar-empty">Pas de configuration technique suffisamment marquée. TradePilot reste en observation.</div>';return;}
+ root.innerHTML=items.map(({a,score})=>{
+  const dir=Number(a.score)>0?"HAUSSIER":Number(a.score)<0?"BAISSIER":"NEUTRE";
+  const evidence=(a.evidence||[]).slice(0,2).join(" · ")||"Élément détecté, détail non fourni.";
+  return '<article class="fast-radar-item"><span class="radar-score">'+score+'/100</span><span class="radar-kind">'+esc(labels[a.name])+'</span><strong class="'+(dir==="HAUSSIER"?"up":dir==="BAISSIER"?"down":"neutral")+'">'+dir+'</strong><p>'+esc(evidence)+'</p></article>';
+ }).join("");
+}
 function renderM5Forecast(data){
  const f=data?.nextM5Forecast,root=$("m5AgentGrid");
  if(!root)return;
@@ -1032,7 +1076,7 @@ function renderM5Forecast(data){
  const blockers=f.blockers||[];$("m5Blockers").textContent=blockers.length?"Points bloquants : "+blockers.join(" · "):"Aucun blocage de disponibilité déclaré par le moteur.";
  $("m5ForecastUpdated").textContent="Calculé · "+dateFmt(f.generatedAt||data.generatedAt);
 }
-async function refresh(){const btn=$("refresh"),errorBox=$("error");if(!btn||!errorBox)return;btn.disabled=true;btn.textContent="Analyse…";errorBox.classList.add("hide");try{const res=await fetch(API+"/dashboard-data?ui="+encodeURIComponent(UI_VERSION)+"&t="+Date.now(),{cache:"no-store",headers:{"accept":"application/json"}});const raw=await res.text();let d;try{d=JSON.parse(raw);}catch{throw new Error("Réponse serveur non JSON (HTTP "+res.status+"). Vérifie le déploiement Cloudflare.");}if(!res.ok||!d||d.ok!==true)throw new Error(d?.error||("Réponse API invalide (HTTP "+res.status+")."));snapshot=d;renderFastCockpit(d);renderMultiAgent(d);renderM5Forecast(d);const assistantMeta=$("assistantMeta");if(assistantMeta)assistantMeta.textContent="Analyse synchronisée · "+dateFmt(d.generatedAt)+" · "+(d.market?.open===true?"flux live confirmé":"flux live non confirmé")+".";renderTop(d);renderInvestorSummary(d);renderMarketAlert(d);renderFrames(d);renderSelected();renderCalendar(d.economicCalendar);renderMacroCrossAsset(d.macroCrossAsset);if(d.market?.quoteError){errorBox.textContent="Cours live indisponible : "+d.market.quoteError+". La dernière clôture OHLC est affichée si disponible.";errorBox.classList.remove("hide");}}catch(e){const message=e&&typeof e.message==="string"&&e.message.trim()?e.message:"Erreur inconnue pendant le chargement.";errorBox.textContent="Impossible de charger l'analyse : "+message+" · Interface "+UI_VERSION;errorBox.classList.remove("hide");put("dataState","INDISPONIBLE");}finally{btn.disabled=false;btn.textContent="↻ Actualiser";}}
+async function refresh(){const btn=$("refresh"),errorBox=$("error");if(!btn||!errorBox)return;btn.disabled=true;btn.textContent="Analyse…";errorBox.classList.add("hide");try{const res=await fetch(API+"/dashboard-data?ui="+encodeURIComponent(UI_VERSION)+"&t="+Date.now(),{cache:"no-store",headers:{"accept":"application/json"}});const raw=await res.text();let d;try{d=JSON.parse(raw);}catch{throw new Error("Réponse serveur non JSON (HTTP "+res.status+"). Vérifie le déploiement Cloudflare.");}if(!res.ok||!d||d.ok!==true)throw new Error(d?.error||("Réponse API invalide (HTTP "+res.status+")."));snapshot=d;renderFastCockpit(d);renderScalpingRadar(d);renderMultiAgent(d);renderM5Forecast(d);const assistantMeta=$("assistantMeta");if(assistantMeta)assistantMeta.textContent="Analyse synchronisée · "+dateFmt(d.generatedAt)+" · "+(d.market?.open===true?"flux live confirmé":"flux live non confirmé")+".";renderTop(d);renderInvestorSummary(d);renderMarketAlert(d);renderFrames(d);renderSelected();renderCalendar(d.economicCalendar);renderMacroCrossAsset(d.macroCrossAsset);if(d.market?.quoteError){errorBox.textContent="Cours live indisponible : "+d.market.quoteError+". La dernière clôture OHLC est affichée si disponible.";errorBox.classList.remove("hide");}}catch(e){const message=e&&typeof e.message==="string"&&e.message.trim()?e.message:"Erreur inconnue pendant le chargement.";errorBox.textContent="Impossible de charger l'analyse : "+message+" · Interface "+UI_VERSION;errorBox.classList.remove("hide");put("dataState","INDISPONIBLE");}finally{btn.disabled=false;btn.textContent="↻ Actualiser";}}
 
 /* Mobile dock scroll tracking: active destination follows the visible section. */
 (()=>{
