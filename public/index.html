@@ -366,6 +366,7 @@ body.focus-mode #timeframe-view .sectionhead .hint{display:none}
   <div class="daily-vision-scenarios" id="dailyVisionScenarios"><div class="fast-radar-empty">Attente des analyses multi-horizons.</div></div>
   <div class="daily-vision-path" id="dailyVisionPath"></div>
   <div class="daily-vision-meta" id="dailyVisionMeta">Les scénarios seront révisés avec les nouvelles clôtures M5/M15/H1.</div>
+  <div class="daily-vision-meta" id="dailyVisionPerformance">Mémoire prédictive : collecte en attente.</div>
  </div>
  <div class="fast-footnote">Mode scalper : l’essentiel d’abord, les diagnostics détaillés à la demande. Les scores ne sont pas des probabilités et ne déclenchent aucun ordre.</div>
 </section>
@@ -498,7 +499,7 @@ body.focus-mode #timeframe-view .sectionhead .hint{display:none}
 <footer class="foot">TRADEPILOT AI · MARKET INTELLIGENCE · Interface <span id="uiVersion">2026.11.10.2</span> · Horodatages affichés selon disponibilité réelle.</footer>
 </main>
 <script src="/session.js"></script><script>
-const UI_VERSION = "2026.11.29.4";
+const UI_VERSION = "2026.11.29.5";
 const API=location.origin,$=id=>document.getElementById(id);let snapshot=null,selected="M15",chartWindow=90,chartLevelsOn=true,chartRangeOn=true,chartHoverIndex=null,chartGeometry=null;
 const versionNode=$("uiVersion");if(versionNode)versionNode.textContent=UI_VERSION;
 const fmt=(v,d=2)=>v!==null&&v!==undefined&&Number.isFinite(Number(v))?Number(v).toLocaleString("fr-FR",{minimumFractionDigits:d,maximumFractionDigits:d}):"Indisponible";
@@ -1023,6 +1024,17 @@ function renderMultiAgent(data){
 }
 
 
+async function refreshForecastPerformance(){
+ const el=$("dailyVisionPerformance");if(!el)return;
+ try{
+  const res=await fetch(API+"/api/market-vision/performance?t="+Date.now(),{cache:"no-store",headers:{"accept":"application/json"}});
+  const p=await res.json();
+  if(!res.ok||!p?.ok){el.textContent=p?.reason==="D1_BINDING_UNAVAILABLE"?"Mémoire en attente : base D1 indisponible.":"Mémoire en attente : appliquer la migration 0007.";return;}
+  const a=p.horizons?.["15"]||{},b=p.horizons?.["60"]||{};
+  const show=x=>x.directionalAccuracy==null?"—":x.directionalAccuracy+"% ("+x.evaluated+")";
+  el.textContent="PRÉCISION DIRECTIONNELLE · 15 min : "+show(a)+" · 60 min : "+show(b)+" · "+p.forecasts.total+" prévisions enregistrées. Mesure directionnelle, pas un taux de trades gagnants.";
+ }catch{el.textContent="Mémoire prédictive : statistiques temporairement indisponibles.";}
+}
 function renderDailyMarketVision(data){
  const v=data?.dailyMarketVision,put=(id,value)=>{const el=$(id);if(el)el.textContent=value??"—";};
  if(!v){put("dailyVisionState","Moteur indisponible");put("dailyVisionBias","AUCUN SCÉNARIO REÇU");return;}
@@ -1108,7 +1120,7 @@ function renderM5Forecast(data){
  const blockers=f.blockers||[];$("m5Blockers").textContent=blockers.length?"Points bloquants : "+blockers.join(" · "):"Aucun blocage de disponibilité déclaré par le moteur.";
  $("m5ForecastUpdated").textContent="Calculé · "+dateFmt(f.generatedAt||data.generatedAt);
 }
-async function refresh(){const btn=$("refresh"),errorBox=$("error");if(!btn||!errorBox)return;btn.disabled=true;btn.textContent="Analyse…";errorBox.classList.add("hide");try{const res=await fetch(API+"/dashboard-data?ui="+encodeURIComponent(UI_VERSION)+"&t="+Date.now(),{cache:"no-store",headers:{"accept":"application/json"}});const raw=await res.text();let d;try{d=JSON.parse(raw);}catch{throw new Error("Réponse serveur non JSON (HTTP "+res.status+"). Vérifie le déploiement Cloudflare.");}if(!res.ok||!d||d.ok!==true)throw new Error(d?.error||("Réponse API invalide (HTTP "+res.status+")."));snapshot=d;renderFastCockpit(d);renderDailyMarketVision(d);renderScalpingRadar(d);renderMultiAgent(d);renderM5Forecast(d);const assistantMeta=$("assistantMeta");if(assistantMeta)assistantMeta.textContent="Analyse synchronisée · "+dateFmt(d.generatedAt)+" · "+(d.market?.open===true?"flux live confirmé":"flux live non confirmé")+".";renderTop(d);renderInvestorSummary(d);renderMarketAlert(d);renderFrames(d);renderSelected();renderCalendar(d.economicCalendar);renderMacroCrossAsset(d.macroCrossAsset);if(d.market?.quoteError){errorBox.textContent="Cours live indisponible : "+d.market.quoteError+". La dernière clôture OHLC est affichée si disponible.";errorBox.classList.remove("hide");}}catch(e){const message=e&&typeof e.message==="string"&&e.message.trim()?e.message:"Erreur inconnue pendant le chargement.";errorBox.textContent="Impossible de charger l'analyse : "+message+" · Interface "+UI_VERSION;errorBox.classList.remove("hide");put("dataState","INDISPONIBLE");}finally{btn.disabled=false;btn.textContent="↻ Actualiser";}}
+async function refresh(){const btn=$("refresh"),errorBox=$("error");if(!btn||!errorBox)return;btn.disabled=true;btn.textContent="Analyse…";errorBox.classList.add("hide");try{const res=await fetch(API+"/dashboard-data?ui="+encodeURIComponent(UI_VERSION)+"&t="+Date.now(),{cache:"no-store",headers:{"accept":"application/json"}});const raw=await res.text();let d;try{d=JSON.parse(raw);}catch{throw new Error("Réponse serveur non JSON (HTTP "+res.status+"). Vérifie le déploiement Cloudflare.");}if(!res.ok||!d||d.ok!==true)throw new Error(d?.error||("Réponse API invalide (HTTP "+res.status+")."));snapshot=d;renderFastCockpit(d);renderDailyMarketVision(d);refreshForecastPerformance();renderScalpingRadar(d);renderMultiAgent(d);renderM5Forecast(d);const assistantMeta=$("assistantMeta");if(assistantMeta)assistantMeta.textContent="Analyse synchronisée · "+dateFmt(d.generatedAt)+" · "+(d.market?.open===true?"flux live confirmé":"flux live non confirmé")+".";renderTop(d);renderInvestorSummary(d);renderMarketAlert(d);renderFrames(d);renderSelected();renderCalendar(d.economicCalendar);renderMacroCrossAsset(d.macroCrossAsset);if(d.market?.quoteError){errorBox.textContent="Cours live indisponible : "+d.market.quoteError+". La dernière clôture OHLC est affichée si disponible.";errorBox.classList.remove("hide");}}catch(e){const message=e&&typeof e.message==="string"&&e.message.trim()?e.message:"Erreur inconnue pendant le chargement.";errorBox.textContent="Impossible de charger l'analyse : "+message+" · Interface "+UI_VERSION;errorBox.classList.remove("hide");put("dataState","INDISPONIBLE");}finally{btn.disabled=false;btn.textContent="↻ Actualiser";}}
 
 /* Mobile dock scroll tracking: active destination follows the visible section. */
 (()=>{
