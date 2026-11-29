@@ -474,6 +474,8 @@ async function handleCryptoOracleMarket(env) {
     timeframes: results,
     nextM5Forecast, dailyMarketVision, liquidityMap, oracleForecast,
     forecastMemory, oracleMemory,
+    economicCalendar: calendar,
+    macroCrossAsset: { status:"NON APPLICABLE", bias:"NON_EVALUE", explanation:"Le contexte macro spécifique à l’or n’est pas appliqué au BTC/USDT." },
     execution: "ANALYSE UNIQUEMENT · AUCUN ORDRE RÉEL",
     liveTrading: false
   });
