@@ -1,0 +1,107 @@
+/**
+ * Oracle Future Radar.
+ * Builds conditional volatility envelopes and liquidity-aware paths from closed candles.
+ * These are scenario boundaries, not price targets or probabilities.
+ */
+const finite = value => typeof value === "number" && Number.isFinite(value);
+const round = value => Number(value.toFixed(2));
+const clamp = (value,min=0,max=100) => Math.max(min,Math.min(max,value));
+
+function frameOf(results,timeframe) {
+  const item=(results||[]).find(row=>row.timeframe===timeframe);
+  return item?.ok===true && item.analysis?.dataQuality?.ok===true ? item.analysis : null;
+}
+function average(values) {
+  const valid=values.filter(finite);
+  return valid.length ? valid.reduce((sum,value)=>sum+value,0)/valid.length : null;
+}
+function candleRange(candles) {
+  return candles.filter(c=>finite(c?.high)&&finite(c?.low)&&c.high>=c.low).map(c=>c.high-c.low);
+}
+function volatilityState(m5) {
+  const candles=m5?.candles||[];
+  if(candles.length<26) return {state:"INDETERMINEE",compressionRatio:null,lastRangeRatio:null,expansionScore:null};
+  const ranges=candleRange(candles);
+  const recent=average(ranges.slice(-5));
+  const baseline=average(ranges.slice(-25,-5));
+  const last=ranges.at(-1);
+  if(!finite(recent)||!finite(baseline)||baseline<=0) return {state:"INDETERMINEE",compressionRatio:null,lastRangeRatio:null,expansionScore:null};
+  const compressionRatio=recent/baseline;
+  const lastRangeRatio=finite(last)?last/baseline:null;
+  const state=compressionRatio<=0.72?"COMPRESSION":compressionRatio>=1.35?"EXPANSION":"NORMALE";
+  const expansionScore=Math.round(clamp((compressionRatio-0.7)*100/0.8));
+  return {state,compressionRatio:Number(compressionRatio.toFixed(2)),lastRangeRatio:finite(lastRangeRatio)?Number(lastRangeRatio.toFixed(2)):null,expansionScore};
+}
+function rangeBreak(m5) {
+  const candles=m5?.candles||[];
+  if(candles.length<22) return {state:"NON_EVALUE",direction:"NEUTRE",upper:null,lower:null,close:null};
+  const last=candles.at(-1),prior=candles.slice(-21,-1);
+  const upper=Math.max(...prior.map(c=>c.high).filter(finite));
+  const lower=Math.min(...prior.map(c=>c.low).filter(finite));
+  const direction=last.close>upper?"HAUSSIER":last.close<lower?"BAISSIER":"NEUTRE";
+  return {state:direction==="NEUTRE"?"DANS_LE_RANGE":"CASSURE_EN_CLOTURE",direction,upper:finite(upper)?round(upper):null,lower:finite(lower)?round(lower):null,close:finite(last.close)?round(last.close):null};
+}
+function projectedEnvelope(price,atr,multiplier) {
+  if(!finite(price)||!finite(atr)||atr<=0) return null;
+  const width=atr*multiplier;
+  return {low:round(price-width),high:round(price+width),width:round(width),basis:"ATR_CLOTURE"};
+}
+function nearestDirectionalPool(pools,price,direction) {
+  const wanted=direction==="HAUSSIER"?"BUY_SIDE_LIQUIDITY":"SELL_SIDE_LIQUIDITY";
+  return (pools||[]).filter(p=>p.type===wanted&&finite(p.price)&&
+    (direction==="HAUSSIER"?p.price>price:p.price<price))
+    .sort((a,b)=>Math.abs(a.price-price)-Math.abs(b.price-price))[0]||null;
+}
+export function buildOracleFutureRadar({results=[],quote=null,marketOpen=null,dailyVision=null,liquidityMap=null,instrument="XAUUSD",now=Date.now()}={}) {
+  const m5=frameOf(results,"M5"),m15=frameOf(results,"M15"),h1=frameOf(results,"H1"),h4=frameOf(results,"H4");
+  const price=finite(quote?.mid)?quote.mid:(finite(m5?.candles?.at(-1)?.close)?m5.candles.at(-1).close:null);
+  const freshQuote=finite(quote?.quoteAgeSeconds)&&quote.quoteAgeSeconds<=60&&marketOpen===true;
+  const blockers=[];
+  if(!m5) blockers.push("Historique M5 fiable indisponible");
+  if(!m15) blockers.push("Historique M15 fiable indisponible");
+  if(!finite(price)) blockers.push("Prix de référence indisponible");
+  if(!freshQuote) blockers.push("Cotation live non confirmée : projections en observation");
+  const vol=volatilityState(m5);
+  const breakout=rangeBreak(m5);
+  const bias=dailyVision?.status==="OBSERVATION_SEULEMENT"?"NEUTRE":dailyVision?.bias||"NEUTRE";
+  const trendFrames=[["M15",m15],["H1",h1],["H4",h4]];
+  const aligned=trendFrames.filter(([,frame])=>frame?.trend?.direction===bias).map(([tf])=>tf);
+  const opposed=trendFrames.filter(([,frame])=>frame?.trend?.direction && frame.trend.direction!==bias && frame.trend.direction!=="NEUTRE").map(([tf])=>tf);
+  const horizons=[
+    {id:"15M",label:"15 MIN",timeframe:"M5",multiplier:1.35},
+    {id:"1H",label:"1 HEURE",timeframe:"M15",multiplier:1.55},
+    {id:"4H",label:"4 HEURES",timeframe:"H1",multiplier:1.65},
+    {id:"24H",label:"24 HEURES",timeframe:"H4",multiplier:1.9}
+  ].map(item=>{
+    const frame=frameOf(results,item.timeframe);
+    const atr=frame?.indicators?.atr14;
+    return {id:item.id,label:item.label,sourceTimeframe:item.timeframe,range:projectedEnvelope(price,atr,item.multiplier),atr:finite(atr)?round(atr):null};
+  });
+  const upper=breakout.upper,lower=breakout.lower;
+  const directionalPool=price!==null&&["HAUSSIER","BAISSIER"].includes(bias)
+    ? nearestDirectionalPool(liquidityMap?.pools,price,bias):null;
+  const alternativePool=price!==null&&["HAUSSIER","BAISSIER"].includes(bias)
+    ? nearestDirectionalPool(liquidityMap?.pools,price,bias==="HAUSSIER"?"BAISSIER":"HAUSSIER"):null;
+  const compression=vol.state==="COMPRESSION";
+  const expansion=vol.state==="EXPANSION";
+  const scenarioStatus=blockers.length?"OBSERVATION_SEULEMENT":"SCENARIOS_CONDITIONNELS";
+  const nextWatch=breakout.state==="CASSURE_EN_CLOTURE"
+    ? "Cassure M5 clôturée détectée : attendre un retest ou une confirmation M15, sans poursuivre le prix."
+    : compression
+      ? "Volatilité contractée : surveiller une sortie de range M5 puis sa tenue en clôture."
+      : expansion
+        ? "Expansion de volatilité : éviter de poursuivre une bougie étendue ; attendre stabilisation et retest."
+        : "Attendre une clôture M5 hors du range récent, puis vérifier l'alignement M15/H1.";
+  return {
+    version:"oracle-future-radar-v1",instrument,generatedAt:new Date(now).toISOString(),
+    status:scenarioStatus,referencePrice:finite(price)?round(price):null,
+    dailyBias:bias,alignment:{timeframes:aligned,opposedTimeframes:opposed},
+    volatility:{...vol,note:compression?"Compression détectée, une expansion reste possible mais non garantie.":expansion?"Expansion mesurée sur les dernières bougies clôturées.":"Pas de régime extrême détecté."},
+    breakout,projectedRanges:horizons,
+    liquidityTargets:{withBias:directionalPool?{price:directionalPool.price,type:directionalPool.type,timeframes:directionalPool.sourceTimeframes||[],distance:round(directionalPool.price-price)}:null,againstBias:alternativePool?{price:alternativePool.price,type:alternativePool.type,timeframes:alternativePool.sourceTimeframes||[],distance:round(alternativePool.price-price)}:null},
+    path:{primary:bias,condition:bias==="HAUSSIER"?"Maintien au-dessus du dernier support M5 puis clôture M15 confirmant la structure.":bias==="BAISSIER"?"Maintien sous la dernière résistance M5 puis clôture M15 confirmant la structure.":"Attendre une cassure M5 suivie d'une confirmation M15.",invalidation:bias==="HAUSSIER"?(lower!==null?"Clôture M5 sous "+lower:"Perte du support M5"):bias==="BAISSIER"?(upper!==null?"Clôture M5 au-dessus de "+upper:"Reprise de la résistance M5"):"Réintégration du range après une fausse cassure.",alternative:bias==="HAUSSIER"?"Un rejet des résistances et une perte du support M5 imposent de réévaluer le biais.":bias==="BAISSIER"?"Un balayage des creux suivi d'une reprise M5 impose de réévaluer le biais.":"Conserver les deux directions ouvertes tant que le range tient."},
+    nextWatch,blockers,
+    methodology:"Enveloppes indicatives dérivées de l'ATR des unités correspondantes et des bougies clôturées. Elles ne sont ni des objectifs garantis ni des probabilités. Les niveaux de liquidité sont des pivots historiques détectés, pas des ordres en attente.",
+    execution:"SIGNALS ONLY · NO REAL ORDERS",liveTrading:false
+  };
+}

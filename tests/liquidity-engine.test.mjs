@@ -40,3 +40,8 @@ test("missing live quote keeps the liquidity map observational",()=>{
   assert.ok(result.blockers.includes("Cotation live non confirmée : carte en observation"));
   assert.equal(result.execution,"SIGNALS ONLY · NO REAL ORDERS");
 });
+
+test("liquidity map preserves the selected instrument label",()=>{
+  const result=buildLiquidityMap({results,quote:{mid:100,bid:99.9,ask:100.1,quoteAgeSeconds:1,marketState:"open"},marketOpen:true,instrument:"BTCUSD"});
+  assert.equal(result.instrument,"BTCUSD");
+});

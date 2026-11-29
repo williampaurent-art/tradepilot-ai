@@ -4,6 +4,7 @@ import { buildDailyMarketVision } from "./daily-market-vision.js";
 import { updateForecastMemory, readForecastPerformance } from "./forecast-memory.js";
 import { buildOracleForecast, recordOracleSnapshot, readLatestOracleForecast } from "./oracle-engine.js";
 import { buildLiquidityMap } from "./liquidity-engine.js";
+import { buildOracleFutureRadar } from "./oracle-future-radar.js";
 
 const CONFIG = {
   SERVICE: "TradePilot AI",
@@ -466,7 +467,8 @@ async function handleCryptoOracleMarket(env) {
   const calendar = { configured: false, stale: true, status: "NOT_APPLICABLE_CRYPTO", events: [], riskLevel: "UNKNOWN" };
   const nextM5Forecast = forecastNextM5({ results, quote, marketOpen, calendar });
   const dailyMarketVision = buildDailyMarketVision({ results, quote, marketOpen, calendar });
-  const liquidityMap = buildLiquidityMap({ results, quote, marketOpen });
+  const liquidityMap = buildLiquidityMap({ results, quote, marketOpen, instrument: "BTCUSD" });
+  const oracleFutureRadar = buildOracleFutureRadar({ results, quote, marketOpen, dailyVision: dailyMarketVision, liquidityMap, instrument: "BTCUSD" });
   const oracleForecast = buildOracleForecast({
     results, quote, marketOpen, calendar, m5Forecast: nextM5Forecast,
     dailyVision: dailyMarketVision, liquidityMap, instrument: "BTCUSD"
@@ -487,7 +489,7 @@ async function handleCryptoOracleMarket(env) {
     },
     source: "Kraken Spot · XBT/USD",
     timeframes: results,
-    nextM5Forecast, dailyMarketVision, liquidityMap, oracleForecast,
+    nextM5Forecast, dailyMarketVision, liquidityMap, oracleForecast, oracleFutureRadar,
     forecastMemory, oracleMemory,
     economicCalendar: calendar,
     macroCrossAsset: { status:"NON APPLICABLE", bias:"NON_EVALUE", explanation:"Le contexte macro spécifique à l’or n’est pas appliqué au BTC/USD." },
@@ -4676,7 +4678,8 @@ async function handleDashboardData(env) {
   const nextM5Forecast = forecastNextM5({ results, quote, marketOpen, calendar });
   const dailyMarketVision = buildDailyMarketVision({ results, quote, marketOpen, calendar });
   const forecastMemory = await updateForecastMemory(env, dailyMarketVision, results, CONFIG.SYMBOL, nextM5Forecast);
-  const liquidityMap = buildLiquidityMap({ results, quote, marketOpen });
+  const liquidityMap = buildLiquidityMap({ results, quote, marketOpen, instrument: CONFIG.SYMBOL });
+  const oracleFutureRadar = buildOracleFutureRadar({ results, quote, marketOpen, dailyVision: dailyMarketVision, liquidityMap, instrument: CONFIG.SYMBOL });
   const oracleForecast = buildOracleForecast({ results, quote, marketOpen, calendar, m5Forecast: nextM5Forecast, dailyVision: dailyMarketVision, liquidityMap });
   const oracleMemory = await recordOracleSnapshot(env.DB, oracleForecast);
   const higherTrendFrames = results.filter(item =>
@@ -4750,6 +4753,7 @@ async function handleDashboardData(env) {
     nextM5Forecast,
     dailyMarketVision,
     oracleForecast,
+    oracleFutureRadar,
     oracleMemory,
     liquidityMap,
     forecastMemory: { available: forecastMemory.available, recorded: forecastMemory.recorded === true, evaluated: forecastMemory.evaluated || 0, reason: forecastMemory.reason || null },
