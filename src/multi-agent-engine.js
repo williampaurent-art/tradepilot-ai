@@ -86,6 +86,7 @@ export function brainAgent(analysis, options = {}) {
   const reasons = [];
   if (analysis.score < minimumScore) reasons.push("Score inférieur au seuil de consensus.");
   if (aligned === null) reasons.push("Alignement des timeframes supérieurs non renseigné.");
+  else if (aligned < 1) reasons.push("Aucune unité supérieure ne confirme le scénario.");
   return {
     status: reasons.length ? "NO_CONSENSUS" : "CONSENSUS",
     direction: analysis.direction,
