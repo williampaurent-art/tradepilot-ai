@@ -156,12 +156,20 @@ export async function recordOracleSnapshot(db, forecast) {
 export async function readLatestOracleForecast(db, instrument="XAUUSD") {
   if (!db) return {ok:false,available:false,reason:"D1_BINDING_UNAVAILABLE"};
   try {
-    const row=await db.prepare(`
-      SELECT forecast_id,created_at,payload_json
-      FROM oracle_forecast_snapshots
-      WHERE instrument=?
-       ORDER BY anchor_time_ms DESC LIMIT 1
-    `).bind(instrument).first();
+    const statement = instrument === "XAUUSD"
+      ? db.prepare(`
+          SELECT forecast_id,created_at,payload_json
+          FROM oracle_forecast_snapshots
+          WHERE instrument='XAUUSD'
+          ORDER BY anchor_time_ms DESC LIMIT 1
+        `)
+      : db.prepare(`
+          SELECT forecast_id,created_at,payload_json
+          FROM oracle_forecast_snapshots
+          WHERE instrument=?
+          ORDER BY anchor_time_ms DESC LIMIT 1
+        `).bind(instrument);
+    const row=await statement.first();
     if (!row) return {ok:true,available:true,forecast:null};
     return {ok:true,available:true,forecastId:row.forecast_id,createdAt:row.created_at,forecast:JSON.parse(row.payload_json)};
   } catch(error) {
