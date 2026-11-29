@@ -24,9 +24,9 @@ test("liquidity map detects clustered confirmed highs and lows",()=>{
 
 test("sell-side sweep with reclaim is observed as bullish reversal candidate",()=>{
   const bars=[...base];
-  bars[26]=candle(bars[26].time,100,101,98.8,100);
-  bars[27]=candle(bars[27].time,100,101,98.7,100);
-  bars[28]=candle(bars[28].time,100,101,98.6,100);
+  bars[26]=candle(bars[26].time,100,101,98,100);
+  bars[27]=candle(bars[27].time,100,101,98.6,100);
+  bars[28]=candle(bars[28].time,100,101,98.7,100);
   bars[29]=candle(bars[29].time,100,101,97.5,100.8);
   const result=buildLiquidityMap({results:["M5","M15","H1"].map(tf=>frame(tf,bars)),marketOpen:false});
   assert.ok(result.recentSweeps.some(x=>x.type==="SELL_SIDE_SWEEP"));
