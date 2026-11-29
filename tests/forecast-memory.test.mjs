@@ -36,12 +36,14 @@ function fakeDb({pending=[]}={}) {
 
 test("records a directional forecast anchored to a closed M5 candle",async()=>{
   const DB=fakeDb();
-  const result=await updateForecastMemory({DB},vision,results());
+  const result=await updateForecastMemory({DB},vision,results(),"XAUUSD",{version:"m5-forecast-v1",status:"PAS_D_AVANTAGE_NET",agents:[{name:"Trend & régime",score:24,available:true,evidence:["M5 hausse"]},{name:"Volatilité & ATR",score:0,available:true}]});
   assert.equal(result.available,true);
   assert.equal(result.recorded,true);
   assert.equal(result.predictedDirection,"HAUSSIER");
   assert.match(result.forecastId,/XAUUSD:/);
   assert.ok(DB.calls.some(x=>x.sql.includes("INSERT OR IGNORE INTO market_vision_forecasts")));
+  assert.equal(result.agentVotesRecorded,1);
+  assert.ok(DB.calls.some(x=>x.sql.includes("market_vision_agent_snapshots")));
 });
 
 test("records neutral daily scenarios instead of discarding them",async()=>{
