@@ -1,4 +1,5 @@
 import { runMultiAgentAnalysis } from "../src/multi-agent-engine.js";
+import { forecastNextM5 } from "../src/m5-forecast-engine.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
@@ -6,6 +7,7 @@ import { readFile } from "node:fs/promises";
 const workerSource = await readFile(new URL("../src/index.js", import.meta.url), "utf8");
 const factorySource = workerSource
   .replace('import { runMultiAgentAnalysis } from "./multi-agent-engine.js";', "")
+  .replace('import { forecastNextM5 } from "./m5-forecast-engine.js";', "")
   .replace("export default {", "const __worker = {");
 const engine = new Function("runMultiAgentAnalysis", factorySource + "; return { evaluateConfiguredBot, validateBotConfig };")(runMultiAgentAnalysis);
 
