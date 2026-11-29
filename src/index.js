@@ -399,38 +399,53 @@ async function fetchLiveQuote() {
 
 async function fetchCryptoCandles(timeframe, limit = 250) {
   const tf = TIMEFRAMES[timeframe];
-  if (!tf) throw new Error("Unité de temps non prise en charge : " + timeframe);
-  const url = new URL("https://data-api.binance.vision/api/v3/klines");
-  url.searchParams.set("symbol", "BTCUSDT");
-  url.searchParams.set("interval", tf.interval);
-  url.searchParams.set("limit", String(Math.min(250, Math.max(60, limit))));
+  const intervals = { M1:1, M5:5, M15:15, H1:60, H4:240, D1:1440 };
+  const interval = intervals[timeframe];
+  if (!tf || !interval) throw new Error("Unité de temps non prise en charge : " + timeframe);
+  const url = new URL("https://api.kraken.com/0/public/OHLC");
+  url.searchParams.set("pair", "XBTUSD");
+  url.searchParams.set("interval", String(interval));
   const response = await fetch(url.toString(), {
     headers: { accept: "application/json" },
     signal: AbortSignal.timeout(12_000)
   });
-  if (!response.ok) throw new Error("Binance OHLC indisponible : HTTP " + response.status);
-  const bars = normalizeBars(await response.json());
+  if (!response.ok) throw new Error("Kraken OHLC BTC/USD indisponible : HTTP " + response.status);
+  const payload = await response.json();
+  if (Array.isArray(payload?.error) && payload.error.length) throw new Error("Kraken OHLC : " + payload.error.join(", "));
+  const result = payload?.result || {};
+  const pairKey = Object.keys(result).find(key => key !== "last");
+  const rows = pairKey ? result[pairKey] : null;
+  if (!Array.isArray(rows)) throw new Error("Kraken n'a renvoyé aucune bougie XBT/USD.");
+  const bars = normalizeBars(rows.map(row => ({
+    time: row[0], open: row[1], high: row[2], low: row[3], close: row[4], volume: row[6]
+  }))).sort((a,b) => a.time-b.time);
   const closed = bars.filter(bar => bar.time + tf.ms <= Date.now());
-  if (closed.length < 55) throw new Error("Historique BTC insuffisant pour " + timeframe + " : " + closed.length + " bougies clôturées.");
+  if (closed.length < 55) throw new Error("Historique BTC/USD insuffisant pour " + timeframe + " : " + closed.length + " bougies clôturées.");
   return closed.slice(-Math.min(limit, CONFIG.MAX_CANDLES));
 }
 
 async function fetchCryptoQuote() {
-  const response = await fetch("https://data-api.binance.vision/api/v3/ticker/bookTicker?symbol=BTCUSDT", {
+  const url = new URL("https://api.kraken.com/0/public/Ticker");
+  url.searchParams.set("pair", "XBTUSD");
+  const response = await fetch(url.toString(), {
     headers: { accept: "application/json" },
     signal: AbortSignal.timeout(8_000)
   });
-  if (!response.ok) throw new Error("Cotation BTC/USDT indisponible : HTTP " + response.status);
-  const raw = await response.json();
-  const bid = Number(raw.bidPrice), ask = Number(raw.askPrice);
+  if (!response.ok) throw new Error("Cotation Kraken BTC/USD indisponible : HTTP " + response.status);
+  const payload = await response.json();
+  if (Array.isArray(payload?.error) && payload.error.length) throw new Error("Kraken ticker : " + payload.error.join(", "));
+  const result = payload?.result || {};
+  const pairKey = Object.keys(result)[0];
+  const ticker = pairKey ? result[pairKey] : null;
+  const bid = Number(ticker?.b?.[0]), ask = Number(ticker?.a?.[0]);
   if (!Number.isFinite(bid) || !Number.isFinite(ask) || bid <= 0 || ask < bid) {
-    throw new Error("Carnet BTC/USDT incomplet ou incohérent.");
+    throw new Error("Carnet BTC/USD incomplet ou incohérent.");
   }
   const timestamp = new Date().toISOString();
   return {
     bid, ask, mid: (bid + ask) / 2, spread: ask - bid,
-    timestamp, quoteAgeSeconds: 0, marketState: "open",
-    source: "Binance Spot · BTC/USDT"
+    timestamp, quoteAgeSeconds: 0, quoteTimestampBasis: "Réponse REST reçue à cet instant",
+    marketState: "open", source: "Kraken Spot · XBT/USD"
   };
 }
 
@@ -454,28 +469,28 @@ async function handleCryptoOracleMarket(env) {
   const liquidityMap = buildLiquidityMap({ results, quote, marketOpen });
   const oracleForecast = buildOracleForecast({
     results, quote, marketOpen, calendar, m5Forecast: nextM5Forecast,
-    dailyVision: dailyMarketVision, liquidityMap, instrument: "BTCUSDT"
+    dailyVision: dailyMarketVision, liquidityMap, instrument: "BTCUSD"
   });
-  const forecastMemory = await updateForecastMemory(env, dailyMarketVision, results, "BTCUSDT", nextM5Forecast);
+  const forecastMemory = await updateForecastMemory(env, dailyMarketVision, results, "BTCUSD", nextM5Forecast);
   const oracleMemory = await recordOracleSnapshot(env.DB, oracleForecast);
   const available = results.filter(item => item.ok);
   return json({
     ok: available.length > 0,
-    instrument: "BTCUSDT",
-    displaySymbol: "BTC/USDT",
+    instrument: "BTCUSD",
+    displaySymbol: "BTC/USD",
     generatedAt: new Date().toISOString(),
     market: {
       open: marketOpen, status: marketOpen === true ? "OUVERT · 24/7" : "COTATION INDISPONIBLE",
       price: quote?.mid ?? null, bid: quote?.bid ?? null, ask: quote?.ask ?? null,
       quoteTimestamp: quote?.timestamp ?? null, quoteAgeSeconds: quote?.quoteAgeSeconds ?? null,
-      source: quote?.source ?? "Binance Spot · BTC/USDT", quoteError
+      source: quote?.source ?? "Kraken Spot · XBT/USD", quoteError
     },
-    source: "Binance Spot · BTC/USDT",
+    source: "Kraken Spot · XBT/USD",
     timeframes: results,
     nextM5Forecast, dailyMarketVision, liquidityMap, oracleForecast,
     forecastMemory, oracleMemory,
     economicCalendar: calendar,
-    macroCrossAsset: { status:"NON APPLICABLE", bias:"NON_EVALUE", explanation:"Le contexte macro spécifique à l’or n’est pas appliqué au BTC/USDT." },
+    macroCrossAsset: { status:"NON APPLICABLE", bias:"NON_EVALUE", explanation:"Le contexte macro spécifique à l’or n’est pas appliqué au BTC/USD." },
     execution: "ANALYSE UNIQUEMENT · AUCUN ORDRE RÉEL",
     liveTrading: false
   });
@@ -484,7 +499,7 @@ async function handleCryptoOracleMarket(env) {
 async function handleOracleMarket(request, env) {
   const requested = String(new URL(request.url).searchParams.get("symbol") || "XAUUSD").toUpperCase();
   if (requested === "XAUUSD" || requested === "XAU/USD") return handleDashboardData(env);
-  if (requested === "BTCUSD" || requested === "BTC/USDT" || requested === "BTCUSDT") return handleCryptoOracleMarket(env);
+  if (requested === "BTCUSD" || requested === "BTC/USDT" || requested === "BTCUSD") return handleCryptoOracleMarket(env);
   return json({ ok: false, error: "Marché non pris en charge par Oracle.", supported: ["XAUUSD", "BTCUSDT"] }, 400);
 }
 
