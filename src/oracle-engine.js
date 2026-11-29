@@ -70,6 +70,8 @@ function buildScenario(direction, context) {
       : isBear ? (m5Range ? `Clôture M5 au-dessus de ${m5Range.high}` : "Reprise de la structure M5")
       : "Cassure confirmée du range H1",
     referenceTarget: ready ? nearTarget : null,
+    targetPrice: ready && finite(nearTarget) ? nearTarget : null,
+    targetZone: ready && finite(nearTarget) && finite(atr) && atr>0 ? {low:Number((nearTarget-atr*0.2).toFixed(5)),high:Number((nearTarget+atr*0.2).toFixed(5)),basis:"Zone indicative autour du niveau structurel H1/M5"} : null,
     volatilityBand: ready ? extension : null,
     horizonMinutes: direction === "NEUTRE" ? [5, 15, 60] : [5, 15, 60, 240],
     note: "Scénario conditionnel. Le niveau cible est une référence de structure, pas une promesse de prix."
