@@ -396,6 +396,96 @@ async function fetchLiveQuote() {
   };
 }
 
+
+async function fetchCryptoCandles(timeframe, limit = 250) {
+  const tf = TIMEFRAMES[timeframe];
+  if (!tf) throw new Error("Unité de temps non prise en charge : " + timeframe);
+  const url = new URL("https://data-api.binance.vision/api/v3/klines");
+  url.searchParams.set("symbol", "BTCUSDT");
+  url.searchParams.set("interval", tf.interval);
+  url.searchParams.set("limit", String(Math.min(250, Math.max(60, limit))));
+  const response = await fetch(url.toString(), {
+    headers: { accept: "application/json" },
+    signal: AbortSignal.timeout(12_000)
+  });
+  if (!response.ok) throw new Error("Binance OHLC indisponible : HTTP " + response.status);
+  const bars = normalizeBars(await response.json());
+  const closed = bars.filter(bar => bar.time + tf.ms <= Date.now());
+  if (closed.length < 55) throw new Error("Historique BTC insuffisant pour " + timeframe + " : " + closed.length + " bougies clôturées.");
+  return closed.slice(-Math.min(limit, CONFIG.MAX_CANDLES));
+}
+
+async function fetchCryptoQuote() {
+  const response = await fetch("https://data-api.binance.vision/api/v3/ticker/bookTicker?symbol=BTCUSDT", {
+    headers: { accept: "application/json" },
+    signal: AbortSignal.timeout(8_000)
+  });
+  if (!response.ok) throw new Error("Cotation BTC/USDT indisponible : HTTP " + response.status);
+  const raw = await response.json();
+  const bid = Number(raw.bidPrice), ask = Number(raw.askPrice);
+  if (!Number.isFinite(bid) || !Number.isFinite(ask) || bid <= 0 || ask < bid) {
+    throw new Error("Carnet BTC/USDT incomplet ou incohérent.");
+  }
+  const timestamp = new Date().toISOString();
+  return {
+    bid, ask, mid: (bid + ask) / 2, spread: ask - bid,
+    timestamp, quoteAgeSeconds: 0, marketState: "open",
+    source: "Binance Spot · BTC/USDT"
+  };
+}
+
+async function handleCryptoOracleMarket(env) {
+  const timeframes = Object.keys(TIMEFRAMES);
+  const results = await Promise.all(timeframes.map(async timeframe => {
+    try {
+      const bars = await fetchCryptoCandles(timeframe, 250);
+      return { timeframe, ok: true, analysis: buildDashboardFrame(timeframe, bars) };
+    } catch (error) {
+      return { timeframe, ok: false, error: String(error?.message || error) };
+    }
+  }));
+  let quote = null, quoteError = null;
+  try { quote = await fetchCryptoQuote(); }
+  catch (error) { quoteError = String(error?.message || error); }
+  const marketOpen = quote ? true : null;
+  const calendar = { configured: false, stale: true, status: "NOT_APPLICABLE_CRYPTO", events: [], riskLevel: "UNKNOWN" };
+  const nextM5Forecast = forecastNextM5({ results, quote, marketOpen, calendar });
+  const dailyMarketVision = buildDailyMarketVision({ results, quote, marketOpen, calendar });
+  const liquidityMap = buildLiquidityMap({ results, quote, marketOpen });
+  const oracleForecast = buildOracleForecast({
+    results, quote, marketOpen, calendar, m5Forecast: nextM5Forecast,
+    dailyVision: dailyMarketVision, liquidityMap, instrument: "BTCUSDT"
+  });
+  const forecastMemory = await updateForecastMemory(env, dailyMarketVision, results, "BTCUSDT", nextM5Forecast);
+  const oracleMemory = await recordOracleSnapshot(env.DB, oracleForecast);
+  const available = results.filter(item => item.ok);
+  return json({
+    ok: available.length > 0,
+    instrument: "BTCUSDT",
+    displaySymbol: "BTC/USDT",
+    generatedAt: new Date().toISOString(),
+    market: {
+      open: marketOpen, status: marketOpen === true ? "OUVERT · 24/7" : "COTATION INDISPONIBLE",
+      price: quote?.mid ?? null, bid: quote?.bid ?? null, ask: quote?.ask ?? null,
+      quoteTimestamp: quote?.timestamp ?? null, quoteAgeSeconds: quote?.quoteAgeSeconds ?? null,
+      source: quote?.source ?? "Binance Spot · BTC/USDT", quoteError
+    },
+    source: "Binance Spot · BTC/USDT",
+    timeframes: results,
+    nextM5Forecast, dailyMarketVision, liquidityMap, oracleForecast,
+    forecastMemory, oracleMemory,
+    execution: "ANALYSE UNIQUEMENT · AUCUN ORDRE RÉEL",
+    liveTrading: false
+  });
+}
+
+async function handleOracleMarket(request, env) {
+  const requested = String(new URL(request.url).searchParams.get("symbol") || "XAUUSD").toUpperCase();
+  if (requested === "XAUUSD" || requested === "XAU/USD") return handleDashboardData(env);
+  if (requested === "BTCUSD" || requested === "BTC/USDT" || requested === "BTCUSDT") return handleCryptoOracleMarket(env);
+  return json({ ok: false, error: "Marché non pris en charge par Oracle.", supported: ["XAUUSD", "BTCUSDT"] }, 400);
+}
+
 // --------------------------------------------------
 // FRAICHEUR ET CONTINUITE
 // --------------------------------------------------
@@ -6567,7 +6657,7 @@ async function handleWorkerRequest(request, env) {
     ]);
     const publicApiRoutes = new Set([
       "/api/public-config", "/signal-history", "/x10",
-      "/dashboard-data", "/edge-stats", "/sniper-stats", "/api/market-vision/performance", "/api/oracle/latest"
+      "/dashboard-data", "/api/oracle/market", "/edge-stats", "/sniper-stats", "/api/market-vision/performance", "/api/oracle/latest"
     ]);
     if (request.method === "GET" && upstreamRoutes.has(path)) {
       const limited = await enforcePublicRateLimit(request, env, path, "upstream");
@@ -6671,12 +6761,16 @@ async function handleWorkerRequest(request, env) {
         return await handleDashboardData(env);
       }
 
+      if (path === "/api/oracle/market" && request.method === "GET") {
+        return await handleOracleMarket(request, env);
+      }
+
       if (path === "/api/market-vision/performance" && request.method === "GET") {
-        return json(await readForecastPerformance(env, CONFIG.SYMBOL));
+        return json(await readForecastPerformance(env, String(url.searchParams.get("symbol") || CONFIG.SYMBOL).toUpperCase()));
       }
 
       if (path === "/api/oracle/latest" && request.method === "GET") {
-        return json(await readLatestOracleForecast(env.DB));
+        return json(await readLatestOracleForecast(env.DB, String(url.searchParams.get("symbol") || CONFIG.SYMBOL).toUpperCase()));
       }
 
       if (path === "/assistant-chat") {
