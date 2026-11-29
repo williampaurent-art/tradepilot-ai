@@ -210,6 +210,6 @@ export async function readForecastPerformance(env, instrument="XAUUSD") {
     };
   } catch (error) {
     return { ok:false,available:false,instrument,reason:"FORECAST_MEMORY_SCHEMA_OR_QUERY_ERROR",
-      detail:String(error?.message||error),migrationRequired:"migrations/0009_agent_performance.sql" };
+      detail:String(error?.message||error),migrationRequired:"migrations/0010_oracle_24h_horizon.sql" };
   }
 }
