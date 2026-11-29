@@ -5,6 +5,18 @@
 const HORIZONS = [15, 60, 240, 1440];
 const TF_MS = 5 * 60 * 1000;
 const H1_MS = 60 * 60 * 1000;
+const MIN_PROVISIONAL_SAMPLE = 30;
+const MIN_VALIDATED_SAMPLE = 100;
+function reliabilityLevel(sample) {
+  if (sample >= MIN_VALIDATED_SAMPLE) return "VALIDATION_STATISTIQUE";
+  if (sample >= MIN_PROVISIONAL_SAMPLE) return "TENDANCE_PROVISOIRE";
+  return "ECHANTILLON_INSUFFISANT";
+}
+function reliabilityLabel(sample) {
+  if (sample >= MIN_VALIDATED_SAMPLE) return "Échantillon exploitable (100+)";
+  if (sample >= MIN_PROVISIONAL_SAMPLE) return "Tendance provisoire (30–99)";
+  return "Données insuffisantes (<30)";
+}
 const finite = n => typeof n === "number" && Number.isFinite(n);
 
 function actualDirection(delta, threshold) {
@@ -189,7 +201,9 @@ export async function readForecastPerformance(env, instrument="XAUUSD") {
       correct:Number(row.correct||0),
       directionalAccuracy:row.evaluated?Number((Number(row.correct||0)/Number(row.evaluated)*100).toFixed(1)):null,
       averageAbsoluteMove:row.average_absolute_move===null?null:Number(Number(row.average_absolute_move).toFixed(3)),
-      lastEvaluated:row.last_evaluated||null
+      lastEvaluated:row.last_evaluated||null,
+      reliabilityLevel:reliabilityLevel(Number(row.evaluated||0)),
+      reliabilityLabel:reliabilityLabel(Number(row.evaluated||0))
     }]));
     return {
       ok:true,available:true,instrument,
@@ -197,19 +211,71 @@ export async function readForecastPerformance(env, instrument="XAUUSD") {
         bearish:Number(forecasts?.bearish||0),neutral:Number(forecasts?.neutral||0),
         firstForecast:forecasts?.first_forecast||null,lastForecast:forecasts?.last_forecast||null},
       horizons:Object.fromEntries(HORIZONS.map(h=>[String(h),byHorizon[String(h)]||
-        {horizonMinutes:h,evaluated:0,correct:0,directionalAccuracy:null,averageAbsoluteMove:null,lastEvaluated:null}])),
+        {horizonMinutes:h,evaluated:0,correct:0,directionalAccuracy:null,averageAbsoluteMove:null,lastEvaluated:null,
+          reliabilityLevel:"ECHANTILLON_INSUFFISANT",reliabilityLabel:reliabilityLabel(0)}])),
+      learningStatus:{minimumProvisionalSample:MIN_PROVISIONAL_SAMPLE,minimumValidatedSample:MIN_VALIDATED_SAMPLE,
+        validatedHorizons:Object.values(byHorizon).filter(row=>Number(row.evaluated||0)>=MIN_VALIDATED_SAMPLE).length,
+        provisionalHorizons:Object.values(byHorizon).filter(row=>Number(row.evaluated||0)>=MIN_PROVISIONAL_SAMPLE&&Number(row.evaluated||0)<MIN_VALIDATED_SAMPLE).length,
+        warning:"Aucun seuil ne garantit un avantage de trading. Une validation statistique exige des données représentatives, stables et hors échantillon."},
       agentPerformance:(agentRows.results||[]).map(row=>({
         agent:row.agent_name,horizonMinutes:Number(row.horizon_minutes),evaluated:Number(row.evaluated||0),
         correct:Number(row.correct||0),directionalAccuracy:row.evaluated?Number((Number(row.correct||0)/Number(row.evaluated)*100).toFixed(1)):null,
         averageScore:row.average_score===null?null:Number(Number(row.average_score).toFixed(1)),
-        lastEvaluated:row.last_evaluated||null
+        lastEvaluated:row.last_evaluated||null,
+        reliabilityLevel:reliabilityLevel(Number(row.evaluated||0)),
+        reliabilityLabel:reliabilityLabel(Number(row.evaluated||0))
       })),
       methodology:"Direction mesurée depuis la clôture M5 de référence jusqu'à la première clôture M5 disponible après 15 min, 1 h et 4 h ; le résultat 24 h utilise la première clôture H1 disponible après l'horizon. Zone neutre dynamique liée à l'amplitude M5. Les trois scénarios sont aussi comparés individuellement. Exactitude directionnelle uniquement, pas un rendement ni un taux de trades gagnants.",
       agentMethodology:"Chaque agent directionnel est évalué séparément uniquement lorsqu’il émet un vote disponible et non neutre. Les agents de volatilité et de contrôle ne sont pas notés comme des prévisionnistes directionnels. Les résultats restent indicatifs et dépendent de la qualité des données.",
-      note:"Les horizons 15 min, 1 h, 4 h et 24 h sont évalués séparément. L'horizon 24 h est observé sur bougies H1. Échantillons faibles = statistiques indicatives. Aucune performance passée ne garantit les résultats futurs."
+      note:"Les horizons 15 min, 1 h, 4 h et 24 h sont évalués séparément. L'horizon 24 h est observé sur bougies H1. Moins de 30 observations : insuffisant ; 30 à 99 : tendance provisoire ; 100 ou plus : base statistique plus exploitable, jamais une garantie. Les seuils ne remplacent pas une validation hors échantillon."
     };
   } catch (error) {
     return { ok:false,available:false,instrument,reason:"FORECAST_MEMORY_SCHEMA_OR_QUERY_ERROR",
       detail:String(error?.message||error),migrationRequired:"migrations/0010_oracle_24h_horizon.sql" };
+  }
+}
+
+
+/**
+ * Build a per-instrument rolling reliability profile for M5 agent weighting.
+ * Only matured, historical outcomes are used. Fewer than 30 observations never
+ * changes a live score; no cross-instrument pooling is allowed.
+ */
+export async function readForecastLearningProfile(env, instrument="XAUUSD") {
+  if (!env?.DB) return { available:false, instrument, reason:"D1_BINDING_UNAVAILABLE", agents:[] };
+  try {
+    const rows = await env.DB.prepare(`
+      SELECT agent_name,horizon_minutes,COUNT(*) AS evaluated,
+             SUM(direction_correct) AS correct
+      FROM (
+        SELECT o.agent_name,o.horizon_minutes,o.direction_correct,
+               ROW_NUMBER() OVER (
+                 PARTITION BY o.agent_name,o.horizon_minutes
+                 ORDER BY o.evaluated_at DESC,o.id DESC
+               ) AS rn
+        FROM market_vision_agent_outcomes_v2 o
+        JOIN market_vision_forecasts f ON f.forecast_id=o.forecast_id
+        WHERE f.instrument=?
+      )
+      WHERE rn<=200
+      GROUP BY agent_name,horizon_minutes
+    `).bind(instrument).all();
+    const agents=(rows.results||[]).map(row=>{
+      const evaluated=Number(row.evaluated||0);
+      const accuracy=evaluated?Number(row.correct||0)/evaluated:null;
+      const eligible=evaluated>=MIN_PROVISIONAL_SAMPLE && finite(accuracy);
+      const weight=eligible?Math.max(0.5,Math.min(1.25,1+(accuracy-0.5)*1.5)):1;
+      return {
+        name:String(row.agent_name),horizonMinutes:Number(row.horizon_minutes),
+        evaluated,accuracy:accuracy===null?null:Number((accuracy*100).toFixed(1)),
+        weight:Number(weight.toFixed(3)),eligible,
+        reliabilityLevel:reliabilityLevel(evaluated),
+        reliabilityLabel:reliabilityLabel(evaluated)
+      };
+    });
+    return {available:true,instrument,sampleWindow:200,minimumSamples:MIN_PROVISIONAL_SAMPLE,agents};
+  } catch(error) {
+    return {available:false,instrument,reason:"LEARNING_PROFILE_QUERY_ERROR",
+      detail:String(error?.message||error),agents:[]};
   }
 }
