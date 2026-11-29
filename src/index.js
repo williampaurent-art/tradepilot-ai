@@ -4546,7 +4546,7 @@ async function handleDashboardData(env) {
   const marketAnticipation = analyzeMarketAnticipation(results, marketOpen, calendar);
   const nextM5Forecast = forecastNextM5({ results, quote, marketOpen, calendar });
   const dailyMarketVision = buildDailyMarketVision({ results, quote, marketOpen, calendar });
-  const forecastMemory = await updateForecastMemory(env, dailyMarketVision, results, CONFIG.SYMBOL);
+  const forecastMemory = await updateForecastMemory(env, dailyMarketVision, results, CONFIG.SYMBOL, nextM5Forecast);
   const higherTrendFrames = results.filter(item =>
     ["H1", "H4", "D1"].includes(item.timeframe) &&
     item.ok === true &&
