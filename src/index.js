@@ -2051,11 +2051,14 @@ async function getSignal(settings, env, recordStatistics = false) {
   if (env.MULTI_AGENT_SHADOW_ENABLED === "true") {
     const signalSide = filtered.signal === "ACHAT" ? "HAUSSIER"
       : filtered.signal === "VENTE" ? "BAISSIER" : null;
-    const alignedHigherTimeframes = signalSide
-      ? frameResults.filter(frame =>
-          ["H1", "H4", "D1"].includes(frame.timeframe) &&
-          frame.analysis?.trend?.direction === signalSide
-        ).length
+    const higherTimeframesWithDirection = frameResults.filter(frame =>
+      ["H1", "H4", "D1"].includes(frame.timeframe) &&
+      frame.ok === true &&
+      frame.analysis?.dataQuality?.ok === true &&
+      ["HAUSSIER", "BAISSIER"].includes(frame.analysis?.trend?.direction)
+    );
+    const alignedHigherTimeframes = signalSide && higherTimeframesWithDirection.length
+      ? higherTimeframesWithDirection.filter(frame => frame.analysis.trend.direction === signalSide).length
       : null;
     filtered.multiAgentShadow = runMultiAgentAnalysis({
       symbol: CONFIG.SYMBOL,
