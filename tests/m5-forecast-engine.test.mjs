@@ -21,3 +21,13 @@ test("forecast never invents a directional bias without complete M1/M5/M15 and l
   assert.equal(result.status, "OBSERVATION_SEULEMENT");
   assert.ok(result.blockers.includes("M5 indisponible"));
 });
+
+test("forecast exposes an exact target candle slot and refuses a target without a directional edge", () => {
+  const result = forecastNextM5({ now: Date.parse("2026-11-29T12:02:00Z") });
+  assert.equal(result.targetCandle.timeframe, "M5");
+  assert.equal(result.targetCandle.openTime, null);
+  assert.equal(result.targetCandle.closeTime, null);
+  assert.equal(result.targetPrice.direction, "NEUTRE");
+  assert.equal(result.targetPrice.price, null);
+  assert.match(result.targetPrice.basis, /ATR/);
+});
