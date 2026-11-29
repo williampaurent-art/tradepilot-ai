@@ -12,7 +12,7 @@ function vote(name, score, evidence, available=true) {
     available, evidence: evidence.slice(0, 4) };
 }
 
-export function forecastNextM5({ results=[], quote=null, marketOpen=null, calendar=null }={}) {
+export function forecastNextM5({ results=[], quote=null, marketOpen=null, calendar=null, now=Date.now() }={}) {
   const byTf = Object.fromEntries(results.map(x => [x.timeframe, x]));
   const frame = tf => byTf[tf]?.ok && byTf[tf]?.analysis?.dataQuality?.ok ? byTf[tf].analysis : null;
   const m1=frame("M1"), m5=frame("M5"), m15=frame("M15"), h1=frame("H1"), h4=frame("H4"), d1=frame("D1");
@@ -59,9 +59,10 @@ export function forecastNextM5({ results=[], quote=null, marketOpen=null, calend
   const ready=enough&&marketOpen===true&&guard?.available===true;
   const status=!ready?"OBSERVATION_SEULEMENT":edge>=.28&&Math.abs(raw)>=55?"BIAIS_DIRECTIONNEL":"PAS_D_AVANTAGE_NET";
   const last=m5?.candles?.at(-1),atr=ind(m5).atr14;
-  const generatedAt=new Date().toISOString();
+  const generatedAt=new Date(now).toISOString();
   const intervalMs=5*60_000;
-  const targetOpenMs=last&&finite(last.time)?last.time+intervalMs:null;
+  const liveReference=marketOpen===true&&finite(quote?.quoteAgeSeconds)&&quote.quoteAgeSeconds<=60;
+  const targetOpenMs=last&&finite(last.time)&&liveReference?Math.floor(now/intervalMs)*intervalMs+intervalMs:null;
   const targetCloseMs=targetOpenMs===null?null:targetOpenMs+intervalMs;
   const targetDirection=status==="BIAIS_DIRECTIONNEL"?direction:"NEUTRE";
   const targetDistance=finite(atr)&&atr>0?atr*0.5:null;
@@ -75,7 +76,7 @@ export function forecastNextM5({ results=[], quote=null, marketOpen=null, calend
     agentAgreement:{bullish,bearish,active:directional.filter(a=>a.available).length},
     scenarios:{bullishScore:Math.round(clamp(50+raw/4,0,100)),bearishScore:Math.round(clamp(50-raw/4,0,100)),neutralScore:Math.round((1-edge)*100)},
     reference:{lastClosedM5:last?.close??null,lastClosedM5OpenTime:last?.time??null,atr14:finite(atr)?atr:null},
-    targetCandle:{timeframe:"M5",openTime:targetOpenMs,closeTime:targetCloseMs,status:targetOpenMs!==null?"CIBLEE_PAR_LA_DERNIERE_CLOTURE":"HORAIRE_INDISPONIBLE",basis:"Bougie suivant la dernière clôture M5 utilisée ; vérifier que la source OHLC est à jour."},
+    targetCandle:{timeframe:"M5",openTime:targetOpenMs,closeTime:targetCloseMs,status:targetOpenMs!==null?"PROCHAINE_BOUgie_HORODATEE":"HORAIRE_INDISPONIBLE",basis:"Prochaine ouverture M5 après l’heure du calcul ; direction calculée avec les dernières bougies clôturées disponibles."},
     targetPrice:{direction:targetDirection,price:finite(targetPrice)?Number(targetPrice.toFixed(5)):null,range:targetBand?{low:Number(targetBand.low.toFixed(5)),high:Number(targetBand.high.toFixed(5))}:null,basis:"Projection indicative = 0,5 × ATR(14) depuis la dernière clôture M5 ; fourchette ±0,25 × ATR. Ce n'est pas une prédiction calibrée ni une cible de liquidité."},
     agents,blockers:[...(!m1?["M1 indisponible"]:[]),...(!m5?["M5 indisponible"]:[]),...(!m15?["M15 indisponible"]:[]),...(marketOpen!==true?["Marché/cotation live non confirmé"]:[]),...(!guard?.available?["Contrôle spread/fraîcheur/annonce non validé"]:[])],
     disclaimer:"Scores heuristiques, pas des probabilités calibrées. Prévision observationnelle sur bougies clôturées. Aucun ordre réel."
