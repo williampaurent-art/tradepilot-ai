@@ -335,11 +335,39 @@ body.focus-mode #timeframe-view .tf{padding:9px}
 body.focus-mode #timeframe-view .tfsmall{font-size:9px}
 body.focus-mode #timeframe-view .sectionhead .hint{display:none}
 @media(max-width:720px){.fast-cockpit{padding:12px;border-radius:13px}.fast-main{grid-template-columns:1fr 1fr;gap:7px;margin-top:10px}.fast-pricebox{grid-column:1/-1;display:grid;grid-template-columns:1fr auto;align-items:center}.fast-pricebox label{grid-column:1}.fast-pricebox strong{grid-column:2;grid-row:1/3;font-size:28px;margin:0}.fast-pricebox small{grid-column:1}.fast-call{grid-column:1/-1}.fast-scorebox{grid-column:1/-1;padding:10px}.fast-scorebox strong{font-size:17px;margin-top:4px}.fast-bottom{align-items:flex-start;flex-direction:column}.fast-actions{width:100%}.fast-actions a{flex:1;text-align:center}.fast-topline{font-size:9px}.fast-footnote{font-size:8px}}
+
+/* TradePilot UI polish · cockpit-first, mobile-native · presentation only */
+:root{--focus-ring:rgba(105,217,237,.78)}
+html{scroll-padding-top:82px}
+.mainnav{position:sticky;top:0;z-index:80;display:flex;align-items:center;gap:6px;overflow-x:auto;scrollbar-width:none;margin:0 0 15px;padding:10px 9px 12px;border:1px solid rgba(143,169,204,.13);border-top:0;border-radius:0 0 15px 15px;background:rgba(6,12,22,.91);backdrop-filter:blur(18px);box-shadow:0 12px 30px rgba(0,0,0,.2)}
+.mainnav::-webkit-scrollbar{display:none}
+.mainnav a{flex:0 0 auto;border-radius:999px;padding:8px 12px;font-size:9px;letter-spacing:.35px}
+.mainnav a.bot-builder-tab{margin-left:3px;box-shadow:0 5px 18px rgba(243,200,107,.15)}
+.card{border-color:rgba(143,169,204,.17);box-shadow:0 13px 34px rgba(0,0,0,.19);transition:border-color .2s ease,box-shadow .2s ease}
+.card:hover{border-color:rgba(105,217,237,.29);box-shadow:0 17px 40px rgba(0,0,0,.23)}
+.sectionhead{gap:12px}
+.exec-kpi strong,.metric strong,.scalp-cell strong{font-variant-numeric:tabular-nums}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--focus-ring);outline-offset:3px}
+@media(min-width:651px){.mainnav{top:0}}
+@media(max-width:650px){
+ main.wrap{padding-top:11px}
+ .mainnav{display:none}
+ .mobile-dock{grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;left:7px;right:7px;padding:7px 4px;border-radius:15px}
+ .mobile-dock a{font-size:8px;letter-spacing:-.15px;padding:7px 1px;white-space:nowrap}
+ .mobile-dock a:before{font-size:15px}
+ .mobile-dock a:nth-child(7):before{content:"◈"}
+ .mobile-dock a.bot-builder-tab{color:#1b160d;background:linear-gradient(135deg,#ffe09a,#e6b957);box-shadow:0 4px 14px rgba(243,200,107,.18)}
+ .mobile-dock a.bot-builder-tab:before{color:#1b160d}
+ .exec-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .executive{padding:16px;border-radius:17px}
+ .exec-kpi{padding:10px}
+ .card{border-radius:14px}
+}
+@media(max-width:370px){.mobile-dock a{font-size:7px}.mobile-dock a:before{font-size:14px}}
 </style></head>
 <body><main class="wrap">
 <header class="top"><div class="brand"><div class="logo">T</div><div><h1>TradePilot AI</h1><div class="sub">MARKET INTELLIGENCE · XAUUSD</div></div></div><div class="topright"><span class="pill"><i id="statusDot" class="dot"></i><span id="marketStatus">Vérification du marché</span></span><button class="btn" id="focusToggle" type="button" aria-pressed="false">◈ Vue cockpit</button><button class="btn primary" id="refresh">↻ Actualiser</button></div></header>
-<nav class="mainnav" aria-label="Navigation principale"><a href="/portal.html">ESPACE CLIENT</a><a class="bot-builder-tab" href="/builder.html" aria-label="Créer un bot de trading" title="Créer un bot de trading">＋ CRÉER MON BOT</a><a href="/bots.html" aria-label="Consulter mes bots" title="Consulter mes bots">MES BOTS</a><a href="#market-view">Vue d’ensemble</a><a href="#marketAlert">Alertes marché</a><a href="#multi-agent">Multi-Agent</a><a href="#m5-forecast">Prévision M5 · 12 agents</a><a href="#timeframe-view">Multi-timeframe</a><a href="#deep-analysis">Analyse technique</a><a href="#macro-view">Macro & actualités</a><a href="#assistantPanel">Assistant IA</a><a href="#operations">Centre de contrôle</a>
-</nav>
+<nav class="mainnav" aria-label="Navigation principale"><a href="#market-view">COCKPIT</a><a href="#marketAlert">ALERTES</a><a href="#m5-forecast">ORACLE M5</a><a href="#timeframe-view">MULTI-TF</a><a href="#deep-analysis">ANALYSE</a><a href="#macro-view">MACRO</a><a href="#assistantPanel">ASSISTANT IA</a><a class="bot-builder-tab" href="/builder.html" aria-label="Créer un bot de trading" title="Créer un bot de trading">＋ CRÉER MON BOT</a><a href="/bots.html" aria-label="Consulter mes bots" title="Consulter mes bots">MES BOTS</a><a href="/portal.html">ESPACE CLIENT</a><a href="#operations">CONTRÔLE</a></nav>
 <section id="fast-cockpit" class="fast-cockpit" aria-label="Cockpit de scalping XAUUSD">
  <div class="fast-topline"><div><span class="fast-live-dot"></span><span id="fastMarketState">SYNCHRONISATION DU MARCHÉ</span><span class="fast-symbol">XAUUSD · SCALPING DESK</span></div><span id="fastUpdated">—</span></div>
  <div class="fast-main">
@@ -495,11 +523,11 @@ body.focus-mode #timeframe-view .sectionhead .hint{display:none}
 <article class="card"><div class="sectionhead"><h2>Indicateurs techniques</h2><span id="indicatorTf" class="hint">M15</span></div><table class="table"><tbody id="indicators"><tr><td>En attente de données.</td></tr></tbody></table><div class="warning" style="margin-top:13px">Une valeur manquante reste indisponible : aucune donnée n'est inventée.</div></article></section>
 <section id="macro-view" class="grid twocol section"><article class="card"><div class="sectionhead"><h2>Retournements & structure</h2><span class="hint">Signes de vigilance</span></div><ul id="warnings" class="list muted"><li>En attente d'analyse.</li></ul><div id="explanation" class="warning" style="margin-top:14px">Explication automatique après réception des données.</div></article><article class="card"><div class="sectionhead"><h2>Calendrier économique</h2><span id="calendarStatus" class="hint">—</span></div><div id="calendar"><div class="muted">Vérification du calendrier…</div></div></article></section><section class="grid twocol section"><article class="card"><div class="sectionhead"><h2>Macro inter-marchés · Or</h2><span id="macroStatus" class="hint">—</span></div><div id="macroCrossAsset"><div class="muted">Analyse du dollar et des taux américains…</div></div></article><article class="card"><div class="sectionhead"><h2>Lecture macro</h2><span class="hint">Contexte, pas signal d’entrée</span></div><div id="macroExplanation" class="warning">En attente des données inter-marchés.</div><div id="macroSources" class="hint" style="margin-top:10px"></div></article></section>
 <section class="grid twocol section"><article class="card"><h2 style="font-size:15px;margin:0 0 10px">Scénario haussier</h2><div id="bullCase" class="muted">En attente des niveaux.</div></article><article class="card"><h2 style="font-size:15px;margin:0 0 10px">Scénario baissier</h2><div id="bearCase" class="muted">En attente des niveaux.</div></article></section>
-<div id="error" class="error hide"></div><div class="warning">Mode analyse uniquement · Aucun ordre réel envoyé. Les prix BiQuote peuvent différer des cotations et conditions d'exécution du courtier.</div><nav id="mobileDock" class="mobile-dock" aria-label="Accès rapide TradePilot"><a href="/portal.html">Espace</a><a href="#market-view">Marché</a><a href="#timeframe-view">Unités</a><a href="#assistantPanel">Assistant IA</a><a href="#operations">Robot</a><a href="/bots.html" aria-label="Mes bots" title="Mes bots">Mes bots</a><a class="bot-builder-tab" href="/builder.html" aria-label="Créer mon bot" title="Créer mon bot">Créer bot</a></nav>
+<div id="error" class="error hide"></div><div class="warning">Mode analyse uniquement · Aucun ordre réel envoyé. Les prix BiQuote peuvent différer des cotations et conditions d'exécution du courtier.</div><nav id="mobileDock" class="mobile-dock" aria-label="Accès rapide TradePilot"><a href="#market-view">Marché</a><a href="#marketAlert">Alertes</a><a href="#timeframe-view">Unités</a><a href="#assistantPanel">Assistant</a><a class="bot-builder-tab" href="/builder.html" aria-label="Créer mon bot" title="Créer mon bot">Créer bot</a><a href="#operations">Contrôle</a><a href="/portal.html">Espace</a></nav>
 <footer class="foot">TRADEPILOT AI · MARKET INTELLIGENCE · Interface <span id="uiVersion">2026.11.10.2</span> · Horodatages affichés selon disponibilité réelle.</footer>
 </main>
 <script src="/session.js"></script><script>
-const UI_VERSION = "2026.11.29.7";
+const UI_VERSION = "2026.11.29.8";
 const API=location.origin,$=id=>document.getElementById(id);let snapshot=null,selected="M15",chartWindow=90,chartLevelsOn=true,chartRangeOn=true,chartHoverIndex=null,chartGeometry=null;
 const versionNode=$("uiVersion");if(versionNode)versionNode.textContent=UI_VERSION;
 const fmt=(v,d=2)=>v!==null&&v!==undefined&&Number.isFinite(Number(v))?Number(v).toLocaleString("fr-FR",{minimumFractionDigits:d,maximumFractionDigits:d}):"Indisponible";
