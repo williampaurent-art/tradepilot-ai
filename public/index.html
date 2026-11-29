@@ -367,6 +367,31 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
 
 body.btc-mode main > section:not(#fast-cockpit):not(#bot-builder-entry):not(#market-view):not(#timeframe-view):not(#market-chart-view):not(#m5-forecast){display:none!important}
 @media(max-width:650px){.chartbox{height:300px}.oracle-market-picker{justify-content:flex-start}.fast-topline{align-items:flex-start;flex-direction:column}}
+
+/* Oracle decision-first layout */
+.oracle-decision{border-color:rgba(243,200,107,.42);background:linear-gradient(145deg,rgba(20,34,53,.98),rgba(8,15,26,.99))}
+.oracle-decision-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:14px}
+.oracle-decision-head h2{font-size:clamp(20px,3vw,27px);margin:4px 0}
+.oracle-decision-head p{margin:0;color:var(--muted);font-size:12px}
+.oracle-main-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.oracle-direction-card,.oracle-price-card{padding:17px;border-radius:14px;background:rgba(4,11,21,.58);border:1px solid rgba(145,161,185,.18);min-width:0}
+.oracle-price-card{border-color:rgba(243,200,107,.32);background:linear-gradient(145deg,rgba(50,40,22,.45),rgba(4,11,21,.65))}
+.oracle-label{display:block;color:#aab8ca;font-size:9px;font-weight:900;letter-spacing:1.15px}
+.oracle-direction-card .m5-direction{font-size:clamp(25px,4vw,38px);margin:8px 0 3px}
+.oracle-status{font-size:11px;color:#c0ccdc;line-height:1.5}
+.oracle-time{font-size:11px;color:var(--gold);font-weight:750;margin-top:12px}
+.oracle-big-price{display:block;font-size:clamp(30px,5vw,46px);line-height:1.1;letter-spacing:-1.3px;margin:8px 0;color:var(--gold);font-variant-numeric:tabular-nums}
+.oracle-price-range{font-size:12px;font-weight:750;color:#e5edf8}
+.oracle-price-note{font-size:10px;color:var(--muted);line-height:1.5;margin-top:8px}
+.oracle-conditions{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:10px}
+.oracle-conditions>div{padding:12px;border:1px solid rgba(145,161,185,.15);border-radius:11px;background:rgba(4,11,21,.48);min-width:0}
+.oracle-conditions strong{display:block;font-size:12px;line-height:1.45;margin-top:6px;overflow-wrap:anywhere}
+.oracle-secondary{display:flex;flex-wrap:wrap;gap:8px 17px;margin:12px 0;color:var(--muted);font-size:10px}
+.oracle-secondary strong{color:var(--text)}
+.oracle-decision .m5-details{margin-top:10px}
+.oracle-decision .m5-details summary{cursor:pointer;padding:11px;border:1px solid rgba(145,161,185,.16);border-radius:10px;background:rgba(4,11,21,.4);font-size:11px;font-weight:800}
+@media(max-width:600px){.oracle-decision-head{display:block}.oracle-decision-head>#m5ForecastUpdated{display:block;margin-top:8px}.oracle-main-grid{grid-template-columns:1fr}.oracle-direction-card,.oracle-price-card{padding:14px}.oracle-conditions{grid-template-columns:1fr}.oracle-big-price{font-size:36px}}
+
 </style></head>
 <body><main class="wrap">
 <header class="top"><div class="brand"><div class="logo">T</div><div><h1>TradePilot AI</h1><div class="sub">MARKET INTELLIGENCE · XAUUSD</div></div></div><div class="topright"><span class="pill"><i id="statusDot" class="dot"></i><span id="marketStatus">Vérification du marché</span></span><button class="btn" id="focusToggle" type="button" aria-pressed="false">◈ Vue cockpit</button><button class="btn primary" id="refresh">↻ Actualiser</button></div></header>
@@ -446,37 +471,26 @@ body.btc-mode main > section:not(#fast-cockpit):not(#bot-builder-entry):not(#mar
 
 </section>
 
-<section id="m5-forecast" class="section card">
- <div class="sectionhead">
-  <div><h2>Prévision horodatée · prochaine bougie M5</h2><div class="hint">12 agents spécialisés · calcul sur bougies clôturées · horaires affichés dans ton fuseau local</div></div>
+<section id="m5-forecast" class="section card oracle-decision">
+ <div class="oracle-decision-head">
+  <div><div class="exec-kicker">TRADEPILOT ORACLE · DÉCISION IMMÉDIATE</div><h2>Prochaine bougie · M5</h2><p>Une lecture simple : direction, prix visé, validation et invalidation.</p></div>
   <span id="m5ForecastUpdated" class="hint">En attente des données</span>
  </div>
- <div class="m5-hero">
-  <div><div class="eyebrow">SCÉNARIO DOMINANT</div><div id="m5Direction" class="m5-direction">OBSERVATION EN COURS</div><div id="m5Status" class="hint">Le moteur attend les données nécessaires.</div></div>
-  <div class="m5-kpis">
-   <div><label>Score d’évidence</label><strong id="m5Evidence">—</strong></div>
-   <div><label>Avantage directionnel</label><strong id="m5Edge">—</strong></div>
-   <div><label>Agents actifs</label><strong id="m5Agreement">—</strong></div>
-  </div>
+ <div class="oracle-main-grid">
+  <div class="oracle-direction-card"><span class="oracle-label">CE QUE L’ORACLE ANTICIPE</span><div id="m5Direction" class="m5-direction">OBSERVATION EN COURS</div><div id="m5Status" class="oracle-status">Le moteur attend les données nécessaires.</div><div class="oracle-time" id="m5TargetTime">Bougie visée : horaires en attente.</div></div>
+  <div class="oracle-price-card"><span class="oracle-label">PRIX CIBLE INDICATIF · M5</span><strong id="m5TargetPrice" class="oracle-big-price">—</strong><div id="m5TargetRange" class="oracle-price-range">Zone estimée : —</div><div id="m5TargetBasis" class="oracle-price-note">Pas de cible directionnelle tant que le biais n’est pas validé.</div></div>
  </div>
- <div class="m5-scenarios">
-  <div><span>Scénario haussier</span><strong id="m5Bull">—</strong><i><b id="m5BullBar"></b></i></div>
-  <div><span>Scénario baissier</span><strong id="m5Bear">—</strong><i><b id="m5BearBar"></b></i></div>
-  <div><span>Scénario neutre</span><strong id="m5Neutral">—</strong><i><b id="m5NeutralBar"></b></i></div>
+ <div class="oracle-conditions">
+  <div><span class="oracle-label">POUR VALIDER LE SCÉNARIO</span><strong id="m5Trigger">En attente de confirmation</strong></div>
+  <div><span class="oracle-label">INVALIDATION</span><strong id="m5Invalidation">Non définie tant que le scénario n’est pas exploitable</strong></div>
+  <div><span class="oracle-label">DERNIER PRIX DE RÉFÉRENCE</span><strong id="m5LastClose">—</strong></div>
  </div>
- <div class="m5-reference"><span>Dernière clôture M5 : <strong id="m5LastClose">—</strong></span><span>ATR 14 : <strong id="m5Atr">—</strong></span><span>Horizon : <strong>5 minutes</strong></span></div>
- <div id="m5TargetClarity" class="m5-reference" style="margin-top:9px;display:block">
-  <strong>BOUGIE EXACTEMENT ANTICIPÉE</strong>
-  <div id="m5TargetTime" style="margin-top:5px">Horaires en attente des données M5.</div>
-  <div id="m5TargetPrice" style="margin-top:7px">Prix cible indicatif : non calculé.</div>
-  <div id="m5TargetBasis" class="hint" style="margin-top:5px">La cible est une estimation indicative, pas un ordre ni une promesse.</div>
- </div>
- <details class="m5-details"><summary>Afficher le détail des 12 agents et des contrôles</summary>
- <div class="m5-agent-heading"><strong>Les 12 agents d’analyse</strong><span class="hint">Score signé : biais haussier (+) / baissier (−)</span></div>
- <div id="m5AgentGrid" class="m5-agent-grid"><div class="hint">Chargement des agents…</div></div>
- <div id="m5Blockers" class="m5-blockers">Les contrôles de disponibilité seront affichés ici.</div>
+ <div class="oracle-secondary"><span>ATR 14 : <strong id="m5Atr">—</strong></span><span>Horizon : <strong>5 minutes</strong></span><span>Agents actifs : <strong id="m5Agreement">—</strong></span><span>Score d’évidence : <strong id="m5Evidence">—</strong></span><span>Avantage directionnel : <strong id="m5Edge">—</strong></span></div>
+ <details class="m5-details"><summary>Voir les scénarios alternatifs, les scores et les 12 agents</summary>
+  <div class="m5-scenarios"><div><span>Scénario haussier</span><strong id="m5Bull">—</strong><i><b id="m5BullBar"></b></i></div><div><span>Scénario baissier</span><strong id="m5Bear">—</strong><i><b id="m5BearBar"></b></i></div><div><span>Scénario neutre</span><strong id="m5Neutral">—</strong><i><b id="m5NeutralBar"></b></i></div></div>
+  <div class="m5-agent-heading"><strong>Les 12 agents d’analyse</strong><span class="hint">Le détail technique reste ici, pas dans la décision principale.</span></div><div id="m5AgentGrid" class="m5-agent-grid"><div class="hint">Chargement des agents…</div></div><div id="m5Blockers" class="m5-blockers">Les contrôles de disponibilité seront affichés ici.</div>
  </details>
- <div class="hint m5-disclaimer">Important : les scores sont des indices heuristiques, pas des probabilités calibrées ni une garantie de prédiction. Ce moteur observe uniquement et ne passe aucun ordre réel ; les alertes Telegram existantes restent inchangées.</div>
+ <div class="hint m5-disclaimer">Cible indicative, non garantie. Si les données sont insuffisantes ou périmées, Oracle affiche « observation » au lieu d’inventer une direction. Analyse uniquement · aucun ordre réel.</div>
 </section>
 
 <section id="operations" class="section card">
@@ -1187,16 +1201,19 @@ function renderM5Forecast(data){
  for(const [key,val] of scenarios){const id=key==="Bull"?"m5Bull":key==="Bear"?"m5Bear":"m5Neutral";const bar=$(id+"Bar");$(id).textContent=val!=null?val+"/100":"—";if(bar)bar.style.width=Math.max(0,Math.min(100,Number(val)||0))+"%";}
  $("m5LastClose").textContent=f.reference?.lastClosedM5!=null?fmt(f.reference.lastClosedM5):"—";
  $("m5Atr").textContent=f.reference?.atr14!=null?fmt(f.reference.atr14,3):"—";
- const localTime=value=>value?new Date(value).toLocaleString("fr-FR",{dateStyle:"medium",timeStyle:"medium"}):"horaire indisponible";
+ const localTime=value=>value?new Date(value).toLocaleString("fr-FR",{dateStyle:"medium",timeStyle:"short"}):"horaire indisponible";
  const candle=f.targetCandle||{},target=f.targetPrice||{};
- const timeEl=$("m5TargetTime"),priceEl=$("m5TargetPrice"),basisEl=$("m5TargetBasis");
+ const timeEl=$("m5TargetTime"),priceEl=$("m5TargetPrice"),rangeEl=$("m5TargetRange"),basisEl=$("m5TargetBasis");
  if(timeEl)timeEl.textContent=candle.openTime!=null&&candle.closeTime!=null
-  ?"Bougie M5 visée : ouverture "+localTime(candle.openTime)+" · clôture "+localTime(candle.closeTime)+". Dernière bougie utilisée : "+localTime(f.reference?.lastClosedM5OpenTime!=null?f.reference.lastClosedM5OpenTime+300000:null)+"."
-  :"Bougie M5 visée : horaire non déterminable (historique M5 absent).";
- if(priceEl)priceEl.textContent=target.price!=null
-  ?"Prix cible indicatif : "+fmt(target.price)+" · zone estimée "+(target.range?fmt(target.range.low)+" – "+fmt(target.range.high):"non disponible")+" · scénario "+(target.direction==="HAUSSIER"?"haussier":target.direction==="BAISSIER"?"baissier":"neutre")+"."
-  :"Aucune cible directionnelle : Oracle n'a pas validé de biais exploitable.";
- if(basisEl){const learn=f.learning||{};const learningText=learn.status==="ADAPTATION_ACTIVE"?"Auto-correction active · "+(learn.adjustments||[]).length+" agents pondérés selon leurs résultats historiques à 15 min.":learn.status==="COLLECTE_INSUFFISANTE"?"Auto-correction en apprentissage · 30 évaluations par agent sont nécessaires avant d'ajuster son poids.":"Auto-correction indisponible · pondération standard conservée.";basisEl.textContent=(target.basis||"Cible indisponible")+" "+learningText+" Le calcul est refait à chaque actualisation ; pas de flux tick par tick.";}
+  ?"Bougie anticipée : "+localTime(candle.openTime)+" → "+localTime(candle.closeTime)
+  :"Horaire de la prochaine bougie indisponible : données M5 ou cotation live insuffisantes.";
+ if(priceEl)priceEl.textContent=target.price!=null?fmt(target.price):"AUCUNE CIBLE VALIDÉE";
+ if(rangeEl)rangeEl.textContent=target.price!=null?"Zone estimée : "+(target.range?fmt(target.range.low)+" – "+fmt(target.range.high):"non disponible")+" · "+(target.direction==="HAUSSIER"?"hausse":target.direction==="BAISSIER"?"baisse":"neutre"):"Oracle attend un biais directionnel exploitable.";
+ const oracle=data?.oracleForecast,scenarios=oracle?.scenarios||[],best=[...scenarios].sort((a,b)=>(Number(b.rankScore)||0)-(Number(a.rankScore)||0))[0];
+ const trigger=$("m5Trigger"),invalidation=$("m5Invalidation");
+ if(trigger)trigger.textContent=best?.trigger||"Aucun déclencheur confirmé : attendre la validation du marché.";
+ if(invalidation)invalidation.textContent=best?.invalidation||"Non disponible : aucun scénario directionnel suffisamment étayé.";
+ if(basisEl){const learn=f.learning||{};const learningText=learn.status==="ADAPTATION_ACTIVE"?"Auto-correction active · "+(learn.adjustments||[]).length+" agents ajustés selon leurs résultats.":learn.status==="COLLECTE_INSUFFISANTE"?"Auto-correction en collecte · seuil de 30 évaluations par agent et actif.":"Auto-correction en attente ou mémoire indisponible.";basisEl.textContent=(target.basis||"Cible non calculée.")+" "+learningText+" · Actualisation périodique, pas tick par tick.";}
  const names={"Trend & régime":"01 · Tendance & régime","Momentum RSI":"02 · Momentum RSI","MACD & accélération":"03 · MACD & accélération","Pression DMI / ADX":"04 · Pression DMI / ADX","Price action M5":"05 · Anatomie de bougie M5","Structure BOS / CHOCH":"06 · Structure BOS / CHOCH","Liquidité & sweeps":"07 · Liquidité & balayages","Volatilité & ATR":"08 · Volatilité & ATR","Bandes & oscillateurs":"09 · Bandes & oscillateurs","Détection retournement":"10 · Détection des retournements","Contexte multi-timeframe":"11 · Contexte multi-timeframe","Macro, spread & fraîcheur":"12 · Macro, spread & fraîcheur"};
  root.innerHTML=(f.agents||[]).map(a=>{const ok=a.available===true,score=Number(a.score)||0;const ev=(a.evidence||[]).map(esc);return '<article class="m5-agent"><div class="m5-agent-top"><h3>'+esc(names[a.name]||a.name)+'</h3><span class="m5-agent-score '+(score>0?"up":score<0?"down":"neutral")+'">'+(score>0?"+":"")+score+'</span></div><div class="m5-agent-state '+(ok?"ok":"off")+'">'+(ok?"ACTIF · DONNÉES DISPONIBLES":"EN ATTENTE · NON VALIDÉ")+'</div><div class="m5-agent-evidence">'+(ev.length?ev.join(" · "):"Aucun élément exploitable pour cet agent.")+'</div></article>';}).join("");
  if(!f.agents?.length)root.innerHTML='<div class="hint">Les agents ne sont pas présents dans la réponse API.</div>';
