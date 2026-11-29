@@ -1,0 +1,72 @@
+/**
+ * TradePilot M5 Next-Candle Forecast — research/observation only.
+ * Consumes completed-candle dashboard frames. No order placement, no Telegram.
+ * Scores are heuristic evidence scores, NOT calibrated probabilities.
+ */
+const clamp = (n, lo=0, hi=100) => Math.max(lo, Math.min(hi, n));
+const finite = n => typeof n === "number" && Number.isFinite(n);
+const sign = d => d === "HAUSSIER" ? 1 : d === "BAISSIER" ? -1 : 0;
+
+function vote(name, score, evidence, available=true) {
+  return { name, score: available ? clamp(Math.round(score), -100, 100) : 0,
+    available, evidence: evidence.slice(0, 4) };
+}
+
+export function forecastNextM5({ results=[], quote=null, marketOpen=null, calendar=null }={}) {
+  const byTf = Object.fromEntries(results.map(x => [x.timeframe, x]));
+  const frame = tf => byTf[tf]?.ok && byTf[tf]?.analysis?.dataQuality?.ok ? byTf[tf].analysis : null;
+  const m1=frame("M1"), m5=frame("M5"), m15=frame("M15"), h1=frame("H1"), h4=frame("H4"), d1=frame("D1");
+  const frames=[m1,m5,m15,h1,h4,d1].filter(Boolean);
+  const agents=[];
+  const add=(name,score,evidence,available=true)=>agents.push(vote(name,score,evidence,available));
+  const ind=a=>a?.indicators||{};
+  const trend=a=>sign(a?.trend?.direction);
+  const push=(arr,cond,msg)=>{if(cond)arr.push(msg);};
+
+  // 1 Trend structure
+  {let s=0,e=[]; for(const [tf,a,w] of [["M5",m5,2],["M15",m15,2],["H1",h1,2],["H4",h4,1],["D1",d1,1]]) if(a){s+=trend(a)*w*12;push(e,!!trend(a),tf+" tendance "+a.trend.direction.toLowerCase());} add("Trend & régime",s,e,!!m5);}
+  // 2 Momentum RSI
+  {let s=0,e=[];for(const [tf,a,w] of [["M1",m1,1],["M5",m5,2],["M15",m15,1]])if(a){const r=ind(a).rsi14;if(finite(r)){const v=clamp((r-50)*1.1,-22,22);s+=v*w;push(e,Math.abs(v)>8,tf+" RSI "+r.toFixed(1));}}add("Momentum RSI",s,e,!!m5);}
+  // 3 MACD impulse
+  {let s=0,e=[];for(const [tf,a,w]of [["M1",m1,1],["M5",m5,2],["M15",m15,1]])if(a){const h=ind(a).macd?.histogram,p=ind(a).macd?.previousHistogram;if(finite(h)&&finite(p)){const v=(h>0?1:h<0?-1:0)*(Math.abs(h)>Math.abs(p)?1:0.55);s+=v*14*w;push(e,!!v,tf+" histogramme MACD "+(v>0?"accélère à la hausse":v<0?"accélère à la baisse":"neutre"));}}add("MACD & accélération",s,e,!!m5);}
+  // 4 Directional pressure
+  {let s=0,e=[];for(const [tf,a,w]of [["M5",m5,2],["M15",m15,1],["H1",h1,1]])if(a){const x=ind(a),p=x.plusDI,n=x.minusDI;if(finite(p)&&finite(n)){s+=clamp(p-n,-20,20)*w;push(e,Math.abs(p-n)>5,tf+" DI+ "+p.toFixed(1)+" / DI- "+n.toFixed(1));}}add("Pression DMI / ADX",s,e,!!m5);}
+  // 5 Candle anatomy
+  {let s=0,e=[];const bars=m5?.candles||[];const c=bars[bars.length-1];if(c){const range=Math.max(c.high-c.low,1e-9),body=c.close-c.open,closePos=(c.close-c.low)/range;const v=clamp((body/range)*30+(closePos-.5)*35,-35,35);s=v;push(e,Math.abs(v)>8,"Corps "+(body>=0?"haussier":"baissier")+", clôture "+Math.round(closePos*100)+"% de la bougie");}add("Price action M5",s,e,!!c);}
+  // 6 Structure / break of structure
+  {let s=0,e=[];for(const [tf,a,w]of [["M5",m5,2],["M15",m15,1],["H1",h1,1]])if(a){const st=a.structure||{};if(st.bos==="BOS_HAUSSIER"||st.choch==="CHOCH_HAUSSIER"){s+=18*w;e.push(tf+" cassure structurelle haussière");}if(st.bos==="BOS_BAISSIER"||st.choch==="CHOCH_BAISSIER"){s-=18*w;e.push(tf+" cassure structurelle baissière");}}add("Structure BOS / CHOCH",s,e,!!m5);}
+  // 7 Liquidity sweep / rejection
+  {let s=0,e=[];for(const [tf,a,w]of [["M5",m5,2],["M15",m15,1]])if(a){const l=a.liquidity||{};const sw=String(l.sweep||"");if(/LOW|BAS|SELL-SIDE/i.test(sw)){s+=15*w;e.push(tf+" balayage des plus bas");}if(/HIGH|HAUT|BUY-SIDE/i.test(sw)){s-=15*w;e.push(tf+" balayage des plus hauts");}}add("Liquidité & sweeps",s,e,!!m5);}
+  // 8 Volatility regime — informs reliability, not direction
+  {const a=m5, v=a?.volatility||{};const usable=!!a;const caution=["EXTREME","ACCELERATION"].includes(v.status);const compression=v.status==="CONTRACTION";add("Volatilité & ATR",0,[v.status?("M5 volatilité "+v.status):"Régime de volatilité absent",...(caution?["Risque de mèche et d'exécution"]:[]),...(compression?["Compression : attendre la sortie du range"]:[])],usable);}
+  // 9 Bollinger / stochastic positioning
+  {let s=0,e=[];if(m5){const x=ind(m5),b=x.bollinger||{},st=x.stochastic||{};if(finite(x.price)&&finite(b.lower)&&finite(b.upper)&&b.upper>b.lower){const p=(x.price-b.lower)/(b.upper-b.lower);if(p<.15){s+=10;e.push("Prix proche bande basse M5");}if(p>.85){s-=10;e.push("Prix proche bande haute M5");}}const k=st.k??st.percentK;if(finite(k)){if(k<20){s+=5;e.push("Stochastique en zone basse");}if(k>80){s-=5;e.push("Stochastique en zone haute");}}}add("Bandes & oscillateurs",s,e,!!m5);}
+  // 10 Reversal evidence
+  {let s=0,e=[];for(const [tf,a,w]of [["M1",m1,1],["M5",m5,2],["M15",m15,1]])if(a){const r=a.reversalSignals||{},st=a.structure||{};if(r.direction==="HAUSSIER"&&String(r.stage||"").includes("RETOURNEMENT")){s+=12*w;e.push(tf+" retournement haussier "+r.stage);}if(r.direction==="BAISSIER"&&String(r.stage||"").includes("RETOURNEMENT")){s-=12*w;e.push(tf+" retournement baissier "+r.stage);}if(st.bullishDivergence)s+=8*w;if(st.bearishDivergence)s-=8*w;}add("Détection retournement",s,e,!!m5);}
+  // 11 Higher timeframe context
+  {let s=0,e=[];for(const [tf,a,w]of [["M15",m15,1],["H1",h1,2],["H4",h4,2],["D1",d1,1]])if(a&&trend(a)){s+=trend(a)*10*w;e.push(tf+" contexte "+a.trend.direction.toLowerCase());}add("Contexte multi-timeframe",s,e,!!m15);}
+  // 12 Event / execution guard
+  {const age=quote?.quoteAgeSeconds;const spread=finite(quote?.ask)&&finite(quote?.bid)?quote.ask-quote.bid:null;const event=calendar?.riskLevel==="FENETRE_ANNONCE"&&!calendar?.stale;const ok=marketOpen===true&&finite(age)&&age<=60&&finite(spread)&&spread>=0&&!event;add("Macro, spread & fraîcheur",0,[marketOpen!==true?"Marché non confirmé":null,!finite(age)?"Âge de cotation absent":age>60?"Cotation périmée":null,!finite(spread)?"Spread indisponible":null,event?"Fenêtre d'annonce économique":null].filter(Boolean),!!m5&&ok);}
+
+  const directional=agents.filter(a=>a.available&&a.name!=="Volatilité & ATR"&&a.name!=="Macro, spread & fraîcheur");
+  const raw=directional.reduce((n,a)=>n+a.score,0);
+  const totalWeight=directional.reduce((n,a)=>n+Math.abs(a.score),0);
+  const bullish=directional.filter(a=>a.score>0).length, bearish=directional.filter(a=>a.score<0).length;
+  const edge=totalWeight?Math.abs(raw)/totalWeight:0;
+  const direction=raw>0?"HAUSSIER":raw<0?"BAISSIER":"NEUTRE";
+  const guard=agents.find(a=>a.name==="Macro, spread & fraîcheur");
+  const enough=!!m1&&!!m5&&!!m15&&directional.filter(a=>a.available).length>=7;
+  const ready=enough&&marketOpen===true&&guard?.available===true;
+  const status=!ready?"OBSERVATION_SEULEMENT":edge>=.28&&Math.abs(raw)>=55?"BIAIS_DIRECTIONNEL":"PAS_D_AVANTAGE_NET";
+  const last=m5?.candles?.at(-1),atr=ind(m5).atr14;
+  return {
+    version:"m5-forecast-v1",horizon:"PROCHAINE_BOUGIE_M5",generatedAt:new Date().toISOString(),
+    status,direction:status==="BIAIS_DIRECTIONNEL"?direction:"NEUTRE",
+    evidenceScore:Math.round(clamp(50+raw/4,0,100)),directionalEdge:Math.round(edge*100),
+    agentAgreement:{bullish,bearish,active:directional.filter(a=>a.available).length},
+    scenarios:{bullishScore:Math.round(clamp(50+raw/4,0,100)),bearishScore:Math.round(clamp(50-raw/4,0,100)),neutralScore:Math.round((1-edge)*100)},
+    reference:{lastClosedM5:last?.close??null,atr14:finite(atr)?atr:null},
+    agents,blockers:[...(!m1?["M1 indisponible"]:[]),...(!m5?["M5 indisponible"]:[]),...(!m15?["M15 indisponible"]:[]),...(marketOpen!==true?["Marché/cotation live non confirmé"]:[]),...(!guard?.available?["Contrôle spread/fraîcheur/annonce non validé"]:[])],
+    disclaimer:"Scores heuristiques, pas des probabilités calibrées. Prévision observationnelle sur bougies clôturées. Aucun ordre réel."
+  };
+}
