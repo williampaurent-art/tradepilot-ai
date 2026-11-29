@@ -84,7 +84,7 @@ async function evaluateMaturedForecasts(db, results, instrument="XAUUSD") {
     FROM market_vision_forecasts f
     JOIN (SELECT 15 AS horizon_minutes UNION ALL SELECT 60 UNION ALL SELECT 240 UNION ALL SELECT 1440) h
     LEFT JOIN market_vision_agent_snapshots a ON a.forecast_id=f.forecast_id
-    LEFT JOIN market_vision_horizon_outcomes o
+    LEFT JOIN market_vision_horizon_outcomes_v2 o
       ON o.forecast_id=f.forecast_id AND o.horizon_minutes=h.horizon_minutes
     WHERE o.id IS NULL AND f.anchor_time_ms < ? AND f.instrument=?
     ORDER BY f.anchor_time_ms ASC
@@ -115,7 +115,7 @@ async function evaluateMaturedForecasts(db, results, instrument="XAUUSD") {
       correct:s.direction===actual
     }));
     await db.prepare(`
-      INSERT OR IGNORE INTO market_vision_horizon_outcomes
+      INSERT OR IGNORE INTO market_vision_horizon_outcomes_v2
         (id,forecast_id,horizon_minutes,target_time_ms,observed_time_ms,observed_price,actual_direction,predicted_direction,direction_correct,absolute_move,scenario_results_json)
       VALUES (?,?,?,?,?,?,?,?,?,?,?)
     `).bind(
@@ -128,7 +128,7 @@ async function evaluateMaturedForecasts(db, results, instrument="XAUUSD") {
     for (const vote of agentVotes) {
       if (!vote?.name || !["HAUSSIER","BAISSIER"].includes(vote.direction)) continue;
       await db.prepare(`
-        INSERT OR IGNORE INTO market_vision_agent_outcomes
+        INSERT OR IGNORE INTO market_vision_agent_outcomes_v2
           (id,forecast_id,agent_name,horizon_minutes,agent_direction,agent_score,actual_direction,direction_correct,observed_time_ms)
         VALUES (?,?,?,?,?,?,?,?,?)
       `).bind(
@@ -170,7 +170,7 @@ export async function readForecastPerformance(env, instrument="XAUUSD") {
              SUM(direction_correct) AS correct,
              AVG(absolute_move) AS average_absolute_move,
              MAX(evaluated_at) AS last_evaluated
-      FROM market_vision_horizon_outcomes o
+      FROM market_vision_horizon_outcomes_v2 o
       JOIN market_vision_forecasts f ON f.forecast_id=o.forecast_id
       WHERE f.instrument=?
       GROUP BY horizon_minutes ORDER BY horizon_minutes
@@ -178,7 +178,7 @@ export async function readForecastPerformance(env, instrument="XAUUSD") {
     const agentRows=await env.DB.prepare(`
       SELECT o.agent_name,o.horizon_minutes,COUNT(*) AS evaluated,SUM(o.direction_correct) AS correct,
              AVG(o.agent_score) AS average_score,MAX(o.evaluated_at) AS last_evaluated
-      FROM market_vision_agent_outcomes o
+      FROM market_vision_agent_outcomes_v2 o
       JOIN market_vision_forecasts f ON f.forecast_id=o.forecast_id
       WHERE f.instrument=?
       GROUP BY o.agent_name,o.horizon_minutes
