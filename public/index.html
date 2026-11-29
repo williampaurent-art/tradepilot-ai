@@ -383,14 +383,14 @@ body.btc-mode main > section:not(#fast-cockpit):not(#bot-builder-entry):not(#mar
 .oracle-big-price{display:block;font-size:clamp(30px,5vw,46px);line-height:1.1;letter-spacing:-1.3px;margin:8px 0;color:var(--gold);font-variant-numeric:tabular-nums}
 .oracle-price-range{font-size:12px;font-weight:750;color:#e5edf8}
 .oracle-price-note{font-size:10px;color:var(--muted);line-height:1.5;margin-top:8px}
-.oracle-conditions{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:10px}
+.oracle-conditions{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:10px}
 .oracle-conditions>div{padding:12px;border:1px solid rgba(145,161,185,.15);border-radius:11px;background:rgba(4,11,21,.48);min-width:0}
 .oracle-conditions strong{display:block;font-size:12px;line-height:1.45;margin-top:6px;overflow-wrap:anywhere}
 .oracle-secondary{display:flex;flex-wrap:wrap;gap:8px 17px;margin:12px 0;color:var(--muted);font-size:10px}
 .oracle-secondary strong{color:var(--text)}
 .oracle-decision .m5-details{margin-top:10px}
 .oracle-decision .m5-details summary{cursor:pointer;padding:11px;border:1px solid rgba(145,161,185,.16);border-radius:10px;background:rgba(4,11,21,.4);font-size:11px;font-weight:800}
-@media(max-width:600px){.oracle-decision-head{display:block}.oracle-decision-head>#m5ForecastUpdated{display:block;margin-top:8px}.oracle-main-grid{grid-template-columns:1fr}.oracle-direction-card,.oracle-price-card{padding:14px}.oracle-conditions{grid-template-columns:1fr}.oracle-big-price{font-size:36px}}
+@media(max-width:900px){.oracle-conditions{grid-template-columns:1fr 1fr}}\n@media(max-width:600px){.oracle-decision-head{display:block}.oracle-decision-head>#m5ForecastUpdated{display:block;margin-top:8px}.oracle-main-grid{grid-template-columns:1fr}.oracle-direction-card,.oracle-price-card{padding:14px}.oracle-conditions{grid-template-columns:1fr}.oracle-big-price{font-size:36px}}
 
 </style></head>
 <body><main class="wrap">
@@ -481,9 +481,11 @@ body.btc-mode main > section:not(#fast-cockpit):not(#bot-builder-entry):not(#mar
   <div class="oracle-price-card"><span class="oracle-label">PRIX CIBLE INDICATIF · M5</span><strong id="m5TargetPrice" class="oracle-big-price">—</strong><div id="m5TargetRange" class="oracle-price-range">Zone estimée : —</div><div id="m5TargetBasis" class="oracle-price-note">Pas de cible directionnelle tant que le biais n’est pas validé.</div></div>
  </div>
  <div class="oracle-conditions">
+  <div><span class="oracle-label">PRIX DU MARCHÉ MAINTENANT</span><strong id="m5SpotPrice">—</strong></div>
+  <div><span class="oracle-label">OBJECTIF DU SCÉNARIO ORACLE</span><strong id="m5OracleTarget">—</strong></div>
   <div><span class="oracle-label">POUR VALIDER LE SCÉNARIO</span><strong id="m5Trigger">En attente de confirmation</strong></div>
   <div><span class="oracle-label">INVALIDATION</span><strong id="m5Invalidation">Non définie tant que le scénario n’est pas exploitable</strong></div>
-  <div><span class="oracle-label">DERNIER PRIX DE RÉFÉRENCE</span><strong id="m5LastClose">—</strong></div>
+  <div><span class="oracle-label">DERNIÈRE CLÔTURE M5</span><strong id="m5LastClose">—</strong></div>
  </div>
  <div class="oracle-secondary"><span>ATR 14 : <strong id="m5Atr">—</strong></span><span>Horizon : <strong>5 minutes</strong></span><span>Agents actifs : <strong id="m5Agreement">—</strong></span><span>Score d’évidence : <strong id="m5Evidence">—</strong></span><span>Avantage directionnel : <strong id="m5Edge">—</strong></span></div>
  <details class="m5-details"><summary>Voir les scénarios alternatifs, les scores et les 12 agents</summary>
@@ -1210,6 +1212,8 @@ function renderM5Forecast(data){
  if(priceEl)priceEl.textContent=target.price!=null?fmt(target.price):"AUCUNE CIBLE VALIDÉE";
  if(rangeEl)rangeEl.textContent=target.price!=null?"Zone estimée : "+(target.range?fmt(target.range.low)+" – "+fmt(target.range.high):"non disponible")+" · "+(target.direction==="HAUSSIER"?"hausse":target.direction==="BAISSIER"?"baisse":"neutre"):"Oracle attend un biais directionnel exploitable.";
  const oracle=data?.oracleForecast,scenarios=oracle?.scenarios||[],best=[...scenarios].sort((a,b)=>(Number(b.rankScore)||0)-(Number(a.rankScore)||0))[0];
+ const spot=$("m5SpotPrice");if(spot)spot.textContent=data?.market?.price!=null?fmt(data.market.price):"Cotation actuelle indisponible";
+ const oracleTarget=$("m5OracleTarget");if(oracleTarget){const value=best?.targetPrice??best?.referenceTarget??null;oracleTarget.textContent=value!=null?fmt(value)+(best?.targetZone?" · zone "+fmt(best.targetZone.low)+" – "+fmt(best.targetZone.high):""):"Aucun objectif structurel validé";}
  const trigger=$("m5Trigger"),invalidation=$("m5Invalidation");
  if(trigger)trigger.textContent=best?.trigger||"Aucun déclencheur confirmé : attendre la validation du marché.";
  if(invalidation)invalidation.textContent=best?.invalidation||"Non disponible : aucun scénario directionnel suffisamment étayé.";
