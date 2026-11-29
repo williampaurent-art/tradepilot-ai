@@ -3,6 +3,7 @@ import { forecastNextM5 } from "./m5-forecast-engine.js";
 import { buildDailyMarketVision } from "./daily-market-vision.js";
 import { updateForecastMemory, readForecastPerformance } from "./forecast-memory.js";
 import { buildOracleForecast, recordOracleSnapshot, readLatestOracleForecast } from "./oracle-engine.js";
+import { buildLiquidityMap } from "./liquidity-engine.js";
 
 const CONFIG = {
   SERVICE: "TradePilot AI",
@@ -4570,6 +4571,7 @@ async function handleDashboardData(env) {
   const forecastMemory = await updateForecastMemory(env, dailyMarketVision, results, CONFIG.SYMBOL, nextM5Forecast);
   const oracleForecast = buildOracleForecast({ results, quote, marketOpen, calendar, m5Forecast: nextM5Forecast, dailyVision: dailyMarketVision });
   const oracleMemory = await recordOracleSnapshot(env.DB, oracleForecast);
+  const liquidityMap = buildLiquidityMap({ results, quote, marketOpen });
   const higherTrendFrames = results.filter(item =>
     ["H1", "H4", "D1"].includes(item.timeframe) &&
     item.ok === true &&
@@ -4642,6 +4644,7 @@ async function handleDashboardData(env) {
     dailyMarketVision,
     oracleForecast,
     oracleMemory,
+    liquidityMap,
     forecastMemory: { available: forecastMemory.available, recorded: forecastMemory.recorded === true, evaluated: forecastMemory.evaluated || 0, reason: forecastMemory.reason || null },
     economicCalendar: calendar,
     macroCrossAsset,
