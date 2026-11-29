@@ -1,0 +1,65 @@
+name: Deploy TradePilot Worker to Cloudflare
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "src/**"
+      - "public/**"
+      - "wrangler.toml"
+      - "migrations/**"
+      - ".github/workflows/deploy-cloudflare.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tradepilot-cloudflare-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy production Worker
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Verify deployment configuration
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          test -n "$CLOUDFLARE_API_TOKEN" || { echo "::error::GitHub secret CLOUDFLARE_API_TOKEN is missing."; exit 1; }
+          test -n "$CLOUDFLARE_ACCOUNT_ID" || { echo "::error::GitHub secret CLOUDFLARE_ACCOUNT_ID is missing."; exit 1; }
+          echo "Cloudflare deployment secrets are present."
+
+      - name: Deploy Worker and static assets
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx --yes wrangler@4 deploy
+
+      - name: Verify production health endpoint
+        run: |
+          for attempt in $(seq 1 12); do
+            code=$(curl --silent --output /tmp/tradepilot-health.json --write-out "%{http_code}" https://tradepilot-ai.williampaurent.workers.dev/health || true)
+            if [ "$code" = "200" ]; then
+              echo "Production health endpoint returned HTTP 200."
+              cat /tmp/tradepilot-health.json
+              exit 0
+            fi
+            echo "Health check attempt $attempt/12 returned HTTP ${code:-no response}; waiting 5 seconds."
+            sleep 5
+          done
+          echo "::error::Deployment command completed, but production /health did not return HTTP 200."
+          cat /tmp/tradepilot-health.json 2>/dev/null || true
+          exit 1
