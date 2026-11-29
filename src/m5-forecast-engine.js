@@ -12,7 +12,7 @@ function vote(name, score, evidence, available=true) {
     available, evidence: evidence.slice(0, 4) };
 }
 
-export function forecastNextM5({ results=[], quote=null, marketOpen=null, calendar=null, now=Date.now() }={}) {
+export function forecastNextM5({ results=[], quote=null, marketOpen=null, calendar=null, now=Date.now(), learningProfile=null }={}) {
   const byTf = Object.fromEntries(results.map(x => [x.timeframe, x]));
   const frame = tf => byTf[tf]?.ok && byTf[tf]?.analysis?.dataQuality?.ok ? byTf[tf].analysis : null;
   const m1=frame("M1"), m5=frame("M5"), m15=frame("M15"), h1=frame("H1"), h4=frame("H4"), d1=frame("D1");
@@ -48,6 +48,21 @@ export function forecastNextM5({ results=[], quote=null, marketOpen=null, calend
   // 12 Event / execution guard
   {const age=quote?.quoteAgeSeconds;const spread=finite(quote?.ask)&&finite(quote?.bid)?quote.ask-quote.bid:null;const event=calendar?.riskLevel==="FENETRE_ANNONCE"&&!calendar?.stale;const ok=marketOpen===true&&finite(age)&&age<=60&&finite(spread)&&spread>=0&&!event;add("Macro, spread & fraîcheur",0,[marketOpen!==true?"Marché non confirmé":null,!finite(age)?"Âge de cotation absent":age>60?"Cotation périmée":null,!finite(spread)?"Spread indisponible":null,event?"Fenêtre d'annonce économique":null].filter(Boolean),!!m5&&ok);}
 
+  const learningRows=Array.isArray(learningProfile?.agents)?learningProfile.agents:[];
+  const appliedLearning=[];
+  if (learningProfile?.available===true) {
+    for (const agent of agents) {
+      if (!agent.available || agent.name==="Volatilité & ATR" || agent.name==="Macro, spread & fraîcheur") continue;
+      const learned=learningRows.find(row=>row.name===agent.name && Number(row.horizonMinutes)===15);
+      if (!learned?.eligible || !finite(learned.weight)) continue;
+      const originalScore=agent.score;
+      agent.score=clamp(Math.round(originalScore*learned.weight),-100,100);
+      agent.learning={horizonMinutes:15,evaluated:learned.evaluated,accuracy:learned.accuracy,
+        weight:learned.weight,reliabilityLevel:learned.reliabilityLevel};
+      appliedLearning.push({agent:agent.name,evaluated:learned.evaluated,accuracy:learned.accuracy,
+        weight:learned.weight,originalScore,adjustedScore:agent.score});
+    }
+  }
   const directional=agents.filter(a=>a.available&&a.name!=="Volatilité & ATR"&&a.name!=="Macro, spread & fraîcheur");
   const raw=directional.reduce((n,a)=>n+a.score,0);
   const totalWeight=directional.reduce((n,a)=>n+Math.abs(a.score),0);
@@ -78,6 +93,7 @@ export function forecastNextM5({ results=[], quote=null, marketOpen=null, calend
     reference:{lastClosedM5:last?.close??null,lastClosedM5OpenTime:last?.time??null,atr14:finite(atr)?atr:null},
     targetCandle:{timeframe:"M5",openTime:targetOpenMs,closeTime:targetCloseMs,status:targetOpenMs!==null?"PROCHAINE_BOUGIE_HORODATEE":"HORAIRE_INDISPONIBLE",basis:"Prochaine ouverture M5 après l’heure du calcul ; direction calculée avec les dernières bougies clôturées disponibles."},
     targetPrice:{direction:targetDirection,price:finite(targetPrice)?Number(targetPrice.toFixed(5)):null,range:targetBand?{low:Number(targetBand.low.toFixed(5)),high:Number(targetBand.high.toFixed(5))}:null,basis:"Projection indicative = 0,5 × ATR(14) depuis la dernière clôture M5 ; fourchette ±0,25 × ATR. Ce n'est pas une prédiction calibrée ni une cible de liquidité."},
+    learning:{status:appliedLearning.length?"ADAPTATION_ACTIVE":learningProfile?.available?"COLLECTE_INSUFFISANTE":"MEMOIRE_INDISPONIBLE",instrument:learningProfile?.instrument||null,method:"Pondération bornée des votes M5 selon la précision directionnelle historique à 15 min, uniquement après 30 évaluations par agent et par actif.",adjustments:appliedLearning},
     agents,blockers:[...(!m1?["M1 indisponible"]:[]),...(!m5?["M5 indisponible"]:[]),...(!m15?["M15 indisponible"]:[]),...(marketOpen!==true?["Marché/cotation live non confirmé"]:[]),...(!guard?.available?["Contrôle spread/fraîcheur/annonce non validé"]:[])],
     disclaimer:"Scores heuristiques, pas des probabilités calibrées. Prévision observationnelle sur bougies clôturées. Aucun ordre réel."
   };
