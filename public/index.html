@@ -316,7 +316,7 @@ body.focus-mode #timeframe-view .sectionhead .hint{display:none}
 <nav class="mainnav" aria-label="Navigation principale"><a href="/portal.html">ESPACE CLIENT</a><a class="bot-builder-tab" href="/builder.html" aria-label="Créer un bot de trading" title="Créer un bot de trading">＋ CRÉER MON BOT</a><a href="/bots.html" aria-label="Consulter mes bots" title="Consulter mes bots">MES BOTS</a><a href="#market-view">Vue d’ensemble</a><a href="#marketAlert">Alertes marché</a><a href="#multi-agent">Multi-Agent</a><a href="#m5-forecast">Prévision M5 · 12 agents</a><a href="#timeframe-view">Multi-timeframe</a><a href="#deep-analysis">Analyse technique</a><a href="#macro-view">Macro & actualités</a><a href="#assistantPanel">Assistant IA</a><a href="#operations">Centre de contrôle</a>
 </nav>
 <section id="fast-cockpit" class="fast-cockpit" aria-label="Cockpit de scalping XAUUSD">
- <div class="fast-topline"><div><span class="fast-live-dot"></span><span id="fastMarketState">SYNCHRONISATION DU MARCHÉ</span><span class="fast-symbol">XAUUSD · VT MARKETS</span></div><span id="fastUpdated">—</span></div>
+ <div class="fast-topline"><div><span class="fast-live-dot"></span><span id="fastMarketState">SYNCHRONISATION DU MARCHÉ</span><span class="fast-symbol">XAUUSD · SCALPING DESK</span></div><span id="fastUpdated">—</span></div>
  <div class="fast-main">
   <div class="fast-pricebox"><label>PRIX XAUUSD</label><strong id="fastPrice">—</strong><small id="fastPriceMeta">Attente de la cotation</small></div>
   <div class="fast-call" id="fastCall">
@@ -990,7 +990,7 @@ function renderFastCockpit(d){
  const m=d?.market||{},f=d?.nextM5Forecast,frames=d?.timeframes||[];
  const putFast=(id,value)=>{const el=$(id);if(el)el.textContent=value??"—";};
  putFast("fastPrice",m.price!=null?fmt(m.price):"—");
- putFast("fastPriceMeta",m.quoteTimestamp?"Bid "+fmt(m.bid)+" · Ask "+fmt(m.ask)+" · Spread "+(m.bid!=null&&m.ask!=null?fmt(m.ask-m.bid,3):"—")+" · "+(m.quoteAgeSeconds??"?")+" s":m.quoteError||"Cotation live non confirmée");
+ putFast("fastPriceMeta",m.quoteTimestamp?"Bid "+fmt(m.bid)+" · Ask "+fmt(m.ask)+" · Spread "+(m.bid!=null&&m.ask!=null?fmt(m.ask-m.bid,3):"—")+" · "+(m.quoteAgeSeconds??"?")+" s":m.quoteError||("Source : "+(m.source||"non identifiée")+" · cotation live non confirmée"));
  putFast("fastMarketState",m.open===true?"MARCHÉ OUVERT · FLUX LIVE":m.open===false?"MARCHÉ FERMÉ":"MARCHÉ NON CONFIRMÉ");
  putFast("fastUpdated",dateFmt(d.generatedAt));
  const dot=document.querySelector(".fast-live-dot");if(dot)dot.style.background=m.open===true?"#42d6a0":m.open===false?"#ff7185":"#d6aa55";
