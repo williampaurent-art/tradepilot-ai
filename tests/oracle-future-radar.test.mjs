@@ -27,14 +27,14 @@ test("builds multi-horizon volatility envelopes and liquidity-aware path",()=>{
   assert.equal(result.liquidityTargets.withBias.price,2012);
   assert.equal(result.liquidityTargets.againstBias.price,1995);
   assert.equal(result.liveTrading,false);
-  assert.match(result.methodology,/pas des probabilités/);
+  assert.match(result.methodology,/ni des probabilités/);
 });
 
 test("fails closed when live quote or M5/M15 context is missing",()=>{
   const result=buildOracleFutureRadar({results:[frame("H1",3600000,base)],quote:null,marketOpen:null,dailyVision:vision});
   assert.equal(result.status,"OBSERVATION_SEULEMENT");
   assert.ok(result.blockers.some(x=>x.includes("M5")));
-  assert.ok(result.blockers.some(x=>x.includes("cotation live")));
+  assert.ok(result.blockers.some(x=>x.toLowerCase().includes("cotation live")));
   assert.equal(result.projectedRanges[0].range,null);
 });
 
