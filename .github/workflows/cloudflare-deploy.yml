@@ -7,6 +7,7 @@ on:
       - "src/**"
       - "public/**"
       - "wrangler.toml"
+      - "migrations/**"
       - "scripts/cloudflare-preflight.mjs"
       - ".github/workflows/cloudflare-deploy.yml"
   workflow_dispatch:
@@ -47,6 +48,9 @@ jobs:
 
       - name: Check Cloudflare Worker bindings
         run: node scripts/cloudflare-preflight.mjs
+
+      - name: Apply pending D1 migrations
+        run: npx --yes wrangler@4 d1 migrations apply tradepilot-ai-db --remote
 
       - name: Deploy Worker and static assets
         run: npx --yes wrangler@4 deploy

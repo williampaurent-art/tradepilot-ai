@@ -392,7 +392,7 @@ body.btc-mode main > section:not(#fast-cockpit):not(#bot-builder-entry):not(#mar
   <div class="fast-radar-note">Classement des éléments techniques détectés sur les bougies clôturées. Ce radar ne prédit pas une entrée et ne déclenche aucun ordre.</div>
  </div>
  <div class="daily-vision" aria-label="Vision prédictive de la journée">
-  <div class="daily-vision-head"><div><span class="fast-label">ORACLE · DAILY MARKET VISION</span><strong>Scénarios conditionnels du marché sélectionné</strong></div><span id="dailyVisionState">En attente</span></div>
+  <div class="daily-vision-head"><div><span class="fast-label">ORACLE · 24H MARKET VISION</span><strong>Scénarios conditionnels · prochaines 24 heures</strong></div><span id="dailyVisionState">En attente</span></div>
   <div class="daily-vision-bias" id="dailyVisionBias">SCÉNARIO EN CONSTRUCTION</div><div id="oracleScenarioPanel" class="daily-vision-meta">Oracle attend les données du marché sélectionné.</div>
   <div class="daily-vision-scenarios" id="dailyVisionScenarios"><div class="fast-radar-empty">Attente des analyses multi-horizons.</div></div>
   <div class="daily-vision-path" id="dailyVisionPath"></div>
@@ -1068,10 +1068,10 @@ async function refreshForecastPerformance(){
  try{
   const res=await fetch(API+"/api/market-vision/performance?symbol="+encodeURIComponent(activeOracleMarket())+"&t="+Date.now(),{cache:"no-store",headers:{"accept":"application/json"}});
   const p=await res.json();
-  if(!res.ok||!p?.ok){el.textContent=p?.reason==="D1_BINDING_UNAVAILABLE"?"Mémoire en attente : base D1 indisponible.":"Mémoire en attente : appliquer les migrations 0008 et 0009 après la 0007.";return;}
-  const a=p.horizons?.["15"]||{},b=p.horizons?.["60"]||{},c=p.horizons?.["240"]||{};
+  if(!res.ok||!p?.ok){el.textContent=p?.reason==="D1_BINDING_UNAVAILABLE"?"Mémoire en attente : base D1 indisponible.":"Mémoire en attente : appliquer les migrations 0007 à 0010 dans l’ordre.";return;}
+  const a=p.horizons?.["15"]||{},b=p.horizons?.["60"]||{},c=p.horizons?.["240"]||{},d=p.horizons?.["1440"]||{};
   const show=x=>x.directionalAccuracy==null?"—":x.directionalAccuracy+"% ("+x.evaluated+")";
-  el.textContent="PRÉCISION DIRECTIONNELLE · 15 min : "+show(a)+" · 1 h : "+show(b)+" · 4 h : "+show(c)+" · "+p.forecasts.total+" prévisions (dont "+(p.forecasts.neutral||0)+" neutres). Mesure directionnelle, pas un taux de trades gagnants.";
+  el.textContent="PRÉCISION DIRECTIONNELLE · 15 min : "+show(a)+" · 1 h : "+show(b)+" · 4 h : "+show(c)+" · 24 h : "+show(d)+" · "+p.forecasts.total+" prévisions (dont "+(p.forecasts.neutral||0)+" neutres). Mesure directionnelle, pas un taux de trades gagnants.";
   const mature=(p.agentPerformance||[]).filter(x=>x.evaluated>=10).sort((x,y)=>(y.directionalAccuracy??0)-(x.directionalAccuracy??0)).slice(0,3);
   el.textContent += mature.length ? " · Agents les plus fiables (≥10 cas) : "+mature.map(x=>x.agent+" "+x.directionalAccuracy+"% sur "+x.evaluated+" évaluations à "+x.horizonMinutes+" min").join(" | ") : " · Agents : collecte en cours, classement affiché à partir de 10 évaluations par agent/horizon.";
  }catch{el.textContent="Mémoire prédictive : statistiques temporairement indisponibles.";}

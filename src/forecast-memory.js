@@ -2,8 +2,9 @@
  * Durable evaluation memory for Daily Market Vision.
  * Evaluates directional classifications, never trading PnL.
  */
-const HORIZONS = [15, 60, 240];
+const HORIZONS = [15, 60, 240, 1440];
 const TF_MS = 5 * 60 * 1000;
+const H1_MS = 60 * 60 * 1000;
 const finite = n => typeof n === "number" && Number.isFinite(n);
 
 function actualDirection(delta, threshold) {
@@ -25,13 +26,16 @@ function movementThreshold(candles) {
   const avgRange = recent.reduce((s,x)=>s+(x.high-x.low),0)/recent.length;
   return Math.max(0.15, avgRange * 0.15);
 }
-function getClosedM5(results) {
-  const frame = (results || []).find(x => x.timeframe === "M5" && x.ok === true && x.analysis?.dataQuality?.ok === true);
+function getClosedFrame(results, timeframe, intervalMs) {
+  const frame = (results || []).find(x => x.timeframe === timeframe && x.ok === true && x.analysis?.dataQuality?.ok === true);
   const candles = frame?.analysis?.candles;
   if (!Array.isArray(candles) || !candles.length) return null;
   const candle = candles[candles.length - 1];
   if (!finite(candle?.time) || !finite(candle?.close) || candle.close <= 0) return null;
-  return { candles, candle, closeTime: candle.time + TF_MS };
+  return { candles, candle, closeTime: candle.time + intervalMs, intervalMs };
+}
+function getClosedM5(results) {
+  return getClosedFrame(results, "M5", TF_MS);
 }
 
 function directionalAgentVotes(forecast) {
@@ -78,9 +82,9 @@ async function evaluateMaturedForecasts(db, results, instrument="XAUUSD") {
     SELECT f.forecast_id,f.anchor_time_ms,f.anchor_price,f.neutral_threshold,f.predicted_direction,
            f.scenarios_json,a.votes_json,h.horizon_minutes
     FROM market_vision_forecasts f
-    JOIN (SELECT 15 AS horizon_minutes UNION ALL SELECT 60 UNION ALL SELECT 240) h
+    JOIN (SELECT 15 AS horizon_minutes UNION ALL SELECT 60 UNION ALL SELECT 240 UNION ALL SELECT 1440) h
     LEFT JOIN market_vision_agent_snapshots a ON a.forecast_id=f.forecast_id
-    LEFT JOIN market_vision_horizon_outcomes o
+    LEFT JOIN market_vision_horizon_outcomes_v2 o
       ON o.forecast_id=f.forecast_id AND o.horizon_minutes=h.horizon_minutes
     WHERE o.id IS NULL AND f.anchor_time_ms < ? AND f.instrument=?
     ORDER BY f.anchor_time_ms ASC
@@ -88,9 +92,17 @@ async function evaluateMaturedForecasts(db, results, instrument="XAUUSD") {
   `).bind(m5.closeTime, instrument).all();
   let evaluated=0;
   for (const row of pending.results || []) {
-    const targetTime = Number(row.anchor_time_ms) + Number(row.horizon_minutes)*60_000;
-    const observed = m5.candles.find(c => finite(c.time) && c.time + TF_MS >= targetTime &&
-      c.time + TF_MS > Number(row.anchor_time_ms));
+    const horizonMinutes = Number(row.horizon_minutes);
+    // M5 provides precise intraday outcomes. H1 is used for the 24-hour
+    // horizon because the retained 250 M5 candles do not span a full day.
+    const observationFrame = horizonMinutes >= 1440
+      ? getClosedFrame(results, "H1", H1_MS)
+      : m5;
+    if (!observationFrame) continue;
+    const targetTime = Number(row.anchor_time_ms) + horizonMinutes*60_000;
+    const observed = observationFrame.candles.find(c => finite(c.time) &&
+      c.time + observationFrame.intervalMs >= targetTime &&
+      c.time + observationFrame.intervalMs > Number(row.anchor_time_ms));
     if (!observed || !finite(observed.close)) continue;
     const delta=observed.close-Number(row.anchor_price);
     const actual=actualDirection(delta,Number(row.neutral_threshold)||0.15);
@@ -103,12 +115,12 @@ async function evaluateMaturedForecasts(db, results, instrument="XAUUSD") {
       correct:s.direction===actual
     }));
     await db.prepare(`
-      INSERT OR IGNORE INTO market_vision_horizon_outcomes
+      INSERT OR IGNORE INTO market_vision_horizon_outcomes_v2
         (id,forecast_id,horizon_minutes,target_time_ms,observed_time_ms,observed_price,actual_direction,predicted_direction,direction_correct,absolute_move,scenario_results_json)
       VALUES (?,?,?,?,?,?,?,?,?,?,?)
     `).bind(
       row.forecast_id+":"+row.horizon_minutes, row.forecast_id, Number(row.horizon_minutes),
-      targetTime, observed.time+TF_MS, observed.close, actual, row.predicted_direction,
+      targetTime, observed.time+observationFrame.intervalMs, observed.close, actual, row.predicted_direction,
       actual===row.predicted_direction?1:0, Math.abs(delta), JSON.stringify(scenarioResults)
     ).run();
     let agentVotes=[];
@@ -116,13 +128,13 @@ async function evaluateMaturedForecasts(db, results, instrument="XAUUSD") {
     for (const vote of agentVotes) {
       if (!vote?.name || !["HAUSSIER","BAISSIER"].includes(vote.direction)) continue;
       await db.prepare(`
-        INSERT OR IGNORE INTO market_vision_agent_outcomes
+        INSERT OR IGNORE INTO market_vision_agent_outcomes_v2
           (id,forecast_id,agent_name,horizon_minutes,agent_direction,agent_score,actual_direction,direction_correct,observed_time_ms)
         VALUES (?,?,?,?,?,?,?,?,?)
       `).bind(
         row.forecast_id+":"+vote.name+":"+row.horizon_minutes, row.forecast_id, vote.name,
         Number(row.horizon_minutes), vote.direction, Number(vote.score)||0, actual,
-        vote.direction===actual?1:0, observed.time+TF_MS
+        vote.direction===actual?1:0, observed.time+observationFrame.intervalMs
       ).run();
     }
     evaluated++;
@@ -158,7 +170,7 @@ export async function readForecastPerformance(env, instrument="XAUUSD") {
              SUM(direction_correct) AS correct,
              AVG(absolute_move) AS average_absolute_move,
              MAX(evaluated_at) AS last_evaluated
-      FROM market_vision_horizon_outcomes o
+      FROM market_vision_horizon_outcomes_v2 o
       JOIN market_vision_forecasts f ON f.forecast_id=o.forecast_id
       WHERE f.instrument=?
       GROUP BY horizon_minutes ORDER BY horizon_minutes
@@ -166,7 +178,7 @@ export async function readForecastPerformance(env, instrument="XAUUSD") {
     const agentRows=await env.DB.prepare(`
       SELECT o.agent_name,o.horizon_minutes,COUNT(*) AS evaluated,SUM(o.direction_correct) AS correct,
              AVG(o.agent_score) AS average_score,MAX(o.evaluated_at) AS last_evaluated
-      FROM market_vision_agent_outcomes o
+      FROM market_vision_agent_outcomes_v2 o
       JOIN market_vision_forecasts f ON f.forecast_id=o.forecast_id
       WHERE f.instrument=?
       GROUP BY o.agent_name,o.horizon_minutes
@@ -192,12 +204,12 @@ export async function readForecastPerformance(env, instrument="XAUUSD") {
         averageScore:row.average_score===null?null:Number(Number(row.average_score).toFixed(1)),
         lastEvaluated:row.last_evaluated||null
       })),
-      methodology:"Direction mesurée depuis la clôture M5 de référence jusqu'à la première clôture M5 disponible après l'horizon. Zone neutre dynamique liée à l'amplitude M5. Les trois scénarios sont aussi comparés individuellement. Exactitude directionnelle uniquement, pas un rendement ni un taux de trades gagnants.",
+      methodology:"Direction mesurée depuis la clôture M5 de référence jusqu'à la première clôture M5 disponible après 15 min, 1 h et 4 h ; le résultat 24 h utilise la première clôture H1 disponible après l'horizon. Zone neutre dynamique liée à l'amplitude M5. Les trois scénarios sont aussi comparés individuellement. Exactitude directionnelle uniquement, pas un rendement ni un taux de trades gagnants.",
       agentMethodology:"Chaque agent directionnel est évalué séparément uniquement lorsqu’il émet un vote disponible et non neutre. Les agents de volatilité et de contrôle ne sont pas notés comme des prévisionnistes directionnels. Les résultats restent indicatifs et dépendent de la qualité des données.",
-      note:"Les horizons 15 min, 1 h et 4 h sont évalués séparément. Échantillons faibles = statistiques indicatives. Aucune performance passée ne garantit les résultats futurs."
+      note:"Les horizons 15 min, 1 h, 4 h et 24 h sont évalués séparément. L'horizon 24 h est observé sur bougies H1. Échantillons faibles = statistiques indicatives. Aucune performance passée ne garantit les résultats futurs."
     };
   } catch (error) {
     return { ok:false,available:false,instrument,reason:"FORECAST_MEMORY_SCHEMA_OR_QUERY_ERROR",
-      detail:String(error?.message||error),migrationRequired:"migrations/0009_agent_performance.sql" };
+      detail:String(error?.message||error),migrationRequired:"migrations/0010_oracle_24h_horizon.sql" };
   }
 }

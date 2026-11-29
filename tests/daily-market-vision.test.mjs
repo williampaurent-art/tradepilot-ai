@@ -21,7 +21,8 @@ test("daily vision creates a revisable bullish intraday scenario with fresh data
   const vision=buildDailyMarketVision({results,quote:{mid:2010,quoteAgeSeconds:2},marketOpen:true,calendar:{riskLevel:"FAIBLE",stale:false},now:1800000000000});
   assert.equal(vision.status,"SCENARIO_PROVISOIRE");
   assert.equal(vision.bias,"HAUSSIER");
-  assert.equal(vision.horizon,"INTRADAY_REVISABLE");
+  assert.equal(vision.horizon,"NEXT_24H_REVISABLE");
+  assert.equal(vision.horizonMinutes,1440);
   assert.equal(vision.path.length,3);
   assert.match(vision.note,/pas des probabilités calibrées/i);
 });
