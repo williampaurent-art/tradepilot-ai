@@ -101,6 +101,11 @@ test("performance reports neutral counts and four-hour sample",async()=>{
   assert.equal(result.forecasts.neutral,1);
   assert.equal(result.horizons["240"].directionalAccuracy,null);
   assert.equal(result.horizons["1440"].directionalAccuracy,null);
+  assert.equal(result.horizons["15"].reliabilityLevel,"ECHANTILLON_INSUFFISANT");
+  assert.equal(result.horizons["15"].reliabilityLabel,"Données insuffisantes (<30)");
+  assert.equal(result.learningStatus.minimumProvisionalSample,30);
+  assert.equal(result.learningStatus.minimumValidatedSample,100);
+  assert.equal(result.learningStatus.validatedHorizons,0);
   assert.match(result.methodology,/première clôture H1/);
 });
 
