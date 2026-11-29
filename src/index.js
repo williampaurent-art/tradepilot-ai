@@ -4541,6 +4541,51 @@ async function handleDashboardData(env) {
   const setupConfluence = analyzeSetupConfluence(results, marketOpen);
   const reversalMultiTimeframe = analyzeReversalMultiTimeframe(results, marketOpen);
   const marketAnticipation = analyzeMarketAnticipation(results, marketOpen, calendar);
+  const higherTrendFrames = results.filter(item =>
+    ["H1", "H4", "D1"].includes(item.timeframe) &&
+    item.ok === true &&
+    item.analysis?.dataQuality?.ok === true &&
+    ["HAUSSIER", "BAISSIER"].includes(item.analysis?.trend?.direction)
+  );
+  const multiAgentAnalysis = runMultiAgentAnalysis({
+    symbol: CONFIG.SYMBOL,
+    timeframes: Object.fromEntries(results.map(item => [item.timeframe, {
+      ok: item.ok === true,
+      dataQuality: item.analysis?.dataQuality || null
+    }])),
+    liveQuote: {
+      quoteAgeSeconds: quote?.quoteAgeSeconds,
+      spread: quote && Number.isFinite(Number(quote.ask)) && Number.isFinite(Number(quote.bid))
+        ? Number(quote.ask) - Number(quote.bid) : null
+    },
+    analysis: {
+      direction: "NEUTRAL",
+      score: null,
+      alertLevel: "NOT_CONFIRMED",
+      alignedHigherTimeframes: null,
+      evidence: []
+    },
+    riskChecks: {
+      spreadOK: false,
+      entryTriggerConfirmed: false,
+      structuralPlanConfirmed: false,
+      spreadToATR: null
+    },
+    tradePlan: { confirmed: false },
+    liveTrading: false
+  }, {
+    minimumScore: 75,
+    maxQuoteAgeSeconds: CONFIG.LIVE_QUOTE_MAX_AGE_SECONDS,
+    maxSpreadToAtrRatio: 0.30
+  });
+  multiAgentAnalysis.context = {
+    availableTimeframes: results.filter(item => item.ok && item.analysis?.dataQuality?.ok === true).map(item => item.timeframe),
+    higherTimeframeDirections: higherTrendFrames.map(item => ({
+      timeframe: item.timeframe,
+      direction: item.analysis.trend.direction
+    })),
+    quoteFresh: Number.isFinite(quote?.quoteAgeSeconds) && quote.quoteAgeSeconds <= CONFIG.LIVE_QUOTE_MAX_AGE_SECONDS
+  };
   return json({
     ok: available.length > 0,
     instrument: CONFIG.SYMBOL,
@@ -4559,6 +4604,7 @@ async function handleDashboardData(env) {
     },
     source: CONFIG.SOURCE_URL,
     timeframes: results,
+    multiAgentAnalysis,
     multiTimeframeConfluence,
     setupConfluence,
     reversalMultiTimeframe,
