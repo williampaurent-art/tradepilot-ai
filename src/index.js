@@ -2,6 +2,7 @@ import { runMultiAgentAnalysis } from "./multi-agent-engine.js";
 import { forecastNextM5 } from "./m5-forecast-engine.js";
 import { buildDailyMarketVision } from "./daily-market-vision.js";
 import { updateForecastMemory, readForecastPerformance } from "./forecast-memory.js";
+import { buildOracleForecast, recordOracleSnapshot, readLatestOracleForecast } from "./oracle-engine.js";
 
 const CONFIG = {
   SERVICE: "TradePilot AI",
@@ -4547,6 +4548,8 @@ async function handleDashboardData(env) {
   const nextM5Forecast = forecastNextM5({ results, quote, marketOpen, calendar });
   const dailyMarketVision = buildDailyMarketVision({ results, quote, marketOpen, calendar });
   const forecastMemory = await updateForecastMemory(env, dailyMarketVision, results, CONFIG.SYMBOL, nextM5Forecast);
+  const oracleForecast = buildOracleForecast({ results, quote, marketOpen, calendar, m5Forecast: nextM5Forecast, dailyVision: dailyMarketVision });
+  const oracleMemory = await recordOracleSnapshot(env.DB, oracleForecast);
   const higherTrendFrames = results.filter(item =>
     ["H1", "H4", "D1"].includes(item.timeframe) &&
     item.ok === true &&
@@ -4617,6 +4620,8 @@ async function handleDashboardData(env) {
     marketAnticipation,
     nextM5Forecast,
     dailyMarketVision,
+    oracleForecast,
+    oracleMemory,
     forecastMemory: { available: forecastMemory.available, recorded: forecastMemory.recorded === true, evaluated: forecastMemory.evaluated || 0, reason: forecastMemory.reason || null },
     economicCalendar: calendar,
     macroCrossAsset,
@@ -6535,7 +6540,7 @@ async function handleWorkerRequest(request, env) {
     ]);
     const publicApiRoutes = new Set([
       "/api/public-config", "/signal-history", "/x10",
-      "/dashboard-data", "/edge-stats", "/sniper-stats", "/api/market-vision/performance"
+      "/dashboard-data", "/edge-stats", "/sniper-stats", "/api/market-vision/performance", "/api/oracle/latest"
     ]);
     if (request.method === "GET" && upstreamRoutes.has(path)) {
       const limited = await enforcePublicRateLimit(request, env, path, "upstream");
@@ -6641,6 +6646,10 @@ async function handleWorkerRequest(request, env) {
 
       if (path === "/api/market-vision/performance" && request.method === "GET") {
         return json(await readForecastPerformance(env, CONFIG.SYMBOL));
+      }
+
+      if (path === "/api/oracle/latest" && request.method === "GET") {
+        return json(await readLatestOracleForecast(env.DB));
       }
 
       if (path === "/assistant-chat") {
