@@ -27,12 +27,13 @@ function candleClock(analysis, timeframe, now) {
   const candles = analysis?.candles || [];
   const last = candles.length ? candles[candles.length - 1] : null;
   const lastOpen = asMs(last?.time);
-  const currentOpen = Math.floor(now / interval) * interval;
+  const alignmentOffset = lastOpen === null ? 0 : ((lastOpen % interval) + interval) % interval;
+  const currentOpen = Math.floor((now - alignmentOffset) / interval) * interval + alignmentOffset;
   const currentClose = currentOpen + interval;
   const nextOpen = currentClose;
   const nextClose = nextOpen + interval;
   const lastClose = lastOpen === null ? null : lastOpen + interval;
-  const sourceAligned = lastOpen !== null && lastOpen % interval === 0;
+  const sourceAligned = lastOpen !== null;
   const sourceAgeMs = lastClose === null ? null : Math.max(0, now - lastClose);
   return {
     timeframe,
@@ -46,6 +47,8 @@ function candleClock(analysis, timeframe, now) {
     next: { openTime: fmtIso(nextOpen), closeTime: fmtIso(nextClose), openTimeMs: nextOpen, closeTimeMs: nextClose },
     sourceAgeMs,
     sourceAligned,
+    alignmentOffsetMs: lastOpen === null ? null : alignmentOffset,
+    alignmentBasis: lastOpen === null ? "INDISPONIBLE" : "DERIVE_DE_L_HORODATAGE_SOURCE",
     available: !!last && lastOpen !== null && finite(last?.close)
   };
 }
@@ -150,7 +153,7 @@ export function buildOracleIntelligence({ results=[], quote=null, marketOpen=nul
     version: "oracle-intelligence-v1",
     instrument,
     generatedAt: fmtIso(now),
-    timezone: "UTC timestamps; interface displays the device local timezone",
+    timezone: "Timestamps ISO UTC; windows aligned on the source candle timestamps; interface displays the device local timezone",
     quote: { fresh: quoteFresh, ageSeconds: finite(quote?.quoteAgeSeconds) ? quote.quoteAgeSeconds : null },
     temporalTimeline: clocks,
     nextM5: {
