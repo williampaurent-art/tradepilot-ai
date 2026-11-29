@@ -1265,7 +1265,7 @@ function renderM5Forecast(data){
   :"Horaire de la prochaine bougie indisponible : données M5 ou cotation live insuffisantes.";
  if(priceEl)priceEl.textContent=target.price!=null?fmt(target.price):"AUCUNE CIBLE VALIDÉE";
  if(rangeEl)rangeEl.textContent=target.price!=null?"Zone estimée : "+(target.range?fmt(target.range.low)+" – "+fmt(target.range.high):"non disponible")+" · "+(target.direction==="HAUSSIER"?"hausse":target.direction==="BAISSIER"?"baisse":"neutre"):"Oracle attend un biais directionnel exploitable.";
- const oracle=data?.oracleForecast,scenarios=oracle?.scenarios||[],best=[...scenarios].sort((a,b)=>(Number(b.rankScore)||0)-(Number(a.rankScore)||0))[0];
+ const oracle=data?.oracleForecast,oracleScenarios=oracle?.scenarios||[],best=[...oracleScenarios].sort((a,b)=>(Number(b.rankScore)||0)-(Number(a.rankScore)||0))[0];
  const spot=$("m5SpotPrice");if(spot)spot.textContent=data?.market?.price!=null?fmt(data.market.price):"Cotation actuelle indisponible";
  const oracleTarget=$("m5OracleTarget");if(oracleTarget){const value=best?.targetPrice??best?.referenceTarget??null;oracleTarget.textContent=value!=null?fmt(value)+(best?.targetZone?" · zone "+fmt(best.targetZone.low)+" – "+fmt(best.targetZone.high):""):"Aucun objectif structurel validé";}
  const trigger=$("m5Trigger"),invalidation=$("m5Invalidation");
