@@ -55,12 +55,14 @@ export function analystAgent(snapshot) {
   const normalizedDirection = ["BUY", "ACHAT", "HAUSSIER"].includes(direction) ? "BUY"
     : ["SELL", "VENTE", "BAISSIER"].includes(direction) ? "SELL" : "NEUTRAL";
   const score = finite(analysis.score) ? clamp(Number(analysis.score), 0, 100) : null;
+  const coreConfirmed = analysis.alertLevel === "CONFIRMED";
   const aligned = finite(analysis.alignedHigherTimeframes)
     ? Math.max(0, Number(analysis.alignedHigherTimeframes)) : null;
   const evidence = Array.isArray(analysis.evidence) ? analysis.evidence.filter(item => typeof item === "string") : [];
 
   return {
-    status: score === null || normalizedDirection === "NEUTRAL" ? "INSUFFICIENT" : "ANALYZED",
+    status: score === null || normalizedDirection === "NEUTRAL" || !coreConfirmed ? "INSUFFICIENT" : "ANALYZED",
+    coreConfirmed,
     direction: normalizedDirection,
     score,
     alignedHigherTimeframes: aligned,
@@ -108,7 +110,9 @@ export function riskAgent(snapshot, scanner, options = {}) {
 
   const spread = Number(snapshot?.liveQuote?.spread);
   const atr = Number(snapshot?.analysis?.atr);
-  if (finite(spread) && finite(atr) && atr > 0 && spread / atr > config.maxSpreadToAtrRatio) {
+  if (!finite(spread) || spread < 0 || !finite(atr) || atr <= 0) {
+    reasons.push("Données de spread ou ATR indisponibles.");
+  } else if (spread / atr > config.maxSpreadToAtrRatio) {
     reasons.push("Spread excessif par rapport à l'ATR.");
   }
 
