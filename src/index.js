@@ -499,8 +499,8 @@ async function handleCryptoOracleMarket(env) {
 async function handleOracleMarket(request, env) {
   const requested = String(new URL(request.url).searchParams.get("symbol") || "XAUUSD").toUpperCase();
   if (requested === "XAUUSD" || requested === "XAU/USD") return handleDashboardData(env);
-  if (requested === "BTCUSD" || requested === "BTC/USDT" || requested === "BTCUSD") return handleCryptoOracleMarket(env);
-  return json({ ok: false, error: "Marché non pris en charge par Oracle.", supported: ["XAUUSD", "BTCUSDT"] }, 400);
+  if (requested === "BTCUSD" || requested === "BTC/USD" || requested === "XBTUSD") return handleCryptoOracleMarket(env);
+  return json({ ok: false, error: "Marché non pris en charge par Oracle.", supported: ["XAUUSD", "BTCUSD"] }, 400);
 }
 
 // --------------------------------------------------
