@@ -392,6 +392,28 @@ body.btc-mode main > section:not(#fast-cockpit):not(#bot-builder-entry):not(#mar
 .oracle-decision .m5-details summary{cursor:pointer;padding:11px;border:1px solid rgba(145,161,185,.16);border-radius:10px;background:rgba(4,11,21,.4);font-size:11px;font-weight:800}
 @media(max-width:900px){.oracle-conditions{grid-template-columns:1fr 1fr}}\n@media(max-width:600px){.oracle-decision-head{display:block}.oracle-decision-head>#m5ForecastUpdated{display:block;margin-top:8px}.oracle-main-grid{grid-template-columns:1fr}.oracle-direction-card,.oracle-price-card{padding:14px}.oracle-conditions{grid-template-columns:1fr}.oracle-big-price{font-size:36px}}
 
+
+/* Oracle temporal intelligence */
+.oracle-intelligence{margin-top:14px;padding:16px;border:1px solid rgba(104,160,210,.24);border-radius:16px;background:linear-gradient(145deg,rgba(13,28,44,.96),rgba(7,14,24,.98))}
+.oracle-intelligence-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:12px}
+.oracle-intelligence-head strong{display:block;font-size:16px;margin-top:3px}
+.oracle-clock-main{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
+.oracle-clock-cell{padding:12px;border:1px solid rgba(145,161,185,.14);border-radius:12px;background:rgba(3,10,19,.58);min-width:0}
+.oracle-clock-cell span,.oracle-clock-cell small{display:block;color:var(--muted);font-size:10px;line-height:1.45}
+.oracle-clock-cell strong{display:block;font-size:clamp(14px,2vw,18px);margin:5px 0;overflow-wrap:anywhere}
+.oracle-clock-cell.primary{border-color:rgba(76,190,145,.38);background:rgba(25,92,69,.13)}
+.oracle-clock-frames{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:7px;margin-top:9px}
+.oracle-clock-frame{padding:9px;border-radius:10px;background:rgba(255,255,255,.035);min-width:0}
+.oracle-clock-frame b{display:block;font-size:11px;margin-bottom:5px}
+.oracle-clock-frame span{display:block;color:var(--muted);font-size:10px;line-height:1.5;overflow-wrap:anywhere}
+.oracle-reversal{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:10px;margin-top:12px;padding:12px;border-radius:12px;background:rgba(255,255,255,.035)}
+.oracle-reversal strong{display:block;margin:4px 0}
+.oracle-reversal p{font-size:11px;color:var(--muted);margin:5px 0;line-height:1.5}
+.oracle-reversal ul{margin:5px 0 0;padding-left:17px;font-size:11px;line-height:1.6;color:var(--muted)}
+.oracle-clock-warning{color:#f0c77a!important}
+@media(max-width:760px){.oracle-clock-frames{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:520px){.oracle-clock-main{grid-template-columns:1fr}.oracle-reversal{grid-template-columns:1fr}.oracle-intelligence-head{flex-direction:column}}
+
 </style></head>
 <body><main class="wrap">
 <header class="top"><div class="brand"><div class="logo">T</div><div><h1>TradePilot AI</h1><div class="sub">MARKET INTELLIGENCE · XAUUSD</div></div></div><div class="topright"><span class="pill"><i id="statusDot" class="dot"></i><span id="marketStatus">Vérification du marché</span></span><button class="btn" id="focusToggle" type="button" aria-pressed="false">◈ Vue cockpit</button><button class="btn primary" id="refresh">↻ Actualiser</button></div></header>
@@ -416,7 +438,13 @@ body.btc-mode main > section:not(#fast-cockpit):not(#bot-builder-entry):not(#mar
   <div id="fastRadarItems" class="fast-radar-items"><div class="fast-radar-empty">En attente des 12 agents.</div></div>
   <div class="fast-radar-note">Classement des éléments techniques détectés sur les bougies clôturées. Ce radar ne prédit pas une entrée et ne déclenche aucun ordre.</div>
  </div>
- <div class="daily-vision" aria-label="Vision prédictive de la journée">
+  <div class="oracle-intelligence" id="oracleIntelligencePanel" aria-label="Horloge des bougies et radar des retournements">
+  <div class="oracle-intelligence-head"><div><span class="fast-label">ORACLE · TEMPS RÉEL</span><strong>Horloge des bougies & radar des retournements</strong></div><span class="hint">Horaires affichés dans ton fuseau local</span></div>
+  <div class="oracle-clock-main" id="oracleClockMain"><div class="fast-radar-empty">Synchronisation des bougies…</div></div>
+  <div class="oracle-clock-frames" id="oracleClockFrames"></div>
+  <div class="oracle-reversal" id="oracleReversalRadar"><div class="fast-radar-empty">Analyse des signes de retournement…</div></div>
+ </div>
+<div class="daily-vision" aria-label="Vision prédictive de la journée">
   <div class="daily-vision-head"><div><span class="fast-label">ORACLE · 24H MARKET VISION</span><strong>Scénarios conditionnels · prochaines 24 heures</strong></div><span id="dailyVisionState">En attente</span></div>
   <div class="daily-vision-bias" id="dailyVisionBias">SCÉNARIO EN CONSTRUCTION</div><div id="oracleScenarioPanel" class="daily-vision-meta">Oracle attend les données du marché sélectionné.</div>
   <div class="daily-vision-scenarios" id="dailyVisionScenarios"><div class="fast-radar-empty">Attente des analyses multi-horizons.</div></div>
@@ -1138,6 +1166,32 @@ function renderDailyMarketVision(data){
  const levelText=levels.h1High!=null&&levels.h1Low!=null?"Range H1 récent : "+fmt(levels.h1Low)+" – "+fmt(levels.h1High)+(levels.h1RangePositionPercent!=null?" · position "+levels.h1RangePositionPercent+"%":""):"Niveaux H1 indisponibles";
  put("dailyVisionMeta",levelText+" · "+(v.blockers||[]).slice(0,2).join(" · ")+" · "+(v.revisionPolicy||"Révision continue."));
 }
+function renderOracleIntelligence(data){
+ const root=$("oracleIntelligencePanel");if(!root)return;
+ const oi=data?.oracleIntelligence;
+ if(!oi){$("oracleClockMain").innerHTML='<div class="fast-radar-empty">Horloge Oracle indisponible sur cette version du Worker.</div>';return;}
+ const clock=oi.temporalTimeline||{},m5=oi.nextM5||{};
+ const local=value=>value?new Date(value).toLocaleString("fr-FR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}):"—";
+ const cell=(label,window,extra,primary)=>'<div class="oracle-clock-cell '+(primary?"primary":"")+'"><span>'+label+'</span><strong>'+(window?local(window.openTime)+" → "+local(window.closeTime):"Données indisponibles")+'</strong><small>'+extra+'</small></div>';
+ const main=$("oracleClockMain");
+ if(main)main.innerHTML=
+  cell("DERNIÈRE BOUGIE M5 CLÔTURÉE",m5.lastClosed,m5.lastClosed&&m5.lastClosed.close!=null?"Clôture de référence : "+fmt(m5.lastClosed.close):"Aucune clôture M5 fiable",false)+
+  cell("BOUGIE M5 ACTUELLEMENT EN FORMATION",m5.current,"Elle peut encore évoluer jusqu'à sa clôture.",false)+
+  cell("PROCHAINE BOUGIE M5 CIBLÉE",m5.target,"C'est cette fenêtre exacte que la prévision M5 doit viser.",true);
+ const frames=$("oracleClockFrames");
+ if(frames)frames.innerHTML=["M1","M5","M15","H1","H4","D1"].map(tf=>{
+  const c=clock[tf]||{};
+  return '<div class="oracle-clock-frame"><b>'+tf+'</b><span>En cours : '+(c.current?local(c.current.openTime)+"–"+local(c.current.closeTime):"—")+'</span><span>Prochaine : '+(c.next?local(c.next.openTime)+"–"+local(c.next.closeTime):"—")+'</span><span>Source : '+(c.available?"disponible":"indisponible")+'</span></div>';
+ }).join("");
+ const rev=oi.reversalRadar||{},direction=rev.direction==="HAUSSIER"?"HAUSSIER ↑":rev.direction==="BAISSIER"?"BAISSIER ↓":"AUCUN RETOURNEMENT CONFIRMÉ";
+ const status=rev.status==="CONFLUENCE_A_SURVEILLER"?"CONFLUENCE À SURVEILLER":rev.status==="SIGNES_ISOLES"?"SIGNES ISOLÉS":rev.status==="OBSERVATION_SEULEMENT"?"OBSERVATION SEULEMENT":"PAS DE CONFLUENCE";
+ const evidence=(rev.evidence||[]).map(x=>"<li>"+esc(x.text)+"</li>").join("");
+ const panel=$("oracleReversalRadar");
+ if(panel)panel.innerHTML='<div><span class="fast-label">RADAR RETOURNEMENT</span><strong>'+esc(direction)+'</strong><p>'+esc(status)+' · Évidence '+Number(rev.evidenceScore||0)+'/100 · Sources distinctes '+Number(rev.independentSources||0)+'</p><p>'+esc(rev.confirmation||"En attente de confirmation")+'</p><p>'+esc(rev.invalidation||"Non définie")+'</p></div><div><span class="fast-label">ÉLÉMENTS DÉTECTÉS</span><ul>'+(evidence||"<li>Aucun élément convergent suffisamment fiable.</li>")+'</ul><p>'+esc(rev.note||"Radar indicatif, pas un signal d'entrée.")+'</p></div>';
+ if(m5.status==="DECALAGE_HORODATAGE"){
+  const warning=document.createElement("div");warning.className="oracle-clock-warning";warning.textContent="Attention : l'heure de la prévision M5 et l'horloge des bougies ne correspondent pas. Prévision mise en observation.";main?.appendChild(warning);
+ }
+}
 function renderFastCockpit(d){
  const m=d?.market||{},f=d?.nextM5Forecast,frames=d?.timeframes||[];
  const putFast=(id,value)=>{const el=$(id);if(el)el.textContent=value??"—";};
@@ -1226,7 +1280,7 @@ function renderM5Forecast(data){
 }
 function activeOracleMarket(){return $("oracleMarketSelect")?.value||"XAUUSD";}
 function renderCryptoTop(d){const m=d.market||{},frames=d.timeframes||[],valid=frames.filter(x=>x.ok&&x.analysis?.dataQuality?.ok),dirs=valid.map(x=>x.analysis.trend?.direction).filter(x=>x==="HAUSSIER"||x==="BAISSIER"),bull=dirs.filter(x=>x==="HAUSSIER").length,bear=dirs.filter(x=>x==="BAISSIER").length,bias=bull>bear?"HAUSSIER":bear>bull?"BAISSIER":"MIXTE / NEUTRE";put("priceMarketLabel","Cours du marché · BTC/USD");put("price",m.price==null?"—":fmt(m.price));put("bid",m.bid==null?"—":fmt(m.bid));put("ask",m.ask==null?"—":fmt(m.ask));put("spread",m.bid!=null&&m.ask!=null?fmt(m.ask-m.bid,2):"—");put("priceMeta","Kraken Spot · XBT/USD · carnet public · horodatage de réception "+dateFmt(m.quoteTimestamp));put("bias",bias);$("bias").className="bigstate "+cls(bias);put("regime",valid.find(x=>x.timeframe==="M15")?.analysis?.regime?.regime||"RÉGIME NON DÉTERMINÉ");put("strength",valid.find(x=>x.timeframe==="M15")?.analysis?.trend?.strength||"—");put("score",valid.find(x=>x.timeframe==="M15")?.analysis?.trend?.technicalScore!=null?valid.find(x=>x.timeframe==="M15").analysis.trend.technicalScore+"/100":"—");put("confidence",valid.length+" / 6 unités");$("statusDot").className="dot "+(m.open===true?"ok":"");put("marketStatus",m.status||"COTATION INDISPONIBLE");put("available",valid.length+"/6");put("source","Kraken Spot");put("updated",dateFmt(d.generatedAt));put("dataState",valid.length===6?"OHLC DISPONIBLES":"COUVERTURE PARTIELLE");put("dataInfo",valid.length+" unité(s) BTC/USD avec bougies clôturées.");put("fastSymbolLabel","BTC/USD · ORACLE DESK");put("fastMarketState",m.open===true?"MARCHÉ OUVERT · 24/7":"COTATION INDISPONIBLE");}
-async function refresh(){const btn=$("refresh"),errorBox=$("error");if(!btn||!errorBox)return;btn.disabled=true;btn.textContent="Analyse…";errorBox.classList.add("hide");try{const symbol=activeOracleMarket();const res=await fetch(API+"/api/oracle/market?symbol="+encodeURIComponent(symbol)+"&ui="+encodeURIComponent(UI_VERSION)+"&t="+Date.now(),{cache:"no-store",headers:{"accept":"application/json"}});const raw=await res.text();let d;try{d=JSON.parse(raw);}catch{throw new Error("Réponse serveur non JSON (HTTP "+res.status+"). Vérifie le déploiement Cloudflare.");}if(!res.ok||!d||d.ok!==true)throw new Error(d?.error||("Réponse API invalide (HTTP "+res.status+")."));snapshot=d;const crypto=symbol==="BTCUSD";document.body.classList.toggle("btc-mode",crypto);if($("marketSymbolSelect"))$("marketSymbolSelect").value=crypto?"BTCUSD":"XAUUSD";if(crypto){renderCryptoTop(d);renderFastCockpit(d);renderDailyMarketVision(d);renderOracleForecast(d);renderOracleFutureRadar(d);refreshForecastPerformance();renderScalpingRadar(d);renderM5Forecast(d);renderFrames(d);renderSelected();renderCalendar(d.economicCalendar);renderMacroCrossAsset(d.macroCrossAsset);const assistantMeta=$("assistantMeta");if(assistantMeta)assistantMeta.textContent="Oracle analyse BTC/USD · Kraken Spot · "+dateFmt(d.generatedAt)+" · aucun ordre réel."; }else{put("fastSymbolLabel","XAUUSD · ORACLE DESK");renderFastCockpit(d);renderDailyMarketVision(d);renderOracleForecast(d);renderOracleFutureRadar(d);refreshForecastPerformance();renderScalpingRadar(d);renderMultiAgent(d);renderM5Forecast(d);const assistantMeta=$("assistantMeta");if(assistantMeta)assistantMeta.textContent="Analyse synchronisée · "+dateFmt(d.generatedAt)+" · "+(d.market?.open===true?"flux live confirmé":"flux live non confirmé")+".";renderTop(d);renderInvestorSummary(d);renderMarketAlert(d);renderFrames(d);renderSelected();renderCalendar(d.economicCalendar);renderMacroCrossAsset(d.macroCrossAsset);}if(d.market?.quoteError){errorBox.textContent="Cours live indisponible : "+d.market.quoteError+". La dernière clôture OHLC est affichée si disponible.";errorBox.classList.remove("hide");}}catch(e){const message=e&&typeof e.message==="string"&&e.message.trim()?e.message:"Erreur inconnue pendant le chargement.";errorBox.textContent="Impossible de charger l'analyse : "+message+" · Interface "+UI_VERSION;errorBox.classList.remove("hide");put("dataState","INDISPONIBLE");}finally{btn.disabled=false;btn.textContent="↻ Actualiser";}}
+async function refresh(){const btn=$("refresh"),errorBox=$("error");if(!btn||!errorBox)return;btn.disabled=true;btn.textContent="Analyse…";errorBox.classList.add("hide");try{const symbol=activeOracleMarket();const res=await fetch(API+"/api/oracle/market?symbol="+encodeURIComponent(symbol)+"&ui="+encodeURIComponent(UI_VERSION)+"&t="+Date.now(),{cache:"no-store",headers:{"accept":"application/json"}});const raw=await res.text();let d;try{d=JSON.parse(raw);}catch{throw new Error("Réponse serveur non JSON (HTTP "+res.status+"). Vérifie le déploiement Cloudflare.");}if(!res.ok||!d||d.ok!==true)throw new Error(d?.error||("Réponse API invalide (HTTP "+res.status+")."));snapshot=d;const crypto=symbol==="BTCUSD";document.body.classList.toggle("btc-mode",crypto);if($("marketSymbolSelect"))$("marketSymbolSelect").value=crypto?"BTCUSD":"XAUUSD";if(crypto){renderCryptoTop(d);renderFastCockpit(d);renderOracleIntelligence(d);renderDailyMarketVision(d);renderOracleForecast(d);renderOracleFutureRadar(d);refreshForecastPerformance();renderScalpingRadar(d);renderM5Forecast(d);renderFrames(d);renderSelected();renderCalendar(d.economicCalendar);renderMacroCrossAsset(d.macroCrossAsset);const assistantMeta=$("assistantMeta");if(assistantMeta)assistantMeta.textContent="Oracle analyse BTC/USD · Kraken Spot · "+dateFmt(d.generatedAt)+" · aucun ordre réel."; }else{put("fastSymbolLabel","XAUUSD · ORACLE DESK");renderFastCockpit(d);renderOracleIntelligence(d);renderDailyMarketVision(d);renderOracleForecast(d);renderOracleFutureRadar(d);refreshForecastPerformance();renderScalpingRadar(d);renderMultiAgent(d);renderM5Forecast(d);const assistantMeta=$("assistantMeta");if(assistantMeta)assistantMeta.textContent="Analyse synchronisée · "+dateFmt(d.generatedAt)+" · "+(d.market?.open===true?"flux live confirmé":"flux live non confirmé")+".";renderTop(d);renderInvestorSummary(d);renderMarketAlert(d);renderFrames(d);renderSelected();renderCalendar(d.economicCalendar);renderMacroCrossAsset(d.macroCrossAsset);}if(d.market?.quoteError){errorBox.textContent="Cours live indisponible : "+d.market.quoteError+". La dernière clôture OHLC est affichée si disponible.";errorBox.classList.remove("hide");}}catch(e){const message=e&&typeof e.message==="string"&&e.message.trim()?e.message:"Erreur inconnue pendant le chargement.";errorBox.textContent="Impossible de charger l'analyse : "+message+" · Interface "+UI_VERSION;errorBox.classList.remove("hide");put("dataState","INDISPONIBLE");}finally{btn.disabled=false;btn.textContent="↻ Actualiser";}}
 
 /* Mobile dock scroll tracking: active destination follows the visible section. */
 (()=>{
