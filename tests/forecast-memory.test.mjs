@@ -119,7 +119,7 @@ test("missing D1 binding fails closed without throwing",async()=>{
 test("rolling learning profile is instrument-scoped and waits for 30 outcomes", async()=>{
   const DB={
     prepare(sql){
-      assert.match(sql,/WHERE f\\.instrument=\\?/);
+      assert.match(sql,/WHERE f\.instrument=\?/);
       assert.match(sql,/rn<=200/);
       return {bind(instrument){assert.equal(instrument,"BTCUSD");return {async all(){return {results:[
         {agent_name:"Trend & régime",horizon_minutes:15,evaluated:29,correct:23},
