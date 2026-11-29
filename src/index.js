@@ -4932,6 +4932,7 @@ async function handleStatus(env) {
   const signalRaw = await readKV(env, "last_signal");
   const alertRaw = await readKV(env, "last_alert");
   const customerBotCronRaw = await readKV(env, "customer_bot_cron");
+  const oracleCronRaw = await readKV(env, "oracle_cron_status");
 
   let cron = {
     status: "NOT_YET_EXECUTED",
@@ -4941,12 +4942,14 @@ async function handleStatus(env) {
   let lastSignal = null;
   let lastAlert = null;
   let customerBotCron = null;
+  let oracleCron = null;
 
   try {
     if (cronRaw) cron = JSON.parse(cronRaw);
     if (signalRaw) lastSignal = JSON.parse(signalRaw);
     if (alertRaw) lastAlert = JSON.parse(alertRaw);
     if (customerBotCronRaw) customerBotCron = JSON.parse(customerBotCronRaw);
+    if (oracleCronRaw) oracleCron = JSON.parse(oracleCronRaw);
   } catch {
     // Une donnee KV invalide ne bloque pas le diagnostic.
   }
@@ -4962,6 +4965,7 @@ async function handleStatus(env) {
     lastSignal,
     lastAlert,
     customerBotCron,
+    oracleCron,
     timestamp: new Date().toISOString()
   });
 }
