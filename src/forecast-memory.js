@@ -1,8 +1,8 @@
 /**
  * Durable evaluation memory for Daily Market Vision.
- * Scores are evaluated as directional classifications, not trading PnL.
+ * Evaluates directional classifications, never trading PnL.
  */
-const HORIZONS = [15, 60];
+const HORIZONS = [15, 60, 240];
 const TF_MS = 5 * 60 * 1000;
 const finite = n => typeof n === "number" && Number.isFinite(n);
 
@@ -16,7 +16,7 @@ function expectedDirection(scenarios) {
   const sorted = [...scenarios].sort((a,b) => Number(b.score)-Number(a.score));
   const top = sorted[0], second = sorted[1];
   if (!top || (second && Number(top.score) === Number(second.score))) return "NEUTRE";
-  return top.direction === "HAUSSIER" || top.direction === "BAISSIER" ? top.direction : "NEUTRE";
+  return ["HAUSSIER","BAISSIER"].includes(top.direction) ? top.direction : "NEUTRE";
 }
 function movementThreshold(candles) {
   const recent = (Array.isArray(candles) ? candles.slice(-14) : [])
@@ -36,9 +36,11 @@ function getClosedM5(results) {
 
 async function recordForecast(db, vision, results, instrument="XAUUSD") {
   const m5 = getClosedM5(results);
-  if (!m5 || vision?.status !== "SCENARIO_PROVISOIRE") return { recorded:false, reason:"FORECAST_OR_CLOSED_M5_UNAVAILABLE" };
+  const validStatuses = ["SCENARIO_PROVISOIRE","SCENARIO_A_CONSTRUIRE"];
+  if (!m5 || !validStatuses.includes(vision?.status)) {
+    return { recorded:false, reason:"FORECAST_OR_CLOSED_M5_UNAVAILABLE" };
+  }
   const predicted = expectedDirection(vision.scenarios);
-  if (predicted === "NEUTRE") return { recorded:false, reason:"NO_DIRECTIONAL_LEADER" };
   const forecastId = instrument + ":" + String(m5.closeTime) + ":" + String(vision.version || "v1");
   const threshold = movementThreshold(m5.candles);
   const result = await db.prepare(`
@@ -49,19 +51,19 @@ async function recordForecast(db, vision, results, instrument="XAUUSD") {
     forecastId, instrument, String(vision.version || "unknown"), m5.closeTime,
     m5.candle.close, threshold, predicted, JSON.stringify(vision.scenarios || []), vision.status
   ).run();
-  return { recorded:Number(result?.meta?.changes || 0)>0, forecastId, anchorTime:new Date(m5.closeTime).toISOString(), predictedDirection:predicted };
+  return { recorded:Number(result?.meta?.changes || 0)>0, forecastId,
+    anchorTime:new Date(m5.closeTime).toISOString(), predictedDirection:predicted };
 }
 
 async function evaluateMaturedForecasts(db, results) {
   const m5 = getClosedM5(results);
   if (!m5) return { evaluated:0, reason:"CLOSED_M5_UNAVAILABLE" };
-  const candles = m5.candles;
   const pending = await db.prepare(`
     SELECT f.forecast_id,f.anchor_time_ms,f.anchor_price,f.neutral_threshold,f.predicted_direction,
-           o.horizon_minutes
+           f.scenarios_json,h.horizon_minutes
     FROM market_vision_forecasts f
-    JOIN (SELECT 15 AS horizon_minutes UNION ALL SELECT 60) h
-    LEFT JOIN market_vision_outcomes o
+    JOIN (SELECT 15 AS horizon_minutes UNION ALL SELECT 60 UNION ALL SELECT 240) h
+    LEFT JOIN market_vision_horizon_outcomes o
       ON o.forecast_id=f.forecast_id AND o.horizon_minutes=h.horizon_minutes
     WHERE o.id IS NULL AND f.anchor_time_ms < ?
     ORDER BY f.anchor_time_ms ASC
@@ -70,19 +72,27 @@ async function evaluateMaturedForecasts(db, results) {
   let evaluated=0;
   for (const row of pending.results || []) {
     const targetTime = Number(row.anchor_time_ms) + Number(row.horizon_minutes)*60_000;
-    const observed = candles.find(c => finite(c.time) && c.time + TF_MS >= targetTime);
-    if (!observed || !finite(observed.close) || observed.time + TF_MS <= Number(row.anchor_time_ms)) continue;
+    const observed = m5.candles.find(c => finite(c.time) && c.time + TF_MS >= targetTime &&
+      c.time + TF_MS > Number(row.anchor_time_ms));
+    if (!observed || !finite(observed.close)) continue;
     const delta=observed.close-Number(row.anchor_price);
     const actual=actualDirection(delta,Number(row.neutral_threshold)||0.15);
-    const correct=actual===row.predicted_direction ? 1 : 0;
+    let scenarios=[];
+    try { scenarios=JSON.parse(row.scenarios_json||"[]"); } catch {}
+    const scenarioResults=scenarios.map(s=>({
+      id:String(s.id||s.direction||"SCENARIO"),
+      direction:["HAUSSIER","BAISSIER","NEUTRE"].includes(s.direction)?s.direction:"NEUTRE",
+      score:finite(Number(s.score))?Number(s.score):null,
+      correct:s.direction===actual
+    }));
     await db.prepare(`
-      INSERT OR IGNORE INTO market_vision_outcomes
-        (id,forecast_id,horizon_minutes,target_time_ms,observed_time_ms,observed_price,actual_direction,predicted_direction,direction_correct,absolute_move)
-      VALUES (?,?,?,?,?,?,?,?,?,?)
+      INSERT OR IGNORE INTO market_vision_horizon_outcomes
+        (id,forecast_id,horizon_minutes,target_time_ms,observed_time_ms,observed_price,actual_direction,predicted_direction,direction_correct,absolute_move,scenario_results_json)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?)
     `).bind(
       row.forecast_id+":"+row.horizon_minutes, row.forecast_id, Number(row.horizon_minutes),
       targetTime, observed.time+TF_MS, observed.close, actual, row.predicted_direction,
-      correct, Math.abs(delta)
+      actual===row.predicted_direction?1:0, Math.abs(delta), JSON.stringify(scenarioResults)
     ).run();
     evaluated++;
   }
@@ -96,7 +106,8 @@ export async function updateForecastMemory(env, vision, results, instrument="XAU
     const recorded=await recordForecast(env.DB,vision,results,instrument);
     return { available:true, ...recorded, evaluated:evaluated.evaluated };
   } catch (error) {
-    return { available:false, reason:"FORECAST_MEMORY_STORAGE_ERROR", detail:String(error?.message || error), recorded:false, evaluated:0 };
+    return { available:false, reason:"FORECAST_MEMORY_STORAGE_ERROR",
+      detail:String(error?.message || error), recorded:false, evaluated:0 };
   }
 }
 
@@ -107,6 +118,7 @@ export async function readForecastPerformance(env, instrument="XAUUSD") {
       SELECT COUNT(*) AS total,
              SUM(CASE WHEN predicted_direction='HAUSSIER' THEN 1 ELSE 0 END) AS bullish,
              SUM(CASE WHEN predicted_direction='BAISSIER' THEN 1 ELSE 0 END) AS bearish,
+             SUM(CASE WHEN predicted_direction='NEUTRE' THEN 1 ELSE 0 END) AS neutral,
              MIN(created_at) AS first_forecast, MAX(created_at) AS last_forecast
       FROM market_vision_forecasts WHERE instrument=?
     `).bind(instrument).first();
@@ -115,7 +127,7 @@ export async function readForecastPerformance(env, instrument="XAUUSD") {
              SUM(direction_correct) AS correct,
              AVG(absolute_move) AS average_absolute_move,
              MAX(evaluated_at) AS last_evaluated
-      FROM market_vision_outcomes o
+      FROM market_vision_horizon_outcomes o
       JOIN market_vision_forecasts f ON f.forecast_id=o.forecast_id
       WHERE f.instrument=?
       GROUP BY horizon_minutes ORDER BY horizon_minutes
@@ -129,12 +141,16 @@ export async function readForecastPerformance(env, instrument="XAUUSD") {
     }]));
     return {
       ok:true,available:true,instrument,
-      forecasts:{total:Number(forecasts?.total||0),bullish:Number(forecasts?.bullish||0),bearish:Number(forecasts?.bearish||0),firstForecast:forecasts?.first_forecast||null,lastForecast:forecasts?.last_forecast||null},
-      horizons:Object.fromEntries(HORIZONS.map(h=>[String(h),byHorizon[String(h)]||{horizonMinutes:h,evaluated:0,correct:0,directionalAccuracy:null,averageAbsoluteMove:null,lastEvaluated:null}])),
-      methodology:"Direction mesurée entre la clôture M5 de référence et la première clôture M5 disponible après l'horizon. Zone neutre dynamique liée à l'amplitude M5. Exactitude directionnelle uniquement, pas un rendement ni un taux de trades gagnants.",
-      note:"Les statistiques restent indicatives tant que l'échantillon est faible. Aucune performance passée ne garantit les résultats futurs."
+      forecasts:{total:Number(forecasts?.total||0),bullish:Number(forecasts?.bullish||0),
+        bearish:Number(forecasts?.bearish||0),neutral:Number(forecasts?.neutral||0),
+        firstForecast:forecasts?.first_forecast||null,lastForecast:forecasts?.last_forecast||null},
+      horizons:Object.fromEntries(HORIZONS.map(h=>[String(h),byHorizon[String(h)]||
+        {horizonMinutes:h,evaluated:0,correct:0,directionalAccuracy:null,averageAbsoluteMove:null,lastEvaluated:null}])),
+      methodology:"Direction mesurée depuis la clôture M5 de référence jusqu'à la première clôture M5 disponible après l'horizon. Zone neutre dynamique liée à l'amplitude M5. Les trois scénarios sont aussi comparés individuellement. Exactitude directionnelle uniquement, pas un rendement ni un taux de trades gagnants.",
+      note:"Les horizons 15 min, 1 h et 4 h sont évalués séparément. Échantillons faibles = statistiques indicatives. Aucune performance passée ne garantit les résultats futurs."
     };
   } catch (error) {
-    return { ok:false,available:false,instrument,reason:"FORECAST_MEMORY_SCHEMA_OR_QUERY_ERROR",detail:String(error?.message||error),migrationRequired:"migrations/0007_market_vision_memory.sql" };
+    return { ok:false,available:false,instrument,reason:"FORECAST_MEMORY_SCHEMA_OR_QUERY_ERROR",
+      detail:String(error?.message||error),migrationRequired:"migrations/0008_forecast_horizons.sql" };
   }
 }

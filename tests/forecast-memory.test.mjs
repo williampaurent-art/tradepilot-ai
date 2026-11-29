@@ -3,10 +3,11 @@ import assert from "node:assert/strict";
 import { updateForecastMemory, readForecastPerformance } from "../src/forecast-memory.js";
 
 const candle=(time,close)=>({time,open:close-0.1,high:close+0.2,low:close-0.2,close});
+const baseTime=1_800_000_000_000;
 const results=(closes=[2000,2000.4,2000.8,2001])=>[{
   timeframe:"M5",ok:true,analysis:{
     dataQuality:{ok:true},
-    candles:closes.map((p,i)=>candle(1_800_000_000_000+i*300_000,p))
+    candles:closes.map((p,i)=>candle(baseTime+i*300_000,p))
   }
 }];
 const vision={version:"daily-market-vision-v1",status:"SCENARIO_PROVISOIRE",scenarios:[
@@ -25,7 +26,7 @@ function fakeDb({pending=[]}={}) {
           return {
             async run(){calls.push({sql,args});return {meta:{changes:1}};},
             async all(){return {results:pending};},
-            async first(){return {total:2,bullish:2,bearish:0,first_forecast:"2026-01-01",last_forecast:"2026-01-02"};}
+            async first(){return {total:2,bullish:1,bearish:0,neutral:1,first_forecast:"2026-01-01",last_forecast:"2026-01-02"};}
           };
         }
       };
@@ -33,7 +34,7 @@ function fakeDb({pending=[]}={}) {
   };
 }
 
-test("forecast memory records one directional forecast anchored to a closed M5 candle",async()=>{
+test("records a directional forecast anchored to a closed M5 candle",async()=>{
   const DB=fakeDb();
   const result=await updateForecastMemory({DB},vision,results());
   assert.equal(result.available,true);
@@ -43,7 +44,20 @@ test("forecast memory records one directional forecast anchored to a closed M5 c
   assert.ok(DB.calls.some(x=>x.sql.includes("INSERT OR IGNORE INTO market_vision_forecasts")));
 });
 
-test("forecast memory does not store observation-only or missing candle forecasts",async()=>{
+test("records neutral daily scenarios instead of discarding them",async()=>{
+  const DB=fakeDb();
+  const neutral={...vision,status:"SCENARIO_A_CONSTRUIRE",scenarios:[
+    {id:"CONSOLIDATION",direction:"NEUTRE",score:45},
+    {id:"HAUSSE",direction:"HAUSSIER",score:30},
+    {id:"BAISSE",direction:"BAISSIER",score:25}
+  ]};
+  const result=await updateForecastMemory({DB},neutral,results());
+  assert.equal(result.recorded,true);
+  assert.equal(result.predictedDirection,"NEUTRE");
+  assert.ok(DB.calls.some(x=>x.sql.includes("INSERT OR IGNORE INTO market_vision_forecasts")));
+});
+
+test("does not store observation-only or missing-candle forecasts",async()=>{
   const DB=fakeDb();
   const result=await updateForecastMemory({DB},{...vision,status:"OBSERVATION_SEULEMENT"},results());
   assert.equal(result.recorded,false);
@@ -52,26 +66,33 @@ test("forecast memory does not store observation-only or missing candle forecast
   assert.equal(missing.recorded,false);
 });
 
-test("matured forecasts are evaluated only after a future closed M5 candle",async()=>{
-  const anchor=1_800_000_000_000+4*300_000;
-  const DB=fakeDb({pending:[{
+test("evaluates matured forecasts at 15m, 60m and 4h and scores every scenario",async()=>{
+  const anchor=baseTime+4*300_000;
+  const bars=Array.from({length:55},(_,i)=>candle(anchor-4*300_000+i*300_000,2000+i*0.025));
+  const pending=[15,60,240].map(horizon=>({
     forecast_id:"XAUUSD:test",anchor_time_ms:anchor,anchor_price:2000,
-    neutral_threshold:0.15,predicted_direction:"HAUSSIER",horizon_minutes:15
-  }]});
-  const bars=[candle(anchor-4*300_000,2000),candle(anchor,2000.1),candle(anchor+15*60_000,2001)];
+    neutral_threshold:0.15,predicted_direction:"HAUSSIER",
+    scenarios_json:JSON.stringify(vision.scenarios),horizon_minutes:horizon
+  }));
+  const DB=fakeDb({pending});
   const result=await updateForecastMemory({DB},{...vision,status:"OBSERVATION_SEULEMENT"},[{
     timeframe:"M5",ok:true,analysis:{dataQuality:{ok:true},candles:bars}
   }]);
-  assert.equal(result.evaluated,1);
-  assert.ok(DB.calls.some(x=>x.sql.includes("INSERT OR IGNORE INTO market_vision_outcomes")));
+  assert.equal(result.evaluated,3);
+  const inserts=DB.calls.filter(x=>x.sql.includes("INSERT OR IGNORE INTO market_vision_horizon_outcomes"));
+  assert.equal(inserts.length,3);
+  const scenarioJson=inserts[0].args[10];
+  assert.equal(JSON.parse(scenarioJson).length,3);
 });
 
-test("performance endpoint clearly reports empty samples and methodology",async()=>{
-  const result=await readForecastPerformance({DB:fakeDb()});
+test("performance reports neutral counts and four-hour sample",async()=>{
+  const DB=fakeDb();
+  const result=await readForecastPerformance({DB});
   assert.equal(result.ok,true);
   assert.equal(result.forecasts.total,2);
-  assert.equal(result.horizons["15"].directionalAccuracy,null);
-  assert.match(result.methodology,/Exactitude directionnelle uniquement/);
+  assert.equal(result.forecasts.neutral,1);
+  assert.equal(result.horizons["240"].directionalAccuracy,null);
+  assert.match(result.methodology,/trois scénarios/);
 });
 
 test("missing D1 binding fails closed without throwing",async()=>{
