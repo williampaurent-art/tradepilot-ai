@@ -963,7 +963,7 @@ function renderM5Forecast(data){
  $("m5Status").textContent=statusLabels[f.status]||f.status||"Statut indisponible";
  $("m5Evidence").textContent=f.evidenceScore!=null?f.evidenceScore+"/100":"—";
  $("m5Edge").textContent=f.directionalEdge!=null?f.directionalEdge+"%":"—";
- $("m5Agreement").textContent=(f.agentAgreement?.active??0)+"/10";
+ $("m5Agreement").textContent=(f.agents||[]).filter(a=>a.available===true).length+"/12";
  const scenarios=[["Bull",f.scenarios?.bullishScore],["Bear",f.scenarios?.bearishScore],["Neutral",f.scenarios?.neutralScore]];
  for(const [key,val] of scenarios){const id=key==="Bull"?"m5Bull":key==="Bear"?"m5Bear":"m5Neutral";const bar=$(id+"Bar");$(id).textContent=val!=null?val+"/100":"—";if(bar)bar.style.width=Math.max(0,Math.min(100,Number(val)||0))+"%";}
  $("m5LastClose").textContent=f.reference?.lastClosedM5!=null?fmt(f.reference.lastClosedM5):"—";
