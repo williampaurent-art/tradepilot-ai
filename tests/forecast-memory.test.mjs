@@ -36,12 +36,14 @@ function fakeDb({pending=[]}={}) {
 
 test("records a directional forecast anchored to a closed M5 candle",async()=>{
   const DB=fakeDb();
-  const result=await updateForecastMemory({DB},vision,results());
+  const result=await updateForecastMemory({DB},vision,results(),"XAUUSD",{version:"m5-forecast-v1",status:"PAS_D_AVANTAGE_NET",agents:[{name:"Trend & régime",score:24,available:true,evidence:["M5 hausse"]},{name:"Volatilité & ATR",score:0,available:true}]});
   assert.equal(result.available,true);
   assert.equal(result.recorded,true);
   assert.equal(result.predictedDirection,"HAUSSIER");
   assert.match(result.forecastId,/XAUUSD:/);
   assert.ok(DB.calls.some(x=>x.sql.includes("INSERT OR IGNORE INTO market_vision_forecasts")));
+  assert.equal(result.agentVotesRecorded,1);
+  assert.ok(DB.calls.some(x=>x.sql.includes("market_vision_agent_snapshots")));
 });
 
 test("records neutral daily scenarios instead of discarding them",async()=>{
@@ -72,7 +74,7 @@ test("evaluates matured forecasts at 15m, 60m and 4h and scores every scenario",
   const pending=[15,60,240].map(horizon=>({
     forecast_id:"XAUUSD:test",anchor_time_ms:anchor,anchor_price:2000,
     neutral_threshold:0.15,predicted_direction:"HAUSSIER",
-    scenarios_json:JSON.stringify(vision.scenarios),horizon_minutes:horizon
+    scenarios_json:JSON.stringify(vision.scenarios),votes_json:JSON.stringify([{name:"Trend & régime",direction:"HAUSSIER",score:24}]),horizon_minutes:horizon
   }));
   const DB=fakeDb({pending});
   const result=await updateForecastMemory({DB},{...vision,status:"OBSERVATION_SEULEMENT"},[{
@@ -81,6 +83,8 @@ test("evaluates matured forecasts at 15m, 60m and 4h and scores every scenario",
   assert.equal(result.evaluated,3);
   const inserts=DB.calls.filter(x=>x.sql.includes("INSERT OR IGNORE INTO market_vision_horizon_outcomes"));
   assert.equal(inserts.length,3);
+  const agentInserts=DB.calls.filter(x=>x.sql.includes("INSERT OR IGNORE INTO market_vision_agent_outcomes"));
+  assert.equal(agentInserts.length,3);
   const scenarioJson=inserts[0].args[10];
   assert.equal(JSON.parse(scenarioJson).length,3);
 });

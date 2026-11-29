@@ -499,7 +499,7 @@ body.focus-mode #timeframe-view .sectionhead .hint{display:none}
 <footer class="foot">TRADEPILOT AI · MARKET INTELLIGENCE · Interface <span id="uiVersion">2026.11.10.2</span> · Horodatages affichés selon disponibilité réelle.</footer>
 </main>
 <script src="/session.js"></script><script>
-const UI_VERSION = "2026.11.29.6";
+const UI_VERSION = "2026.11.29.7";
 const API=location.origin,$=id=>document.getElementById(id);let snapshot=null,selected="M15",chartWindow=90,chartLevelsOn=true,chartRangeOn=true,chartHoverIndex=null,chartGeometry=null;
 const versionNode=$("uiVersion");if(versionNode)versionNode.textContent=UI_VERSION;
 const fmt=(v,d=2)=>v!==null&&v!==undefined&&Number.isFinite(Number(v))?Number(v).toLocaleString("fr-FR",{minimumFractionDigits:d,maximumFractionDigits:d}):"Indisponible";
@@ -1029,10 +1029,12 @@ async function refreshForecastPerformance(){
  try{
   const res=await fetch(API+"/api/market-vision/performance?t="+Date.now(),{cache:"no-store",headers:{"accept":"application/json"}});
   const p=await res.json();
-  if(!res.ok||!p?.ok){el.textContent=p?.reason==="D1_BINDING_UNAVAILABLE"?"Mémoire en attente : base D1 indisponible.":"Mémoire en attente : appliquer la migration 0008 après la 0007.";return;}
+  if(!res.ok||!p?.ok){el.textContent=p?.reason==="D1_BINDING_UNAVAILABLE"?"Mémoire en attente : base D1 indisponible.":"Mémoire en attente : appliquer les migrations 0008 et 0009 après la 0007.";return;}
   const a=p.horizons?.["15"]||{},b=p.horizons?.["60"]||{},c=p.horizons?.["240"]||{};
   const show=x=>x.directionalAccuracy==null?"—":x.directionalAccuracy+"% ("+x.evaluated+")";
   el.textContent="PRÉCISION DIRECTIONNELLE · 15 min : "+show(a)+" · 1 h : "+show(b)+" · 4 h : "+show(c)+" · "+p.forecasts.total+" prévisions (dont "+(p.forecasts.neutral||0)+" neutres). Mesure directionnelle, pas un taux de trades gagnants.";
+  const mature=(p.agentPerformance||[]).filter(x=>x.evaluated>=10).sort((x,y)=>(y.directionalAccuracy??0)-(x.directionalAccuracy??0)).slice(0,3);
+  el.textContent += mature.length ? " · Agents les plus fiables (≥10 cas) : "+mature.map(x=>x.agent+" "+x.directionalAccuracy+"% sur "+x.evaluated+" évaluations à "+x.horizonMinutes+" min").join(" | ") : " · Agents : collecte en cours, classement affiché à partir de 10 évaluations par agent/horizon.";
  }catch{el.textContent="Mémoire prédictive : statistiques temporairement indisponibles.";}
 }
 function renderDailyMarketVision(data){
