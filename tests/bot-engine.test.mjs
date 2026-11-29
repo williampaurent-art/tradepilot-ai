@@ -2,6 +2,7 @@ import { runMultiAgentAnalysis } from "../src/multi-agent-engine.js";
 import { forecastNextM5 } from "../src/m5-forecast-engine.js";
 import { buildDailyMarketVision } from "../src/daily-market-vision.js";
 import { updateForecastMemory, readForecastPerformance } from "../src/forecast-memory.js";
+import { buildOracleForecast, recordOracleSnapshot, readLatestOracleForecast } from "../src/oracle-engine.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
@@ -12,8 +13,9 @@ const factorySource = workerSource
   .replace('import { forecastNextM5 } from "./m5-forecast-engine.js";', "")
   .replace('import { buildDailyMarketVision } from "./daily-market-vision.js";', "")
   .replace('import { updateForecastMemory, readForecastPerformance } from "./forecast-memory.js";', "")
+  .replace('import { buildOracleForecast, recordOracleSnapshot, readLatestOracleForecast } from "./oracle-engine.js";', "")
   .replace("export default {", "const __worker = {");
-const engine = new Function("runMultiAgentAnalysis", "buildDailyMarketVision", "updateForecastMemory", "readForecastPerformance", factorySource + "; return { evaluateConfiguredBot, validateBotConfig };")(runMultiAgentAnalysis, buildDailyMarketVision, updateForecastMemory, readForecastPerformance);
+const engine = new Function("runMultiAgentAnalysis", "buildDailyMarketVision", "updateForecastMemory", "readForecastPerformance", "buildOracleForecast", "recordOracleSnapshot", "readLatestOracleForecast", factorySource + "; return { evaluateConfiguredBot, validateBotConfig };")(runMultiAgentAnalysis, buildDailyMarketVision, updateForecastMemory, readForecastPerformance, buildOracleForecast, recordOracleSnapshot, readLatestOracleForecast);
 
 function config(overrides = {}) {
   return engine.validateBotConfig({
