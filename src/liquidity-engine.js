@@ -101,7 +101,7 @@ function dedupePools(pools, tolerance) {
   return out;
 }
 
-export function buildLiquidityMap({results=[],quote=null,marketOpen=null,now=Date.now()}={}) {
+export function buildLiquidityMap({results=[],quote=null,marketOpen=null,instrument="XAUUSD",now=Date.now()}={}) {
   const frames=results.filter(validFrame).filter(x=>TF_WEIGHT[x.timeframe]);
   const livePrice=finite(quote?.mid)&&quote?.marketState==="open"&&finite(quote?.quoteAgeSeconds)&&quote.quoteAgeSeconds<=60
     ? quote.mid : null;
@@ -138,7 +138,7 @@ export function buildLiquidityMap({results=[],quote=null,marketOpen=null,now=Dat
     (latestEvent.displacement?15:0)+(latestEvent.followThroughConfirmed?15:0)+
     Math.min(15,structureConfirmations.length*5))):0;
   return {
-    version:"liquidity-map-v1",instrument:"XAUUSD",generatedAt:new Date(now).toISOString(),
+    version:"liquidity-map-v1",instrument,generatedAt:new Date(now).toISOString(),
     status:analyzed.length?"STRUCTURE_OBSERVATION":"DONNEES_STRUCTURE_INSUFFISANTES",
     referencePrice:finite(referencePrice)?round(referencePrice):null,
     priceSource:livePrice!==null?"LIVE_QUOTE":"LAST_CLOSED_M5",
