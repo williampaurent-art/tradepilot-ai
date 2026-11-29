@@ -27,6 +27,16 @@ test("gives exact previous, current and next M5 candle windows",()=>{
   assert.equal(result.nextM5.status, "HORODATAGE_COHERENT");
   assert.equal(result.liveTrading,false);
 });
+test("uses provider candle alignment instead of assuming UTC interval boundaries",()=>{
+  const results=[frame("M5",300000),frame("M1",60000),frame("M15",900000)];
+  const m5=results.find(x=>x.timeframe==="M5").analysis.candles.at(-1);
+  m5.time=Date.UTC(2026,10,29,13,2,0);
+  const now=Date.UTC(2026,10,29,13,9,27);
+  const result=buildOracleIntelligence({results,quote:{quoteAgeSeconds:1},marketOpen:true,now});
+  assert.equal(result.nextM5.current.openTime,"2026-11-29T13:07:00.000Z");
+  assert.equal(result.nextM5.target.openTime,"2026-11-29T13:12:00.000Z");
+  assert.equal(result.nextM5.forecastTargetMatchesClock,null);
+});
 test("does not claim reversal confluence from one isolated signal",()=>{
   const results=[frame("M1",60000,"BAISSIER",{direction:"HAUSSIER",stage:"RETOURNEMENT_PRECOCE"})];
   const result=buildOracleIntelligence({results,quote:{quoteAgeSeconds:1},marketOpen:true,now:base+60000});
