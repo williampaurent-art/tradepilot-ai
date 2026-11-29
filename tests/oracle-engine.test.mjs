@@ -16,9 +16,11 @@ const m5Forecast={agents:Array.from({length:12},(_,i)=>({name:"Agent "+i,score:i
 const dailyVision={scenarios:[
   {direction:"HAUSSIER",score:60},{direction:"BAISSIER",score:25},{direction:"NEUTRE",score:15}
 ],evidence:["contexte H1"]};
+const liquidityMap={nearestBuySide:{price:2010},nearestSellSide:{price:1990},
+  reversalHunter:{direction:"HAUSSIER",stage:"REINTEGRATION_AVEC_DISPLACEMENT",score:72,structureConfirmations:["M5"]}};
 
 test("Oracle builds three conditional scenarios with no probability claims",()=>{
-  const result=buildOracleForecast({results,quote,marketOpen:true,calendar:{stale:true},m5Forecast,dailyVision,now:1800000000000});
+  const result=buildOracleForecast({results,quote,marketOpen:true,calendar:{stale:true},m5Forecast,dailyVision,liquidityMap,now:1800000000000});
   assert.equal(result.status,"SCENARIOS_CONDITIONNELS");
   assert.equal(result.scenarios.length,3);
   assert.equal(result.dominantBias,"HAUSSIER");
@@ -26,6 +28,8 @@ test("Oracle builds three conditional scenarios with no probability claims",()=>
   assert.match(result.scenarioMethodology,/pas une probabilité calibrée/);
   assert.equal(result.liveTrading,false);
   assert.equal(result.reference.anchorPrice,2002.9);
+  assert.equal(result.liquidityContext.nearestBuySide,2010);
+  assert.equal(result.liquidityContext.reversalDirection,"HAUSSIER");
 });
 
 test("Oracle fails closed when live data is missing",()=>{
