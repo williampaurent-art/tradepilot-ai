@@ -49,8 +49,10 @@ test("brain requires explicit alignment and a score above threshold", () => {
   const good = brainAgent(analystAgent(snapshot()));
   assert.equal(good.status, "CONSENSUS");
   assert.ok(good.consensusScore >= 75);
-  const missingAlignment = brainAgent(analystAgent(snapshot({ analysis: { direction: "BUY", score: 90 } })));
+  const missingAlignment = brainAgent(analystAgent(snapshot({ analysis: { direction: "BUY", score: 90, alertLevel: "CONFIRMED" } })));
   assert.equal(missingAlignment.status, "NO_CONSENSUS");
+  const opposed = brainAgent(analystAgent(snapshot({ analysis: { ...snapshot().analysis, alignedHigherTimeframes: 0 } })));
+  assert.equal(opposed.status, "NO_CONSENSUS");
 });
 
 test("risk agent fails closed when spread or ATR data is missing", () => {
