@@ -1187,9 +1187,9 @@ function renderOracleIntelligence(data){
  const status=rev.status==="CONFLUENCE_A_SURVEILLER"?"CONFLUENCE À SURVEILLER":rev.status==="SIGNES_ISOLES"?"SIGNES ISOLÉS":rev.status==="OBSERVATION_SEULEMENT"?"OBSERVATION SEULEMENT":"PAS DE CONFLUENCE";
  const evidence=(rev.evidence||[]).map(x=>"<li>"+esc(x.text)+"</li>").join("");
  const panel=$("oracleReversalRadar");
- if(panel)panel.innerHTML='<div><span class="fast-label">RADAR RETOURNEMENT</span><strong>'+esc(direction)+'</strong><p>'+esc(status)+' · Évidence '+Number(rev.evidenceScore||0)+'/100 · Sources distinctes '+Number(rev.independentSources||0)+'</p><p>'+esc(rev.confirmation||"En attente de confirmation")+'</p><p>'+esc(rev.invalidation||"Non définie")+'</p></div><div><span class="fast-label">ÉLÉMENTS DÉTECTÉS</span><ul>'+(evidence||"<li>Aucun élément convergent suffisamment fiable.</li>")+'</ul><p>'+esc(rev.note||"Radar indicatif, pas un signal d'entrée.")+'</p></div>';
+ if(panel)panel.innerHTML='<div><span class="fast-label">RADAR RETOURNEMENT</span><strong>'+esc(direction)+'</strong><p>'+esc(status)+' · Évidence '+Number(rev.evidenceScore||0)+'/100 · Types de preuve '+Number(rev.independentSources||0)+'</p><p>'+esc(rev.confirmation||"En attente de confirmation")+'</p><p>'+esc(rev.invalidation||"Non définie")+'</p></div><div><span class="fast-label">ÉLÉMENTS DÉTECTÉS</span><ul>'+(evidence||"<li>Aucun élément convergent suffisamment fiable.</li>")+'</ul><p>'+esc(rev.note||"Radar indicatif, pas un signal d'entrée.")+'</p></div>';
  if(m5.status==="DECALAGE_HORODATAGE"){
-  const warning=document.createElement("div");warning.className="oracle-clock-warning";warning.textContent="Attention : l'heure de la prévision M5 et l'horloge des bougies ne correspondent pas. Prévision mise en observation.";main?.appendChild(warning);
+  const warning=document.createElement("div");warning.className="oracle-clock-warning";warning.textContent="Attention : l'heure de la prévision M5 et l'horloge des bougies ne correspondent pas. Ne pas interpréter cette prévision avant vérification.";main?.appendChild(warning);
  }
 }
 function renderFastCockpit(d){
