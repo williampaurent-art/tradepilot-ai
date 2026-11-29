@@ -71,20 +71,24 @@ test("does not store observation-only or missing-candle forecasts",async()=>{
 test("evaluates matured forecasts at 15m, 60m and 4h and scores every scenario",async()=>{
   const anchor=baseTime+4*300_000;
   const bars=Array.from({length:55},(_,i)=>candle(anchor-4*300_000+i*300_000,2000+i*0.025));
-  const pending=[15,60,240].map(horizon=>({
+  const pending=[15,60,240,1440].map(horizon=>({
     forecast_id:"XAUUSD:test",anchor_time_ms:anchor,anchor_price:2000,
     neutral_threshold:0.15,predicted_direction:"HAUSSIER",
     scenarios_json:JSON.stringify(vision.scenarios),votes_json:JSON.stringify([{name:"Trend & régime",direction:"HAUSSIER",score:24}]),horizon_minutes:horizon
   }));
+  const h1Bars=Array.from({length:30},(_,i)=>candle(anchor-3_600_000+i*3_600_000,2000+i*0.5));
   const DB=fakeDb({pending});
   const result=await updateForecastMemory({DB},{...vision,status:"OBSERVATION_SEULEMENT"},[{
     timeframe:"M5",ok:true,analysis:{dataQuality:{ok:true},candles:bars}
+  },{
+    timeframe:"H1",ok:true,analysis:{dataQuality:{ok:true},candles:h1Bars}
   }]);
-  assert.equal(result.evaluated,3);
+  assert.equal(result.evaluated,4);
   const inserts=DB.calls.filter(x=>x.sql.includes("INSERT OR IGNORE INTO market_vision_horizon_outcomes"));
-  assert.equal(inserts.length,3);
+  assert.equal(inserts.length,4);
+  assert.ok(inserts.some(x=>x.args[2]===1440));
   const agentInserts=DB.calls.filter(x=>x.sql.includes("INSERT OR IGNORE INTO market_vision_agent_outcomes"));
-  assert.equal(agentInserts.length,3);
+  assert.equal(agentInserts.length,4);
   const scenarioJson=inserts[0].args[10];
   assert.equal(JSON.parse(scenarioJson).length,3);
 });
@@ -96,7 +100,8 @@ test("performance reports neutral counts and four-hour sample",async()=>{
   assert.equal(result.forecasts.total,2);
   assert.equal(result.forecasts.neutral,1);
   assert.equal(result.horizons["240"].directionalAccuracy,null);
-  assert.match(result.methodology,/trois scénarios/);
+  assert.equal(result.horizons["1440"].directionalAccuracy,null);
+  assert.match(result.methodology,/première clôture H1/);
 });
 
 test("missing D1 binding fails closed without throwing",async()=>{
