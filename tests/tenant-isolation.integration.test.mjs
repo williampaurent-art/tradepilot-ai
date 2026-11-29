@@ -78,7 +78,8 @@ test("D1 migrations apply and authenticated customers cannot read or mutate anot
       "0005_broker_promotions.sql",
       "0006_partner_conversions.sql",
       "0007_market_vision_memory.sql",
-      "0008_forecast_horizons.sql"
+      "0008_forecast_horizons.sql",
+      "0009_agent_performance.sql"
     ]) {
       const sql = await readFile(new URL("../migrations/" + name, import.meta.url), "utf8");
       db.exec(sql);
