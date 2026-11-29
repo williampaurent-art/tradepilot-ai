@@ -59,13 +59,24 @@ export function forecastNextM5({ results=[], quote=null, marketOpen=null, calend
   const ready=enough&&marketOpen===true&&guard?.available===true;
   const status=!ready?"OBSERVATION_SEULEMENT":edge>=.28&&Math.abs(raw)>=55?"BIAIS_DIRECTIONNEL":"PAS_D_AVANTAGE_NET";
   const last=m5?.candles?.at(-1),atr=ind(m5).atr14;
+  const generatedAt=new Date().toISOString();
+  const intervalMs=5*60_000;
+  const targetOpenMs=last&&finite(last.time)?last.time+intervalMs:null;
+  const targetCloseMs=targetOpenMs===null?null:targetOpenMs+intervalMs;
+  const targetDirection=status==="BIAIS_DIRECTIONNEL"?direction:"NEUTRE";
+  const targetDistance=finite(atr)&&atr>0?atr*0.5:null;
+  const targetPrice=targetDirection==="HAUSSIER"&&finite(last?.close)&&finite(targetDistance)?last.close+targetDistance:
+    targetDirection==="BAISSIER"&&finite(last?.close)&&finite(targetDistance)?last.close-targetDistance:null;
+  const targetBand=finite(targetPrice)&&finite(atr)?{low:targetPrice-atr*0.25,high:targetPrice+atr*0.25}:null;
   return {
-    version:"m5-forecast-v1",horizon:"PROCHAINE_BOUGIE_M5",generatedAt:new Date().toISOString(),
+    version:"m5-forecast-v1",horizon:"PROCHAINE_BOUGIE_M5",generatedAt,
     status,direction:status==="BIAIS_DIRECTIONNEL"?direction:"NEUTRE",
     evidenceScore:Math.round(clamp(50+raw/4,0,100)),directionalEdge:Math.round(edge*100),
     agentAgreement:{bullish,bearish,active:directional.filter(a=>a.available).length},
     scenarios:{bullishScore:Math.round(clamp(50+raw/4,0,100)),bearishScore:Math.round(clamp(50-raw/4,0,100)),neutralScore:Math.round((1-edge)*100)},
-    reference:{lastClosedM5:last?.close??null,atr14:finite(atr)?atr:null},
+    reference:{lastClosedM5:last?.close??null,lastClosedM5OpenTime:last?.time??null,atr14:finite(atr)?atr:null},
+    targetCandle:{timeframe:"M5",openTime:targetOpenMs,closeTime:targetCloseMs,status:targetOpenMs!==null?"CIBLEE_PAR_LA_DERNIERE_CLOTURE":"HORAIRE_INDISPONIBLE",basis:"Bougie suivant la dernière clôture M5 utilisée ; vérifier que la source OHLC est à jour."},
+    targetPrice:{direction:targetDirection,price:finite(targetPrice)?Number(targetPrice.toFixed(5)):null,range:targetBand?{low:Number(targetBand.low.toFixed(5)),high:Number(targetBand.high.toFixed(5))}:null,basis:"Projection indicative = 0,5 × ATR(14) depuis la dernière clôture M5 ; fourchette ±0,25 × ATR. Ce n'est pas une prédiction calibrée ni une cible de liquidité."},
     agents,blockers:[...(!m1?["M1 indisponible"]:[]),...(!m5?["M5 indisponible"]:[]),...(!m15?["M15 indisponible"]:[]),...(marketOpen!==true?["Marché/cotation live non confirmé"]:[]),...(!guard?.available?["Contrôle spread/fraîcheur/annonce non validé"]:[])],
     disclaimer:"Scores heuristiques, pas des probabilités calibrées. Prévision observationnelle sur bougies clôturées. Aucun ordre réel."
   };
