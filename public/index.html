@@ -414,6 +414,13 @@ body.btc-mode main > section:not(#fast-cockpit):not(#bot-builder-entry):not(#mar
 @media(max-width:760px){.oracle-clock-frames{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:520px){.oracle-clock-main{grid-template-columns:1fr}.oracle-reversal{grid-template-columns:1fr}.oracle-intelligence-head{flex-direction:column}}
 
+
+.fast-m5-projection{display:grid;grid-template-columns:1.15fr 1fr 1fr 1.2fr;gap:9px;margin:12px 0;padding:12px;border:1px solid rgba(243,200,107,.25);border-radius:13px;background:linear-gradient(110deg,rgba(32,43,59,.9),rgba(9,18,31,.95))}
+.fast-m5-projection>div{min-width:0;padding:7px 9px;border-right:1px solid rgba(145,161,185,.13)}.fast-m5-projection>div:last-child{border:0}
+.fast-m5-projection label{display:block;color:var(--muted);font-size:9px;letter-spacing:.1em;font-weight:850;margin-bottom:5px}
+.fast-m5-projection strong{display:block;font-size:clamp(14px,2vw,20px);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.fast-m5-projection small{display:block;color:var(--muted);font-size:10px;margin-top:4px;line-height:1.4}.fast-m5-projection .projection-price{color:var(--gold);font-size:clamp(20px,2.7vw,28px)}
+@media(max-width:650px){.fast-m5-projection{grid-template-columns:1fr 1fr;gap:5px;padding:8px}.fast-m5-projection>div{border-right:0;border-bottom:1px solid rgba(145,161,185,.13);padding:8px}.fast-m5-projection>div:nth-child(odd){border-right:1px solid rgba(145,161,185,.13)}.fast-m5-projection>div:nth-child(n+3){border-bottom:0}.fast-m5-projection strong{font-size:15px}.fast-m5-projection .projection-price{font-size:22px}}
 </style></head>
 <body><main class="wrap">
 <header class="top"><div class="brand"><div class="logo">T</div><div><h1>TradePilot AI</h1><div class="sub">MARKET INTELLIGENCE · XAUUSD</div></div></div><div class="topright"><span class="pill"><i id="statusDot" class="dot"></i><span id="marketStatus">Vérification du marché</span></span><button class="btn" id="focusToggle" type="button" aria-pressed="false">◈ Vue cockpit</button><button class="btn primary" id="refresh">↻ Actualiser</button></div></header>
@@ -428,6 +435,12 @@ body.btc-mode main > section:not(#fast-cockpit):not(#bot-builder-entry):not(#mar
    <p id="fastForecastMeta">Le moteur consolide les données clôturées.</p>
   </div>
   <div class="fast-scorebox"><div><label>ÉVIDENCE</label><strong id="fastEvidence">—</strong></div><div><label>EDGE</label><strong id="fastEdge">—</strong></div><div><label>AGENTS</label><strong id="fastAgents">—</strong></div></div>
+ </div>
+ <div class="fast-m5-projection" aria-label="Projection de la prochaine bougie M5">
+  <div><label>BOUGIE M5 VISÉE</label><strong id="fastM5Time">—</strong><small id="fastM5TimeState">Horaires en attente</small></div>
+  <div><label>CLÔTURE CENTRALE ESTIMÉE</label><strong id="fastM5Target" class="projection-price">—</strong><small id="fastM5Direction">Projection indicative</small></div>
+  <div><label>FOURCHETTE ESTIMÉE</label><strong id="fastM5Range">—</strong><small>Zone indicative, non garantie</small></div>
+  <div><label>RÉFÉRENCE / FIABILITÉ</label><strong id="fastM5Reference">—</strong><small id="fastM5Basis">Dernière clôture M5 et ATR</small></div>
  </div>
  <div class="fast-bottom">
   <div class="fast-context"><span class="fast-label">CONTEXTE COURT TERME</span><strong id="fastContext">M1 — · M5 — · M15 —</strong><small id="fastRisk">Risque et qualité du flux en cours de vérification.</small></div>
@@ -1215,6 +1228,14 @@ function renderFastCockpit(d){
  putFast("fastContext","M1 "+label(tf.M1)+" · M5 "+label(tf.M5)+" · M15 "+label(tf.M15));
  const risk=(f.blockers||[]).length?(f.blockers||[]).slice(0,3).join(" · "):(m.quoteAgeSeconds!=null?"Cotation "+m.quoteAgeSeconds+" s · contrôles à revérifier":"Contrôler le flux et le spread avant toute décision.");
  putFast("fastRisk",risk);
+ const candle=f.targetCandle||{},target=f.targetPrice||{},local=value=>value?new Date(value).toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"}):null;
+ putFast("fastM5Time",candle.openTime!=null&&candle.closeTime!=null?local(candle.openTime)+" → "+local(candle.closeTime):"—");
+ putFast("fastM5TimeState",candle.openTime!=null?"Ouverture → clôture · heure locale":"Horaire indisponible · flux M5/live à vérifier");
+ putFast("fastM5Target",target.price!=null?fmt(target.price):"NON CALCULÉ");
+ putFast("fastM5Direction",target.price!=null?(target.direction==="HAUSSIER"?"Biais haussier":target.direction==="BAISSIER"?"Biais baissier":"Biais neutre · faible avantage"):"Pas de projection sans cotation fraîche et ATR valide");
+ putFast("fastM5Range",target.range?fmt(target.range.low)+" – "+fmt(target.range.high):"—");
+ putFast("fastM5Reference",f.reference?.lastClosedM5!=null?fmt(f.reference.lastClosedM5):"—");
+ putFast("fastM5Basis","Score "+(f.evidenceScore??"—")+"/100 · edge "+(f.directionalEdge??"—")+"% · "+(target.basis||"projection indicative"));
 }
 function renderScalpingRadar(data){
  const root=$("fastRadarItems"),status=$("fastRadarStatus"),f=data?.nextM5Forecast;
