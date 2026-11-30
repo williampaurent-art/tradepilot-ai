@@ -496,8 +496,8 @@ async function handleCryptoOracleMarket(env) {
   const learningProfile = await readForecastLearningProfile(env, "BTCUSD");
   const oracleNow = Date.now();
   const nextM5Forecast = forecastNextM5({ results, quote, marketOpen, calendar, learningProfile, now: oracleNow });
-  const dailyMarketVision = buildDailyMarketVision({ results, quote, marketOpen, calendar });
   const liquidityMap = buildLiquidityMap({ results, quote, marketOpen, instrument: "BTCUSD" });
+  const dailyMarketVision = buildDailyMarketVision({ results, quote, marketOpen, calendar, liquidityMap });
   const oracleFutureRadar = buildOracleFutureRadar({ results, quote, marketOpen, dailyVision: dailyMarketVision, liquidityMap, instrument: "BTCUSD" });
   const oracleForecast = buildOracleForecast({
     results, quote, marketOpen, calendar, m5Forecast: nextM5Forecast,
@@ -4709,9 +4709,9 @@ async function handleDashboardData(env) {
   const learningProfile = await readForecastLearningProfile(env, CONFIG.SYMBOL);
   const oracleNow = Date.now();
   const nextM5Forecast = forecastNextM5({ results, quote, marketOpen, calendar, learningProfile, now: oracleNow });
-  const dailyMarketVision = buildDailyMarketVision({ results, quote, marketOpen, calendar });
-  const forecastMemory = await updateForecastMemory(env, dailyMarketVision, results, CONFIG.SYMBOL, nextM5Forecast);
   const liquidityMap = buildLiquidityMap({ results, quote, marketOpen, instrument: CONFIG.SYMBOL });
+  const dailyMarketVision = buildDailyMarketVision({ results, quote, marketOpen, calendar, liquidityMap });
+  const forecastMemory = await updateForecastMemory(env, dailyMarketVision, results, CONFIG.SYMBOL, nextM5Forecast);
   const oracleFutureRadar = buildOracleFutureRadar({ results, quote, marketOpen, dailyVision: dailyMarketVision, liquidityMap, instrument: CONFIG.SYMBOL });
   const oracleForecast = buildOracleForecast({ results, quote, marketOpen, calendar, m5Forecast: nextM5Forecast, dailyVision: dailyMarketVision, liquidityMap, now: oracleNow });
   const oracleIntelligence = buildOracleIntelligence({ results, quote, marketOpen, m5Forecast: nextM5Forecast, oracleForecast, instrument: CONFIG.SYMBOL, now: oracleNow });
