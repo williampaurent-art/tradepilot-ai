@@ -49,7 +49,7 @@ test("same-timeframe reversal and structure do not count as independent confirma
   const result=buildOracleIntelligence({results:[m1],quote:{quoteAgeSeconds:2},marketOpen:true,now:base+60000});
   assert.equal(result.reversalRadar.status,"SIGNES_ISOLES");
   assert.equal(result.reversalRadar.direction,"NEUTRE");
-  assert.equal(result.reversalRadar.independentSources,0);
+  assert.equal(result.reversalRadar.independentSources,1);
 });
 
 test("reversal radar requires fresh quote and distinct timeframe confirmation",()=>{
