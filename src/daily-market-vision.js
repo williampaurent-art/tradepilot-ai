@@ -136,7 +136,7 @@ export function buildDailyMarketVision({ results=[], quote=null, marketOpen=null
     bias:ready?bias:"NEUTRE",
     phase,
     regimeTransition:{
-      status:reversalConfirmed?"CONFIRME":reversalEarly?"PRECOCE_A_CONFIRMER":"AUCUN_RETournEMENT_CONVERGENT",
+      status:reversalConfirmed?"CONFIRME":reversalEarly?"PRECOCE_A_CONFIRMER":"AUCUN_RETOURNEMENT_CONVERGENT",
       direction:transitionActive?reversalDirection:"NEUTRE",
       stage:reversalStage||"AUCUN_SWEEP_RECENT",
       score:transitionActive?reversalScore:0,
