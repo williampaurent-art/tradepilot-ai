@@ -1150,6 +1150,11 @@ async function refreshForecastPerformance(){
   el.textContent="PRÉCISION DIRECTIONNELLE · 15 min : "+show(a)+" · 1 h : "+show(b)+" · 4 h : "+show(c)+" · 24 h : "+show(d)+" · "+p.forecasts.total+" prévisions (dont "+(p.forecasts.neutral||0)+" neutres). Mesure directionnelle, pas un taux de trades gagnants.";
   const mature=(p.agentPerformance||[]).filter(x=>x.evaluated>=10).sort((x,y)=>(y.directionalAccuracy??0)-(x.directionalAccuracy??0)).slice(0,3);
   el.textContent += mature.length ? " · Agents les plus fiables (≥10 cas) : "+mature.map(x=>x.agent+" "+x.directionalAccuracy+"% sur "+x.evaluated+" évaluations à "+x.horizonMinutes+" min").join(" | ") : " · Agents : collecte en cours, classement affiché à partir de 10 évaluations par agent/horizon.";
+   const benchmark=[["15 min",a],["1 h",b],["4 h",c],["24 h",d]].map(([label,x])=>{
+    const base=x.baseline||{},fmt=v=>v==null?"—":v+"%";
+    return label+" : Oracle "+fmt(x.directionalAccuracy)+" · neutre "+fmt(base.alwaysNeutralAccuracy)+" · écart "+(x.skillVsAlwaysNeutral==null?"—":(x.skillVsAlwaysNeutral>0?"+":"")+x.skillVsAlwaysNeutral+" pts")+" ("+(base.sampleSize??x.evaluated??0)+" cas)";
+   }).join(" | ");
+   el.textContent += " · COMPARAISON AUX RÉFÉRENCES : "+benchmark+". La majorité a posteriori est une borne descriptive, pas une prévision exploitable.";
  }catch{el.textContent="Mémoire prédictive : statistiques temporairement indisponibles.";}
 }
 function renderOracleForecast(data){
