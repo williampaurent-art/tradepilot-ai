@@ -245,35 +245,30 @@ export function buildOracleFutureRadar({results=[],quote=null,marketOpen=null,da
   const expansion=vol.state==="EXPANSION";
   const scenarioStatus=blockers.length?"OBSERVATION_SEULEMENT":"SCENARIOS_CONDITIONNELS";
   const nextWatch=hasLiquidityReversal&&liquidityReversal.stage==="CHOCH_BOS_CONFIRME"
-    ? "Balayage de liquidité suivi d’un CHOCH/BOS : retournement structurel confirmé, vérifier le retest et le contexte supérieur."
-    : hasLiquidityReversal&&liquidityReversal.stage==="REINTEGRATION_AVEC_FOLLOW_THROUGH"
-      ? "Balayage puis réintégration avec follow-through : rejet renforcé, attendre l’alignement M15/H1 avant toute décision."
-      : hasLiquidityReversal
-        ? "Balayage de liquidité réintégré sur "+(liquidityReversal.timeframe||"une unité")+" : rejet précoce à surveiller, pas encore un retournement confirmé."
-        : falseBreakout.status==="PIEGE_AVEC_FOLLOW_THROUGH"
-          ? "Fausse cassure avec follow-through détectée : privilégier l’hypothèse de rejet, puis vérifier M15/H1."
-          : falseBreakout.status==="FAUSSE_CASSURE_A_CONFIRMER"
-            ? "Fausse cassure ou sweep réintégré : piège potentiel, attendre confirmation M15/H1 et éviter de poursuivre la cassure."
     ? "Balayage de liquidité suivi d'un CHOCH/BOS : retournement structurel confirmé, vérifier le retest et le contexte supérieur."
     : hasLiquidityReversal&&liquidityReversal.stage==="REINTEGRATION_AVEC_FOLLOW_THROUGH"
       ? "Balayage puis réintégration avec follow-through : rejet renforcé, attendre l'alignement M15/H1 avant toute décision."
       : hasLiquidityReversal
         ? "Balayage de liquidité réintégré sur "+(liquidityReversal.timeframe||"une unité")+" : rejet précoce à surveiller, pas encore un retournement confirmé."
-  : breakout.state==="CASSURE_EN_CLOTURE"
-    ? "Cassure M5 clôturée détectée : attendre un retest ou une confirmation M15, sans poursuivre le prix."
-    : momentum.status==="ACCELERATION_PRECOCE"&&momentum.context.status==="CONFLIT_MULTI_HORIZON"
-      ? "Accélération M5 contre une unité supérieure : traiter comme contre-tendance et attendre une confirmation M15/H1."
-      : momentum.status==="ACCELERATION_PRECOCE"
-        ? "Accélération "+momentum.direction.toLowerCase()+" détectée avant cassure confirmée : surveiller le range M5 et attendre une clôture de validation."
-        : momentum.status==="IMPULSION_CLOTUREE"&&momentum.context.status==="CONFLIT_MULTI_HORIZON"
-          ? "Impulsion M5 contre une unité supérieure : risque de contre-tendance, attendre une confirmation avant toute décision."
-          : momentum.status==="IMPULSION_CLOTUREE"
-            ? "Impulsion "+momentum.direction.toLowerCase()+" validée en clôture : surveiller le retest, éviter de poursuivre le mouvement."
-      : compression
-      ? "Volatilité contractée : surveiller une sortie de range M5 puis sa tenue en clôture."
-      : expansion
-        ? "Expansion de volatilité : éviter de poursuivre une bougie étendue ; attendre stabilisation et retest."
-        : "Attendre une clôture M5 hors du range récent, puis vérifier l'alignement M15/H1.";
+        : falseBreakout.status==="PIEGE_AVEC_FOLLOW_THROUGH"
+          ? "Fausse cassure avec follow-through détectée : privilégier l'hypothèse de rejet, puis vérifier M15/H1."
+          : falseBreakout.status==="FAUSSE_CASSURE_A_CONFIRMER"
+            ? "Fausse cassure ou sweep réintégré : piège potentiel, attendre confirmation M15/H1 et éviter de poursuivre la cassure."
+            : breakout.state==="CASSURE_EN_CLOTURE"
+              ? "Cassure M5 clôturée détectée : attendre un retest ou une confirmation M15, sans poursuivre le prix."
+              : momentum.status==="ACCELERATION_PRECOCE"&&momentum.context.status==="CONFLIT_MULTI_HORIZON"
+                ? "Accélération M5 contre une unité supérieure : traiter comme contre-tendance et attendre une confirmation M15/H1."
+                : momentum.status==="ACCELERATION_PRECOCE"
+                  ? "Accélération "+momentum.direction.toLowerCase()+" détectée avant cassure confirmée : surveiller le range M5 et attendre une clôture de validation."
+                  : momentum.status==="IMPULSION_CLOTUREE"&&momentum.context.status==="CONFLIT_MULTI_HORIZON"
+                    ? "Impulsion M5 contre une unité supérieure : risque de contre-tendance, attendre une confirmation avant toute décision."
+                    : momentum.status==="IMPULSION_CLOTUREE"
+                      ? "Impulsion "+momentum.direction.toLowerCase()+" validée en clôture : surveiller le retest, éviter de poursuivre le mouvement."
+                      : compression
+                        ? "Volatilité contractée : surveiller une sortie de range M5 puis sa tenue en clôture."
+                        : expansion
+                          ? "Expansion de volatilité : éviter de poursuivre une bougie étendue ; attendre stabilisation et retest."
+                          : "Attendre une clôture M5 hors du range récent, puis vérifier l'alignement M15/H1.";
   return {
     version:"oracle-future-radar-v1",instrument,generatedAt:new Date(now).toISOString(),
     status:scenarioStatus,referencePrice:finite(price)?round(price):null,
