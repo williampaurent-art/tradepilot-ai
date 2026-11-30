@@ -39,7 +39,7 @@ test("correlated trend agents count as one evidence family, not two confirmation
       dataQuality:{ok:true}, trend:{direction:"HAUSSIER"}, structure:{}, liquidity:{},
       reversalSignals:{}, volatility:{status:"NORMAL"},
       indicators:{
-        rsi14:68, macd:{histogram:2,previousHistogram:1}, plusDI:25, minusDI:10,
+        rsi14:50, macd:{histogram:0,previousHistogram:0}, plusDI:10, minusDI:10,
         price:100, bollinger:{lower:90,upper:110}, stochastic:{k:50}, atr14:1
       },
       candles:[{time:Date.parse("2026-11-30T12:00:00Z"),open:100,high:101,low:99,close:100}]
@@ -126,7 +126,7 @@ test("directional consensus counts independent evidence families, while coherenc
       structure:{bos:"BOS_BAISSIER"}, liquidity:{}, reversalSignals:{},
       volatility:{status:"NORMAL"},
       indicators:{
-        rsi14:50, macd:{histogram:0,previousHistogram:0}, plusDI:10, minusDI:10,
+        rsi14:68, macd:{histogram:2,previousHistogram:1}, plusDI:25, minusDI:10,
         price:100, bollinger:{lower:90,upper:110}, stochastic:{k:50}, atr14:1
       },
       candles:[{time:Date.parse("2026-11-30T12:00:00Z"),open:100,high:101,low:99,close:100}]
