@@ -34,6 +34,7 @@ const TIMEFRAMES = {
   M1: { interval: "1m", ms: 60_000 },
   M5: { interval: "5m", ms: 300_000 },
   M15: { interval: "15m", ms: 900_000 },
+  M30: { interval: "30m", ms: 1_800_000 },
   H1: { interval: "1h", ms: 3_600_000 },
   H4: { interval: "4h", ms: 14_400_000 },
   D1: { interval: "1d", ms: 86_400_000 }
@@ -5611,6 +5612,12 @@ async function handleScalp(request, env) {
     }, signal.ok ? 200 : 503);
   }
 
+  // Le panneau web peut demander une analyse sans déclencher Telegram.
+  // Les alertes automatiques du Cron conservent leur comportement normal.
+  if (new URL(request.url).searchParams.get("notify") === "0") {
+    return json({ ...signal, alert: { sent: false, reason: "Consultation seule : notification Telegram désactivée pour cette requête." } }, signal.ok ? 200 : 503);
+  }
+
   // Même anti-doublon que le Cron : une même direction confirmée
   // ne peut pas être renvoyée pendant la période de refroidissement.
   if (!(await shouldSendAlert(env, signal))) {
@@ -6292,6 +6299,7 @@ async function handleGold(request) {
     timeframe,
     count: bars.length,
     latest: bars[bars.length - 1],
+    bars: bars.slice(-200).map(bar => ({ time: bar.time, open: bar.open, high: bar.high, low: bar.low, close: bar.close })),
     dataQuality: quality,
     source: CONFIG.SOURCE_URL
   });
