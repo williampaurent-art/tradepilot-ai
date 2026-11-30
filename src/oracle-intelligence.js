@@ -92,10 +92,17 @@ function reversalRadar(results, quote, marketOpen) {
     }
   }
   for (const direction of ["HAUSSIER","BAISSIER"]) {
-    // Several signal families on the same timeframe often reuse the same
-    // candles. Count distinct horizons, not labels, as independent sources.
-    const unique = new Set(bucket[direction].evidence.map(item => item.source.split(" ")[0]));
-    bucket[direction].score = clamp(Math.round(bucket[direction].score));
+    // Signal families on one timeframe reuse the same candles and are not
+    // independent confirmations. Cap their combined contribution per horizon.
+    const byTimeframe = new Map();
+    for (const item of bucket[direction].evidence) {
+      const timeframe = item.source.split(" ")[0];
+      byTimeframe.set(timeframe, (byTimeframe.get(timeframe) || 0) + item.points);
+    }
+    const unique = new Set(byTimeframe.keys());
+    bucket[direction].score = clamp(Math.round(
+      [...byTimeframe.values()].reduce((total, points) => total + Math.min(25, points), 0)
+    ));
     bucket[direction].sourceCount = unique.size;
   }
   const bull = bucket.HAUSSIER, bear = bucket.BAISSIER;
