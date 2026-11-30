@@ -140,3 +140,40 @@ test("does not invent divergence when pivot evidence is unavailable",()=>{
   assert.equal(result.exhaustionRadar.direction,"NEUTRE");
   assert.equal(result.exhaustionRadar.divergenceCount,0);
 });
+
+
+test("prioritizes a fresh sell-side sweep reclaim as an early bullish reversal watch",()=>{
+  const result=buildOracleFutureRadar({results,quote,marketOpen:true,dailyVision:vision,liquidityMap:{reversalHunter:{
+    direction:"HAUSSIER",stage:"REINTEGRATION_AVEC_DISPLACEMENT",score:78,
+    event:{type:"SELL_SIDE_SWEEP",timeframe:"M5",level:1998,candleTime:base+39*300000,reclaimConfirmed:true,displacement:true,followThroughConfirmed:false},
+    structureConfirmations:[]
+  }},now:base+40*300000});
+  assert.equal(result.sweepReversalRadar.status,"SWEEP_REINTEGRE_A_CONFIRMER");
+  assert.equal(result.sweepReversalRadar.direction,"HAUSSIER");
+  assert.equal(result.sweepReversalRadar.level,1998);
+  assert.equal(result.sweepReversalRadar.structureConfirmed,false);
+  assert.match(result.nextWatch,/attendre BOS\/CHOCH/i);
+});
+
+test("requires structure confirmation before labeling a sweep reversal confirmed",()=>{
+  const result=buildOracleFutureRadar({results,quote,marketOpen:true,dailyVision:vision,liquidityMap:{reversalHunter:{
+    direction:"BAISSIER",stage:"CHOCH_BOS_CONFIRME",score:92,
+    event:{type:"BUY_SIDE_SWEEP",timeframe:"M15",level:2010,candleTime:base+39*300000,reclaimConfirmed:true,displacement:true,followThroughConfirmed:true},
+    structureConfirmations:["M15","H1"]
+  }},now:base+40*300000});
+  assert.equal(result.sweepReversalRadar.status,"SWEEP_ET_STRUCTURE_CONFIRMES");
+  assert.equal(result.sweepReversalRadar.direction,"BAISSIER");
+  assert.deepEqual(result.sweepReversalRadar.structureConfirmations,["M15","H1"]);
+  assert.match(result.nextWatch,/retest/i);
+});
+
+test("ignores stale sweep events in current Oracle reversal context",()=>{
+  const result=buildOracleFutureRadar({results,quote,marketOpen:true,dailyVision:vision,liquidityMap:{reversalHunter:{
+    direction:"HAUSSIER",stage:"REINTEGRATION_AVEC_FOLLOW_THROUGH",score:80,
+    event:{type:"SELL_SIDE_SWEEP",timeframe:"M5",level:1998,candleTime:base,reclaimConfirmed:true,displacement:true,followThroughConfirmed:true},
+    structureConfirmations:[]
+  }},now:base+8*60*60*1000});
+  assert.equal(result.sweepReversalRadar.status,"AUCUN_SWEEP_ACTIF");
+  assert.equal(result.sweepReversalRadar.stale,true);
+  assert.equal(result.sweepReversalRadar.direction,"NEUTRE");
+});
