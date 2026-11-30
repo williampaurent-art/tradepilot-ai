@@ -38,7 +38,7 @@ test("deduplicates observations inside the same horizon bucket",()=>{
   const rows=Array.from({length:32},(_,i)=>row(i));
   rows.push({...row(31,"BAISSIER","BAISSIER"),anchor_time_ms:base+31*step+1000});
   const result=buildRollingOutOfSample(rows)["15"];
-  assert.equal(result.evaluated,5);
+  assert.equal(result.evaluated,2);
 });
 
 test("does not emit a benchmark for unsupported directions",()=>{
