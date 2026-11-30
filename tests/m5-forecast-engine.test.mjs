@@ -86,3 +86,34 @@ test("directional M5 projection is anchored to the validated live spot, not the 
   assert.ok(Math.abs(result.targetPrice.price-105)<2);
   assert.ok(Math.abs(result.targetPrice.price-100)>3);
 });
+
+
+test("projection explains that a descriptive consensus is not a confirmed directional edge", () => {
+  const frames = ["M1","M5","M15","H1","H4","D1"].map(timeframe => ({
+    timeframe, ok:true, analysis:{
+      dataQuality:{ok:true}, trend:{direction:"NEUTRE"},
+      structure:{}, liquidity:{}, reversalSignals:{},
+      volatility:{status:"NORMAL"},
+      indicators:{
+        rsi14:50, macd:{histogram:0,previousHistogram:0}, plusDI:10, minusDI:10,
+        price:100, bollinger:{lower:90,upper:110}, stochastic:{k:50}, atr14:2
+      },
+      candles:[{time:Date.parse("2026-11-30T12:00:00Z"),open:100,high:101,low:99,close:100}]
+    }
+  }));
+  const result=forecastNextM5({
+    results:frames,
+    quote:{mid:3647.71,bid:3647.6,ask:3647.82,quoteAgeSeconds:2},
+    marketOpen:true,
+    calendar:{riskLevel:"FAIBLE",stale:false},
+    now:Date.parse("2026-11-30T12:02:00Z")
+  });
+  assert.equal(result.status,"PAS_D_AVANTAGE_NET");
+  assert.match(result.targetPrice.unavailableReason,/Pas de biais directionnel/);
+  assert.equal(result.targetPrice.price,null);
+});
+
+test("projection identifies stale quote and invalid ATR blockers explicitly", () => {
+  const stale=forecastNextM5({quote:{mid:100,bid:99.9,ask:100.1,quoteAgeSeconds:90},marketOpen:true});
+  assert.match(stale.targetPrice.unavailableReason,/trop ancienne/);
+});
