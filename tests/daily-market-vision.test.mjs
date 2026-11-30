@@ -27,6 +27,23 @@ test("daily vision creates a revisable bullish intraday scenario with fresh data
   assert.match(vision.note,/pas des probabilités calibrées/i);
 });
 
+test("neutral available timeframes reduce the directional agreement index",()=>{
+  const results=[
+    frame("M5","NEUTRE"),
+    frame("M15","NEUTRE"),
+    frame("H1","HAUSSIER"),
+    frame("H4","NEUTRE"),
+    frame("D1","NEUTRE")
+  ];
+  const vision=buildDailyMarketVision({
+    results,quote:{mid:2010,quoteAgeSeconds:2},marketOpen:true,
+    calendar:{riskLevel:"FAIBLE",stale:false},now:1800000000000
+  });
+  assert.equal(vision.status,"SCENARIO_PROVISOIRE");
+  // H1 contributes weight 3 of 9 available timeframe weight units.
+  assert.equal(vision.confidenceIndex,33);
+});
+
 test("daily vision fails closed when H1 context or fresh live quote is missing",()=>{
   const results=["M5","M15"].map(tf=>frame(tf,"BAISSIER"));
   const vision=buildDailyMarketVision({results,quote:null,marketOpen:null});
