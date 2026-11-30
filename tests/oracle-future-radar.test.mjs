@@ -49,3 +49,36 @@ test("reports a closed-candle range break without claiming a prediction",()=>{
   assert.equal(result.breakout.direction,"HAUSSIER");
   assert.match(result.nextWatch,/ret(e|e)st|confirmation/i);
 });
+
+test("detects an early bullish acceleration before the range breakout",()=>{
+  const m5=frame("M5",300000,base);
+  const candles=m5.analysis.candles;
+  candles.splice(-3,3,
+    {time:base+41*300000,open:2000,high:2001.6,low:1999.2,close:2001.4},
+    {time:base+42*300000,open:2001.4,high:2003,low:2000.6,close:2002.8},
+    {time:base+43*300000,open:2002.8,high:2004.4,low:2002,close:2004.2}
+  );
+  const rows=[m5,frame("M15",900000,base),frame("H1",3600000,base),frame("H4",14400000,base)];
+  const result=buildOracleFutureRadar({results:rows,quote,marketOpen:true,dailyVision:vision});
+  assert.equal(result.momentumRadar.status,"ACCELERATION_PRECOCE");
+  assert.equal(result.momentumRadar.direction,"HAUSSIER");
+  assert.equal(result.momentumRadar.breakout,false);
+  assert.match(result.nextWatch,/avant cassure confirmée/i);
+});
+
+test("does not label a large candle as directional momentum without follow-through",()=>{
+  const m5=frame("M5",300000,base);
+  const last=m5.analysis.candles.at(-1);
+  last.open=2004;last.low=2003;last.high=2010;last.close=2004.2;
+  const result=buildOracleFutureRadar({results:[m5,frame("M15",900000,base),frame("H1",3600000,base),frame("H4",14400000,base)],quote,marketOpen:true,dailyVision:vision});
+  assert.notEqual(result.momentumRadar.status,"ACCELERATION_PRECOCE");
+  assert.equal(result.momentumRadar.direction,"NEUTRE");
+});
+
+test("fails closed for early momentum when closed-candle history is too short",()=>{
+  const m5=frame("M5",300000,base);
+  m5.analysis.candles=m5.analysis.candles.slice(-10);
+  const result=buildOracleFutureRadar({results:[m5,frame("M15",900000,base),frame("H1",3600000,base),frame("H4",14400000,base)],quote,marketOpen:true,dailyVision:vision});
+  assert.equal(result.momentumRadar.status,"DONNEES_INSUFFISANTES");
+  assert.equal(result.momentumRadar.direction,"NEUTRE");
+});

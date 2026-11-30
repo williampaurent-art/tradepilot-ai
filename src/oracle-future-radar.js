@@ -41,6 +41,48 @@ function rangeBreak(m5) {
   const direction=last.close>upper?"HAUSSIER":last.close<lower?"BAISSIER":"NEUTRE";
   return {state:direction==="NEUTRE"?"DANS_LE_RANGE":"CASSURE_EN_CLOTURE",direction,upper:finite(upper)?round(upper):null,lower:finite(lower)?round(lower):null,close:finite(last.close)?round(last.close):null};
 }
+function earlyMomentum(m5) {
+  const candles=m5?.candles||[];
+  if(candles.length<26) return {status:"DONNEES_INSUFFISANTES",direction:"NEUTRE",score:null,rangeExpansionRatio:null,bodyRatio:null,closeLocation:null,breakout:false};
+  const valid=c=>finite(c?.open)&&finite(c?.close)&&finite(c?.high)&&finite(c?.low)&&c.high>c.low;
+  const recent=candles.slice(-3),baseline=candles.slice(-23,-3).filter(valid);
+  if(recent.some(c=>!valid(c))||baseline.length<15) return {status:"DONNEES_INSUFFISANTES",direction:"NEUTRE",score:null,rangeExpansionRatio:null,bodyRatio:null,closeLocation:null,breakout:false};
+  const avg=rows=>rows.reduce((sum,c)=>sum+(c.high-c.low),0)/rows.length;
+  const baselineRange=avg(baseline),recentRange=avg(recent);
+  if(!finite(baselineRange)||baselineRange<=0) return {status:"DONNEES_INSUFFISANTES",direction:"NEUTRE",score:null,rangeExpansionRatio:null,bodyRatio:null,closeLocation:null,breakout:false};
+  const rangeExpansionRatio=recentRange/baselineRange;
+  const bodyRatio=recent.reduce((sum,c)=>sum+Math.abs(c.close-c.open)/(c.high-c.low),0)/recent.length;
+  const last=recent.at(-1),closeLocation=(last.close-last.low)/(last.high-last.low);
+  const netMove=recent.at(-1).close-recent[0].open;
+  const candidateDirection=netMove>0?"HAUSSIER":netMove<0?"BAISSIER":"NEUTRE";
+  const aligned=candidateDirection==="HAUSSIER"?recent.filter(c=>c.close>c.open).length:
+    candidateDirection==="BAISSIER"?recent.filter(c=>c.close<c.open).length:0;
+  const prior=candles.slice(-13,-3).filter(valid);
+  const priorHigh=prior.length?Math.max(...prior.map(c=>c.high)):null;
+  const priorLow=prior.length?Math.min(...prior.map(c=>c.low)):null;
+  const breakout=candidateDirection==="HAUSSIER"?last.close>priorHigh:
+    candidateDirection==="BAISSIER"?last.close<priorLow:false;
+  const locationStrength=candidateDirection==="HAUSSIER"?closeLocation:
+    candidateDirection==="BAISSIER"?1-closeLocation:0;
+  const expansionPoints=clamp((rangeExpansionRatio-1)*40,0,25);
+  const bodyPoints=clamp(bodyRatio*25,0,25);
+  const locationPoints=clamp((locationStrength-0.5)*50,0,15);
+  const persistencePoints=aligned/3*20;
+  const breakoutPoints=breakout?15:0;
+  const score=Math.round(expansionPoints+bodyPoints+locationPoints+persistencePoints+breakoutPoints);
+  const early=candidateDirection!=="NEUTRE"&&rangeExpansionRatio>=1.15&&bodyRatio>=0.45&&aligned>=2&&locationStrength>=0.65&&score>=55;
+  const confirmed=early&&breakout&&score>=68;
+  return {
+    status:confirmed?"IMPULSION_CLOTUREE":early?"ACCELERATION_PRECOCE":"PAS_D_ACCELERATION_CONVERGENTE",
+    direction:early?candidateDirection:"NEUTRE",candidateDirection,
+    score,rangeExpansionRatio:Number(rangeExpansionRatio.toFixed(2)),
+    bodyRatio:Number(bodyRatio.toFixed(2)),closeLocation:Number(closeLocation.toFixed(2)),
+    alignedCandles:aligned,breakout,referenceRange:{high:priorHigh,low:priorLow},
+    note:confirmed?"Expansion, corps directionnels et cassure du range récent réunis en clôture."
+      :early?"Accélération détectée sur bougies clôturées, mais cassure de range non confirmée."
+      :"Pas assez de confluence pour qualifier une accélération directionnelle."
+  };
+}
 function projectedEnvelope(price,atr,multiplier) {
   if(!finite(price)||!finite(atr)||atr<=0) return null;
   const width=atr*multiplier;
@@ -63,6 +105,7 @@ export function buildOracleFutureRadar({results=[],quote=null,marketOpen=null,da
   if(!freshQuote) blockers.push("Cotation live non confirmée : projections en observation");
   const vol=volatilityState(m5);
   const breakout=rangeBreak(m5);
+  const momentum=earlyMomentum(m5);
   const bias=dailyVision?.status==="OBSERVATION_SEULEMENT"?"NEUTRE":dailyVision?.bias||"NEUTRE";
   const trendFrames=[["M15",m15],["H1",h1],["H4",h4]];
   const aligned=trendFrames.filter(([,frame])=>frame?.trend?.direction===bias).map(([tf])=>tf);
@@ -87,7 +130,11 @@ export function buildOracleFutureRadar({results=[],quote=null,marketOpen=null,da
   const scenarioStatus=blockers.length?"OBSERVATION_SEULEMENT":"SCENARIOS_CONDITIONNELS";
   const nextWatch=breakout.state==="CASSURE_EN_CLOTURE"
     ? "Cassure M5 clôturée détectée : attendre un retest ou une confirmation M15, sans poursuivre le prix."
-    : compression
+    : momentum.status==="ACCELERATION_PRECOCE"
+      ? "Accélération "+momentum.direction.toLowerCase()+" détectée avant cassure confirmée : surveiller le range M5 et attendre une clôture de validation."
+      : momentum.status==="IMPULSION_CLOTUREE"
+        ? "Impulsion "+momentum.direction.toLowerCase()+" validée en clôture : surveiller le retest, éviter de poursuivre le mouvement."
+      : compression
       ? "Volatilité contractée : surveiller une sortie de range M5 puis sa tenue en clôture."
       : expansion
         ? "Expansion de volatilité : éviter de poursuivre une bougie étendue ; attendre stabilisation et retest."
@@ -96,6 +143,7 @@ export function buildOracleFutureRadar({results=[],quote=null,marketOpen=null,da
     version:"oracle-future-radar-v1",instrument,generatedAt:new Date(now).toISOString(),
     status:scenarioStatus,referencePrice:finite(price)?round(price):null,
     dailyBias:bias,alignment:{timeframes:aligned,opposedTimeframes:opposed},
+    momentumRadar:momentum,
     volatility:{...vol,note:compression?"Compression détectée, une expansion reste possible mais non garantie.":expansion?"Expansion mesurée sur les dernières bougies clôturées.":"Pas de régime extrême détecté."},
     breakout,projectedRanges:horizons,
     liquidityTargets:{withBias:directionalPool?{price:directionalPool.price,type:directionalPool.type,timeframes:directionalPool.sourceTimeframes||[],distance:round(directionalPool.price-price)}:null,againstBias:alternativePool?{price:alternativePool.price,type:alternativePool.type,timeframes:alternativePool.sourceTimeframes||[],distance:round(alternativePool.price-price)}:null},
