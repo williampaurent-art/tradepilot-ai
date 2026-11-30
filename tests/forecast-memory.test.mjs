@@ -100,8 +100,8 @@ test("does not score an outcome when the first available candle is too late",asy
     neutral_threshold:0.15,predicted_direction:"HAUSSIER",
     scenarios_json:JSON.stringify(vision.scenarios),votes_json:"[]",horizon_minutes:15
   }];
-  // Target is anchor + 15m. The first available close is anchor + 30m:
-  // a 15m delay, greater than the M5 observation tolerance of 5m.
+  // Target is anchor + 15m. The first available close is anchor + 25m:
+  // a 10m delay, greater than the M5 observation tolerance of 5m.
   const bars=[
     candle(anchor+20*60_000,2001),
     candle(anchor+25*60_000,2002)
