@@ -190,6 +190,9 @@ export async function readForecastPerformance(env, instrument="XAUUSD") {
     const outcomes=await env.DB.prepare(`
       SELECT horizon_minutes,COUNT(*) AS evaluated,
              SUM(direction_correct) AS correct,
+             SUM(CASE WHEN actual_direction='HAUSSIER' THEN 1 ELSE 0 END) AS actual_bullish,
+             SUM(CASE WHEN actual_direction='BAISSIER' THEN 1 ELSE 0 END) AS actual_bearish,
+             SUM(CASE WHEN actual_direction='NEUTRE' THEN 1 ELSE 0 END) AS actual_neutral,
              AVG(absolute_move) AS average_absolute_move,
              MAX(evaluated_at) AS last_evaluated
       FROM market_vision_horizon_outcomes_v2 o
@@ -210,6 +213,15 @@ export async function readForecastPerformance(env, instrument="XAUUSD") {
       horizonMinutes:Number(row.horizon_minutes),evaluated:Number(row.evaluated||0),
       correct:Number(row.correct||0),
       directionalAccuracy:row.evaluated?Number((Number(row.correct||0)/Number(row.evaluated)*100).toFixed(1)):null,
+      baseline:{
+        alwaysNeutralAccuracy:row.evaluated?Number((Number(row.actual_neutral||0)/Number(row.evaluated)*100).toFixed(1)):null,
+        hindsightMajorityAccuracy:row.evaluated?Number((Math.max(Number(row.actual_bullish||0),Number(row.actual_bearish||0),Number(row.actual_neutral||0))/Number(row.evaluated)*100).toFixed(1)):null,
+        bullishActual:Number(row.actual_bullish||0),bearishActual:Number(row.actual_bearish||0),neutralActual:Number(row.actual_neutral||0),
+        sampleSize:Number(row.evaluated||0),
+        interpretation:"Références calculées sur les mêmes résultats réalisés. La majorité a posteriori est une borne descriptive avec connaissance du futur, pas une stratégie prédictive exploitable."
+      },
+      skillVsAlwaysNeutral:row.evaluated?Number(((Number(row.correct||0)-Number(row.actual_neutral||0))/Number(row.evaluated)*100).toFixed(1)):null,
+      skillVsHindsightMajority:row.evaluated?Number(((Number(row.correct||0)-Math.max(Number(row.actual_bullish||0),Number(row.actual_bearish||0),Number(row.actual_neutral||0)))/Number(row.evaluated)*100).toFixed(1)):null,
       averageAbsoluteMove:row.average_absolute_move===null?null:Number(Number(row.average_absolute_move).toFixed(3)),
       lastEvaluated:row.last_evaluated||null,
       reliabilityLevel:reliabilityLevel(Number(row.evaluated||0)),
@@ -221,7 +233,10 @@ export async function readForecastPerformance(env, instrument="XAUUSD") {
         bearish:Number(forecasts?.bearish||0),neutral:Number(forecasts?.neutral||0),
         firstForecast:forecasts?.first_forecast||null,lastForecast:forecasts?.last_forecast||null},
       horizons:Object.fromEntries(HORIZONS.map(h=>[String(h),byHorizon[String(h)]||
-        {horizonMinutes:h,evaluated:0,correct:0,directionalAccuracy:null,averageAbsoluteMove:null,lastEvaluated:null,
+        {horizonMinutes:h,evaluated:0,correct:0,directionalAccuracy:null,
+          baseline:{alwaysNeutralAccuracy:null,hindsightMajorityAccuracy:null,bullishActual:0,bearishActual:0,neutralActual:0,sampleSize:0,
+            interpretation:"Références calculées sur les mêmes résultats réalisés ; échantillon vide."},
+          skillVsAlwaysNeutral:null,skillVsHindsightMajority:null,averageAbsoluteMove:null,lastEvaluated:null,
           reliabilityLevel:"ECHANTILLON_INSUFFISANT",reliabilityLabel:reliabilityLabel(0)}])),
       learningStatus:{minimumProvisionalSample:MIN_PROVISIONAL_SAMPLE,minimumValidatedSample:MIN_VALIDATED_SAMPLE,
         validatedHorizons:Object.values(byHorizon).filter(row=>Number(row.evaluated||0)>=MIN_VALIDATED_SAMPLE).length,
@@ -236,6 +251,7 @@ export async function readForecastPerformance(env, instrument="XAUUSD") {
         reliabilityLabel:reliabilityLabel(Number(row.evaluated||0))
       })),
       methodology:"Direction mesurée depuis la clôture M5 de référence jusqu'à la première clôture M5 disponible après 15 min, 1 h et 4 h ; le résultat 24 h utilise la première clôture H1 disponible après l'horizon. Zone neutre dynamique liée à l'amplitude M5. Les trois scénarios sont aussi comparés individuellement. Exactitude directionnelle uniquement, pas un rendement ni un taux de trades gagnants.",
+      benchmarkMethodology:"Pour chaque horizon, Oracle est comparé sur exactement les mêmes observations à une référence toujours neutre et à la classe réelle majoritaire a posteriori. La seconde est uniquement descriptive et utilise la distribution future de l'échantillon : elle ne constitue pas un modèle prédictif déployable. Les écarts sont exprimés en points de pourcentage ; petits échantillons non concluants.",
       agentMethodology:"Chaque agent directionnel est évalué séparément uniquement lorsqu’il émet un vote disponible et non neutre. Les agents de volatilité et de contrôle ne sont pas notés comme des prévisionnistes directionnels. Les résultats restent indicatifs et dépendent de la qualité des données.",
       note:"Les horizons 15 min, 1 h, 4 h et 24 h sont évalués séparément. L'horizon 24 h est observé sur bougies H1. Moins de 30 observations : insuffisant ; 30 à 99 : tendance provisoire ; 100 ou plus : base statistique plus exploitable, jamais une garantie. Les seuils ne remplacent pas une validation hors échantillon."
     };
