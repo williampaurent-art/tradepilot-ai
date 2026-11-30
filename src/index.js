@@ -426,16 +426,38 @@ async function fetchCryptoCandles(timeframe, limit = 250) {
   return closed.slice(-Math.min(limit, CONFIG.MAX_CANDLES));
 }
 
+function getKrakenTradeFreshness(payload, now = Date.now()) {
+  const result = payload?.result || {};
+  const pairKey = Object.keys(result).find(key => key !== "last");
+  const trades = pairKey && Array.isArray(result[pairKey]) ? result[pairKey] : [];
+  const timestamps = trades
+    .map(trade => Number(Array.isArray(trade) ? trade[2] : NaN) * 1000)
+    .filter(timestamp => Number.isFinite(timestamp) && timestamp > 0);
+  if (!timestamps.length || !Number.isFinite(now)) return null;
+  const lastTradeAt = Math.max(...timestamps);
+  const ageSeconds = (now - lastTradeAt) / 1000;
+  if (!Number.isFinite(ageSeconds) || ageSeconds < 0) return null;
+  return {
+    lastTradeTimestamp: new Date(lastTradeAt).toISOString(),
+    lastTradeAgeSeconds: Number(ageSeconds.toFixed(1))
+  };
+}
+
 async function fetchCryptoQuote() {
-  const url = new URL("https://api.kraken.com/0/public/Ticker");
-  url.searchParams.set("pair", "XBTUSD");
-  const response = await fetch(url.toString(), {
-    headers: { accept: "application/json" },
-    signal: AbortSignal.timeout(8_000)
-  });
-  if (!response.ok) throw new Error("Cotation Kraken BTC/USD indisponible : HTTP " + response.status);
-  const payload = await response.json();
+  const tickerUrl = new URL("https://api.kraken.com/0/public/Ticker");
+  tickerUrl.searchParams.set("pair", "XBTUSD");
+  const tradesUrl = new URL("https://api.kraken.com/0/public/Trades");
+  tradesUrl.searchParams.set("pair", "XBTUSD");
+  const headers = { accept: "application/json" };
+  const [tickerResponse, tradesResponse] = await Promise.all([
+    fetch(tickerUrl.toString(), { headers, signal: AbortSignal.timeout(8_000) }),
+    fetch(tradesUrl.toString(), { headers, signal: AbortSignal.timeout(8_000) })
+  ]);
+  if (!tickerResponse.ok) throw new Error("Cotation Kraken BTC/USD indisponible : HTTP " + tickerResponse.status);
+  if (!tradesResponse.ok) throw new Error("Fraîcheur BTC/USD non vérifiable : flux des transactions Kraken HTTP " + tradesResponse.status);
+  const [payload, tradesPayload] = await Promise.all([tickerResponse.json(), tradesResponse.json()]);
   if (Array.isArray(payload?.error) && payload.error.length) throw new Error("Kraken ticker : " + payload.error.join(", "));
+  if (Array.isArray(tradesPayload?.error) && tradesPayload.error.length) throw new Error("Kraken trades : " + tradesPayload.error.join(", "));
   const result = payload?.result || {};
   const pairKey = Object.keys(result)[0];
   const ticker = pairKey ? result[pairKey] : null;
@@ -443,10 +465,15 @@ async function fetchCryptoQuote() {
   if (!Number.isFinite(bid) || !Number.isFinite(ask) || bid <= 0 || ask < bid) {
     throw new Error("Carnet BTC/USD incomplet ou incohérent.");
   }
-  const timestamp = new Date().toISOString();
+  const freshness = getKrakenTradeFreshness(tradesPayload);
+  if (!freshness) throw new Error("Fraîcheur BTC/USD non vérifiable : horodatage de transaction Kraken absent ou invalide.");
   return {
     bid, ask, mid: (bid + ask) / 2, spread: ask - bid,
-    timestamp, quoteAgeSeconds: 0, quoteTimestampBasis: "Réponse REST reçue à cet instant",
+    timestamp: freshness.lastTradeTimestamp,
+    quoteAgeSeconds: freshness.lastTradeAgeSeconds,
+    lastTradeAgeSeconds: freshness.lastTradeAgeSeconds,
+    quoteTimestampBasis: "Dernière transaction Kraken — proxy conservateur, pas horodatage du carnet",
+    tickerReceivedAt: new Date().toISOString(),
     marketState: "open", source: "Kraken Spot · XBT/USD"
   };
 }
