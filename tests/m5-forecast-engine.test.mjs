@@ -57,3 +57,32 @@ test("correlated trend agents count as one evidence family, not two confirmation
   assert.equal(result.targetPrice.price,null);
   assert.equal(result.liveTrading,undefined);
 });
+
+
+test("directional M5 projection is anchored to the validated live spot, not the prior M5 close", () => {
+  const frames = ["M1","M5","M15","H1","H4","D1"].map(timeframe => ({
+    timeframe, ok:true, analysis:{
+      dataQuality:{ok:true}, trend:{direction:"HAUSSIER"},
+      structure:{bos:"BOS_HAUSSIER",choch:"AUCUN",bullishDivergence:true},
+      liquidity:{sweep:"LOW_SWEEP"}, reversalSignals:{direction:"HAUSSIER",stage:"RETOURNEMENT_CONFIRME"},
+      volatility:{status:"NORMAL"},
+      indicators:{
+        rsi14:72, macd:{histogram:2,previousHistogram:1}, plusDI:30, minusDI:8,
+        price:100, bollinger:{lower:90,upper:110}, stochastic:{k:15}, atr14:2
+      },
+      candles:[{time:Date.parse("2026-11-30T12:00:00Z"),open:99,high:101,low:98,close:100}]
+    }
+  }));
+  const result=forecastNextM5({
+    results:frames,
+    quote:{mid:105,bid:104.9,ask:105.1,quoteAgeSeconds:1},
+    marketOpen:true,
+    calendar:{riskLevel:"FAIBLE",stale:false},
+    now:Date.parse("2026-11-30T12:02:00Z")
+  });
+  assert.equal(result.status,"BIAIS_DIRECTIONNEL");
+  assert.equal(result.reference.liveSpot,105);
+  assert.ok(result.targetPrice.price!==null);
+  assert.ok(Math.abs(result.targetPrice.price-105)<2);
+  assert.ok(Math.abs(result.targetPrice.price-100)>3);
+});
