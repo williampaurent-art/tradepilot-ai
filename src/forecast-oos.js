@@ -33,11 +33,21 @@ export function buildRollingOutOfSample(rows = []) {
     }
 
     const scored = [];
+    let nextCandidate = 0;
+    let pending = [];
+    const matured = [];
     for (const current of unique) {
-      const history = unique.filter(previous =>
-        previous.anchor < current.anchor &&
-        previous.evaluatedAt <= current.anchor
-      ).slice(-MAX_TRAINING);
+      while (nextCandidate < unique.length && unique[nextCandidate].anchor < current.anchor) {
+        pending.push(unique[nextCandidate]);
+        nextCandidate++;
+      }
+      const stillPending = [];
+      for (const previous of pending) {
+        if (previous.evaluatedAt <= current.anchor) matured.push(previous);
+        else stillPending.push(previous);
+      }
+      pending = stillPending;
+      const history = matured.slice(-MAX_TRAINING);
       if (history.length < MIN_TRAINING) continue;
 
       const counts = { HAUSSIER: 0, BAISSIER: 0, NEUTRE: 0 };
