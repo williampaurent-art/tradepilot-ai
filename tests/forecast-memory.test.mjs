@@ -25,7 +25,13 @@ function fakeDb({pending=[]}={}) {
         bind(...args) {
           return {
             async run(){calls.push({sql,args});return {meta:{changes:1}};},
-            async all(){return {results:pending};},
+            async all(){
+              if(sql.includes("GROUP BY horizon_minutes")) return {results:[{
+                horizon_minutes:15,evaluated:10,correct:6,actual_bullish:4,actual_bearish:3,actual_neutral:3,
+                average_absolute_move:1.25,last_evaluated:"2026-01-02"
+              }]};
+              return {results:pending};
+            },
             async first(){return {total:2,bullish:1,bearish:0,neutral:1,first_forecast:"2026-01-01",last_forecast:"2026-01-02"};}
           };
         }
@@ -124,6 +130,12 @@ test("performance reports neutral counts and four-hour sample",async()=>{
   assert.equal(result.horizons["1440"].directionalAccuracy,null);
   assert.equal(result.horizons["15"].reliabilityLevel,"ECHANTILLON_INSUFFISANT");
   assert.equal(result.horizons["15"].reliabilityLabel,"Données insuffisantes (<30)");
+  assert.equal(result.horizons["15"].baseline.alwaysNeutralAccuracy,30);
+  assert.equal(result.horizons["15"].baseline.hindsightMajorityAccuracy,40);
+  assert.equal(result.horizons["15"].skillVsAlwaysNeutral,30);
+  assert.equal(result.horizons["15"].skillVsHindsightMajority,20);
+  assert.equal(result.horizons["15"].baseline.sampleSize,10);
+  assert.match(result.horizons["15"].baseline.interpretation,/pas une stratégie prédictive/);
   assert.equal(result.learningStatus.minimumProvisionalSample,30);
   assert.equal(result.learningStatus.minimumValidatedSample,100);
   assert.equal(result.learningStatus.validatedHorizons,0);
