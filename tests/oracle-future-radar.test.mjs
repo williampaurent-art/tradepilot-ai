@@ -190,7 +190,7 @@ test("fails closed when a reversal event has no timestamp or supported timeframe
   assert.equal(result.liquidityReversalRadar.stale,true);
 });
 
-test("detects an upper false breakout that closes back inside the range",()=>{
+test("detects an upper false breakout that closes back inside the range after an ATR-sized sweep",()=>{
   const m5=frame("M5",300000,base);
   const c=m5.analysis.candles;
   const upper=Math.max(...c.slice(-22,-2).map(x=>x.high));
