@@ -258,32 +258,51 @@ export async function readForecastLearningProfile(env, instrument="XAUUSD") {
       SELECT agent_name,horizon_minutes,COUNT(*) AS evaluated,
              SUM(direction_correct) AS correct
       FROM (
-        SELECT o.agent_name,o.horizon_minutes,o.direction_correct,
+        SELECT bucketed.*,
                ROW_NUMBER() OVER (
-                 PARTITION BY o.agent_name,o.horizon_minutes
-                 ORDER BY o.evaluated_at DESC,o.id DESC
+                 PARTITION BY agent_name,horizon_minutes
+                 ORDER BY evaluated_at DESC,forecast_id DESC
                ) AS rn
-        FROM market_vision_agent_outcomes_v2 o
-        JOIN market_vision_forecasts f ON f.forecast_id=o.forecast_id
-        WHERE f.instrument=?
+        FROM (
+          SELECT ranked.*,
+                 ROW_NUMBER() OVER (
+                   PARTITION BY agent_name,horizon_minutes,sample_bucket
+                   ORDER BY evaluated_at DESC,forecast_id DESC
+                 ) AS bucket_rank
+          FROM (
+            SELECT o.agent_name,o.horizon_minutes,o.direction_correct,o.evaluated_at,o.forecast_id,
+                   CAST(f.anchor_time_ms / (o.horizon_minutes * 60000) AS INTEGER) AS sample_bucket
+            FROM market_vision_agent_outcomes_v2 o
+            JOIN market_vision_forecasts f ON f.forecast_id=o.forecast_id
+            WHERE f.instrument=? AND o.horizon_minutes>0
+          ) ranked
+        ) bucketed
+        WHERE bucket_rank=1
       )
       WHERE rn<=200
       GROUP BY agent_name,horizon_minutes
     `).bind(instrument).all();
     const agents=(rows.results||[]).map(row=>{
       const evaluated=Number(row.evaluated||0);
-      const accuracy=evaluated?Number(row.correct||0)/evaluated:null;
-      const eligible=evaluated>=MIN_PROVISIONAL_SAMPLE && finite(accuracy);
-      const weight=eligible?Math.max(0.5,Math.min(1.25,1+(accuracy-0.5)*1.5)):1;
+      const correct=Number(row.correct||0);
+      const accuracy=evaluated?correct/evaluated:null;
+      // Ten neutral pseudo-observations shrink small samples toward 50%.
+      const smoothedAccuracy=evaluated?(correct+5)/(evaluated+10):null;
+      const eligible=evaluated>=MIN_PROVISIONAL_SAMPLE && finite(smoothedAccuracy);
+      const weight=eligible?Math.max(0.75,Math.min(1.15,1+(smoothedAccuracy-0.5))):1;
       return {
         name:String(row.agent_name),horizonMinutes:Number(row.horizon_minutes),
         evaluated,accuracy:accuracy===null?null:Number((accuracy*100).toFixed(1)),
+        smoothedAccuracy:smoothedAccuracy===null?null:Number((smoothedAccuracy*100).toFixed(1)),
         weight:Number(weight.toFixed(3)),eligible,
         reliabilityLevel:reliabilityLevel(evaluated),
         reliabilityLabel:reliabilityLabel(evaluated)
       };
     });
-    return {available:true,instrument,sampleWindow:200,minimumSamples:MIN_PROVISIONAL_SAMPLE,agents};
+    return {available:true,instrument,sampleWindow:200,minimumSamples:MIN_PROVISIONAL_SAMPLE,
+      sampling:"Un seul résultat par agent et par bloc temporel de la durée de l'horizon ; échantillons non chevauchants.",
+      smoothing:"Lissage bayésien simple avec 10 pseudo-observations neutres à 50 % ; pondération bornée entre 0,75 et 1,15.",
+      agents};
   } catch(error) {
     return {available:false,instrument,reason:"LEARNING_PROFILE_QUERY_ERROR",
       detail:String(error?.message||error),agents:[]};
