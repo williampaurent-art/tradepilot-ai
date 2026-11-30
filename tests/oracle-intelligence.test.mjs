@@ -43,13 +43,24 @@ test("does not claim reversal confluence from one isolated signal",()=>{
   assert.equal(result.reversalRadar.status,"SIGNES_ISOLES");
   assert.equal(result.reversalRadar.direction,"NEUTRE");
 });
-test("reversal radar requires fresh quote and multiple evidence sources",()=>{
+test("same-timeframe reversal and structure do not count as independent confirmation",()=>{
+  const m1=frame("M1",60000,"BAISSIER",{direction:"HAUSSIER",stage:"RETOURNEMENT_CONFIRME"});
+  m1.analysis.structure.choch="CHOCH_HAUSSIER";
+  const result=buildOracleIntelligence({results:[m1],quote:{quoteAgeSeconds:2},marketOpen:true,now:base+60000});
+  assert.equal(result.reversalRadar.status,"SIGNES_ISOLES");
+  assert.equal(result.reversalRadar.direction,"NEUTRE");
+  assert.equal(result.reversalRadar.independentSources,0);
+});
+
+test("reversal radar requires fresh quote and distinct timeframe confirmation",()=>{
   const m1=frame("M1",60000,"BAISSIER",{direction:"HAUSSIER",stage:"RETOURNEMENT_CONFIRME"});
   m1.analysis.structure.choch="CHOCH_HAUSSIER";
   const m5=frame("M5",300000);
+  m5.analysis.structure.choch="CHOCH_HAUSSIER";
   const result=buildOracleIntelligence({results:[m1,m5],quote:{quoteAgeSeconds:2},marketOpen:true,now:base+60000});
   assert.equal(result.reversalRadar.status,"CONFLUENCE_A_SURVEILLER");
   assert.equal(result.reversalRadar.direction,"HAUSSIER");
+  assert.equal(result.reversalRadar.independentSources,2);
   const stale=buildOracleIntelligence({results:[m1,m5],quote:{quoteAgeSeconds:90},marketOpen:true,now:base+60000});
   assert.equal(stale.reversalRadar.status,"OBSERVATION_SEULEMENT");
 });
