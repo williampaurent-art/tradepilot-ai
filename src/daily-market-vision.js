@@ -22,7 +22,7 @@ function candleRange(candles) {
   return { high: Math.max(...highs), low: Math.min(...lows) };
 }
 
-export function buildDailyMarketVision({ results=[], quote=null, marketOpen=null, calendar=null, now=Date.now() }={}) {
+export function buildDailyMarketVision({ results=[], quote=null, marketOpen=null, calendar=null, liquidityMap=null, now=Date.now() }={}) {
   const byTf = Object.fromEntries(results.map(x => [x.timeframe, x]));
   const frames = Object.fromEntries(["M5","M15","H1","H4","D1"].map(tf => [tf, usableFrame(byTf, tf)]));
   const available = Object.entries(frames).filter(([,v]) => !!v).map(([k]) => k);
@@ -88,10 +88,21 @@ export function buildDailyMarketVision({ results=[], quote=null, marketOpen=null
 
   const aligned = bias!=="NEUTRE" &&
     ["H1","H4","D1"].filter(tf=>frames[tf]?.trend?.direction===bias).length;
+  const reversal=liquidityMap?.reversalHunter||{};
+  const reversalDirection=["HAUSSIER","BAISSIER"].includes(reversal.direction)?reversal.direction:"NEUTRE";
+  const reversalStage=String(reversal.stage||"");
+  const reversalScore=finite(reversal.score)?clamp(reversal.score):0;
+  const reversalConfirmed=reversalDirection!=="NEUTRE"&&reversalStage==="CHOCH_BOS_CONFIRME"&&
+    Array.isArray(reversal.structureConfirmations)&&reversal.structureConfirmations.length>0;
+  const reversalEarly=reversalDirection!=="NEUTRE"&&
+    ["REINTEGRATION_AVEC_FOLLOW_THROUGH","REINTEGRATION_AVEC_DISPLACEMENT","SWEEP_REINTEGRE_A_SURVEILLER"].includes(reversalStage);
+  const transitionActive=reversalConfirmed||reversalEarly;
   let phase="STRUCTURE_EN_CONSTRUCTION";
   if (bias!=="NEUTRE" && aligned>=2) phase="TENDANCE_MULTI_HORIZON";
   if (h1Position!==null && (h1Position>=85 || h1Position<=15)) phase="ZONE_EXTREME_DU_RANGE";
   if (m5?.volatility?.status==="CONTRACTION" || m15?.volatility?.status==="CONTRACTION") phase="COMPRESSION_AVANT_EXPANSION_POTENTIELLE";
+  if (reversalEarly) phase="RETOURNEMENT_PRECOCE_A_CONFIRMER";
+  if (reversalConfirmed) phase="RETOURNEMENT_STRUCTUREL_CONFIRME";
 
   const path=[];
   if (bias==="HAUSSIER") {
@@ -124,6 +135,20 @@ export function buildDailyMarketVision({ results=[], quote=null, marketOpen=null
     generatedAt:new Date(now).toISOString(),
     bias:ready?bias:"NEUTRE",
     phase,
+    regimeTransition:{
+      status:reversalConfirmed?"CONFIRME":reversalEarly?"PRECOCE_A_CONFIRMER":"AUCUN_RETournEMENT_CONVERGENT",
+      direction:transitionActive?reversalDirection:"NEUTRE",
+      stage:reversalStage||"AUCUN_SWEEP_RECENT",
+      score:transitionActive?reversalScore:0,
+      confirmationTimeframes:Array.isArray(reversal.structureConfirmations)?reversal.structureConfirmations:[],
+      confirmed:reversalConfirmed,
+      conflictsWithCurrentBias:reversalConfirmed&&bias!=="NEUTRE"&&bias!==reversalDirection,
+      interpretation:reversalConfirmed
+        ? "Un balayage/réintégration est accompagné d'une confirmation structurelle. Le biais de tendance existant reste affiché séparément et doit être réévalué."
+        : reversalEarly
+          ? "Un retournement précoce est détecté, mais la structure n'est pas encore confirmée. Ne pas le traiter comme un signal directionnel."
+          : "Aucune confluence de retournement suffisamment caractérisée."
+    },
     confidenceIndex:ready?confidenceIndex:null,
     scenarios,
     path:ready?path:[],
