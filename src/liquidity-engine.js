@@ -42,8 +42,10 @@ function clusterLevels(points, side, tolerance, timeframe) {
     timeframe,
     price:round(g.mean),
     touches:g.points.length,
-    firstSeen:g.points[0].time,
-    lastSeen:g.points[g.points.length-1].time,
+    // Groups are assembled in price order, not time order. Derive temporal
+    // bounds explicitly so firstSeen/lastSeen remain chronological.
+    firstSeen:Math.min(...g.points.map(p=>p.time).filter(finite)),
+    lastSeen:Math.max(...g.points.map(p=>p.time).filter(finite)),
     strength:Math.min(100,50+g.points.length*10)
   }));
 }

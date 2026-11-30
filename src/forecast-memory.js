@@ -112,10 +112,20 @@ async function evaluateMaturedForecasts(db, results, instrument="XAUUSD") {
       : m5;
     if (!observationFrame) continue;
     const targetTime = Number(row.anchor_time_ms) + horizonMinutes*60_000;
-    const observed = observationFrame.candles.find(c => finite(c.time) &&
-      c.time + observationFrame.intervalMs >= targetTime &&
-      c.time + observationFrame.intervalMs > Number(row.anchor_time_ms));
+    // Accept only the first completed candle after the target, and only when
+    // it is within one source-candle interval. A longer delay means the feed
+    // had a gap or the scheduler missed the observation window; do not score
+    // a later market state as if it were the requested horizon.
+    const observed = observationFrame.candles
+      .filter(c => finite(c.time) && finite(c.close) &&
+        c.time + observationFrame.intervalMs >= targetTime &&
+        c.time + observationFrame.intervalMs > Number(row.anchor_time_ms))
+      .sort((a,b)=>a.time-b.time)[0];
     if (!observed || !finite(observed.close)) continue;
+    const observedTime = observed.time + observationFrame.intervalMs;
+    const observationDelayMs = observedTime - targetTime;
+    if (!finite(observationDelayMs) || observationDelayMs < 0 ||
+        observationDelayMs > observationFrame.intervalMs) continue;
     const delta=observed.close-Number(row.anchor_price);
     const actual=actualDirection(delta,Number(row.neutral_threshold)||0.15);
     let scenarios=[];
@@ -132,7 +142,7 @@ async function evaluateMaturedForecasts(db, results, instrument="XAUUSD") {
       VALUES (?,?,?,?,?,?,?,?,?,?,?)
     `).bind(
       row.forecast_id+":"+row.horizon_minutes, row.forecast_id, Number(row.horizon_minutes),
-      targetTime, observed.time+observationFrame.intervalMs, observed.close, actual, row.predicted_direction,
+      targetTime, observedTime, observed.close, actual, row.predicted_direction,
       actual===row.predicted_direction?1:0, Math.abs(delta), JSON.stringify(scenarioResults)
     ).run();
     let agentVotes=[];
@@ -146,7 +156,7 @@ async function evaluateMaturedForecasts(db, results, instrument="XAUUSD") {
       `).bind(
         row.forecast_id+":"+vote.name+":"+row.horizon_minutes, row.forecast_id, vote.name,
         Number(row.horizon_minutes), vote.direction, Number(vote.score)||0, actual,
-        vote.direction===actual?1:0, observed.time+observationFrame.intervalMs
+        vote.direction===actual?1:0, observedTime
       ).run();
     }
     evaluated++;
