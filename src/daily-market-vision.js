@@ -40,10 +40,13 @@ export function buildDailyMarketVision({ results=[], quote=null, marketOpen=null
   for (const [tf, weight] of Object.entries(weights)) {
     const a=frames[tf];
     if (!a) continue;
+    // The denominator represents every available timeframe, including
+    // neutral ones. Otherwise a single directional timeframe could report
+    // 100% agreement while all other available horizons are neutral.
+    totalWeight += weight;
     const s=directionSign(a.trend?.direction);
     if (s) {
       trendScore += s*weight;
-      totalWeight += weight;
       evidence.push(tf+" : tendance "+a.trend.direction.toLowerCase());
     }
   }
