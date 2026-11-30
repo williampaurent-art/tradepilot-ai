@@ -117,3 +117,30 @@ test("projection identifies stale quote and invalid ATR blockers explicitly", ()
   const stale=forecastNextM5({quote:{mid:100,bid:99.9,ask:100.1,quoteAgeSeconds:90},marketOpen:true});
   assert.match(stale.targetPrice.unavailableReason,/trop ancienne/);
 });
+
+
+test("directional consensus counts independent evidence families, while coherence remains a separate metric", () => {
+  const frames = ["M1","M5","M15","H1","H4","D1"].map(timeframe => ({
+    timeframe, ok:true, analysis:{
+      dataQuality:{ok:true}, trend:{direction:"HAUSSIER"},
+      structure:{bos:"BOS_BAISSIER"}, liquidity:{}, reversalSignals:{},
+      volatility:{status:"NORMAL"},
+      indicators:{
+        rsi14:50, macd:{histogram:0,previousHistogram:0}, plusDI:10, minusDI:10,
+        price:100, bollinger:{lower:90,upper:110}, stochastic:{k:50}, atr14:1
+      },
+      candles:[{time:Date.parse("2026-11-30T12:00:00Z"),open:100,high:101,low:99,close:100}]
+    }
+  }));
+  const result=forecastNextM5({
+    results:frames,
+    quote:{mid:100,bid:99.9,ask:100.1,quoteAgeSeconds:1},
+    marketOpen:true,
+    calendar:{riskLevel:"FAIBLE",stale:false},
+    now:Date.parse("2026-11-30T12:02:00Z")
+  });
+  assert.equal(result.familyConsensus.active,3);
+  assert.equal(result.directionalConsensus,67);
+  assert.equal(result.directionalCoherence,Math.round(Math.abs(result.familyConsensus.families.reduce((sum,f)=>sum+f.score,0))/result.familyConsensus.families.reduce((sum,f)=>sum+Math.abs(f.score),0)*100));
+  assert.equal(result.directionalEdge,result.directionalCoherence);
+});
