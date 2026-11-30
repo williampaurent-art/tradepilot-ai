@@ -155,7 +155,8 @@ export function buildOracleFutureRadar({results=[],quote=null,marketOpen=null,da
   if(!freshQuote) blockers.push("Cotation live non confirmée : projections en observation");
   const vol=volatilityState(m5);
   const breakout=rangeBreak(m5);
-  const momentum=earlyMomentum(m5);\n  const exhaustion=exhaustionRadar(m5,m15,h1);
+  const momentum=earlyMomentum(m5);
+  const exhaustion=exhaustionRadar(m5,m15,h1);
   const bias=dailyVision?.status==="OBSERVATION_SEULEMENT"?"NEUTRE":dailyVision?.bias||"NEUTRE";
   const higherTimeframeContext=["M15","H1"].map(tf=>({
     timeframe:tf,direction:frameOf(results,tf)?.trend?.direction||"INDISPONIBLE"
