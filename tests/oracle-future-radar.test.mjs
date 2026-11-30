@@ -166,3 +166,33 @@ test("does not invent a liquidity reversal when no reversal hunter evidence exis
   assert.equal(result.liquidityReversalRadar.direction,"NEUTRE");
   assert.equal(result.liquidityReversalRadar.stage,"AUCUN_SWEEP_RECENT");
 });
+
+test("detects an upper false breakout that closes back inside the range",()=>{
+  const m5=frame("M5",300000,base);
+  const c=m5.analysis.candles;
+  const upper=Math.max(...c.slice(-22,-2).map(x=>x.high));
+  c[c.length-2].close=upper+0.4;c[c.length-2].high=upper+0.8;
+  c[c.length-1].open=upper+0.2;c[c.length-1].high=upper+0.5;c[c.length-1].low=upper-0.8;c[c.length-1].close=upper-0.5;
+  const result=buildOracleFutureRadar({results:[m5,...results.slice(1)],quote,marketOpen:true,dailyVision:vision});
+  assert.equal(result.falseBreakoutRadar.direction,"BAISSIER");
+  assert.equal(result.falseBreakoutRadar.status,"FAUSSE_CASSURE_A_CONFIRMER");
+  assert.match(result.nextWatch,/Fausse cassure/i);
+});
+
+test("detects a lower liquidity trap with follow-through",()=>{
+  const m5=frame("M5",300000,base);
+  const c=m5.analysis.candles;
+  const lower=Math.min(...c.slice(-22,-2).map(x=>x.low));
+  c[c.length-2].open=lower-0.6;c[c.length-2].close=lower-0.4;c[c.length-2].low=lower-0.8;c[c.length-2].high=lower-0.3;
+  c[c.length-1].open=lower-0.2;c[c.length-1].low=lower-0.5;c[c.length-1].high=lower+0.8;c[c.length-1].close=lower+0.5;
+  const result=buildOracleFutureRadar({results:[m5,...results.slice(1)],quote,marketOpen:true,dailyVision:vision});
+  assert.equal(result.falseBreakoutRadar.direction,"HAUSSIER");
+  assert.equal(result.falseBreakoutRadar.status,"PIEGE_AVEC_FOLLOW_THROUGH");
+  assert.equal(result.falseBreakoutRadar.followThrough,true);
+});
+
+test("does not label ordinary range action as a false breakout",()=>{
+  const result=buildOracleFutureRadar({results,quote,marketOpen:true,dailyVision:vision});
+  assert.equal(result.falseBreakoutRadar.status,"AUCUN_FAUX_BREAKOUT");
+  assert.equal(result.falseBreakoutRadar.direction,"NEUTRE");
+});
