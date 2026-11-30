@@ -49,3 +49,37 @@ test("reports a closed-candle range break without claiming a prediction",()=>{
   assert.equal(result.breakout.direction,"HAUSSIER");
   assert.match(result.nextWatch,/ret(e|e)st|confirmation/i);
 });
+
+test("detects an early bullish acceleration before the range breakout",()=>{
+  const m5=frame("M5",300000,base);
+  const candles=m5.analysis.candles;
+  const basePrice=candles.at(-4).close;
+  candles.splice(-3,3,
+    {time:base+41*300000,open:basePrice,high:basePrice+1.1,low:basePrice-.1,close:basePrice+.9},
+    {time:base+42*300000,open:basePrice+.9,high:basePrice+2.2,low:basePrice+.8,close:basePrice+2.0},
+    {time:base+43*300000,open:basePrice+2.0,high:basePrice+3.4,low:basePrice+1.9,close:basePrice+3.2}
+  );
+  const rows=[m5,frame("M15",900000,base),frame("H1",3600000,base),frame("H4",14400000,base)];
+  const result=buildOracleFutureRadar({results:rows,quote,marketOpen:true,dailyVision:vision});
+  assert.equal(result.momentumRadar.status,"ACCELERATION_PRECOCE");
+  assert.equal(result.momentumRadar.direction,"HAUSSIER");
+  assert.equal(result.momentumRadar.breakout,false);
+  assert.match(result.nextWatch,/avant cassure confirmée/i);
+});
+
+test("does not label a large candle as directional momentum without follow-through",()=>{
+  const m5=frame("M5",300000,base);
+  const last=m5.analysis.candles.at(-1);
+  last.open=2004;last.low=2003;last.high=2010;last.close=2004.2;
+  const result=buildOracleFutureRadar({results:[m5,frame("M15",900000,base),frame("H1",3600000,base),frame("H4",14400000,base)],quote,marketOpen:true,dailyVision:vision});
+  assert.notEqual(result.momentumRadar.status,"ACCELERATION_PRECOCE");
+  assert.equal(result.momentumRadar.direction,"NEUTRE");
+});
+
+test("fails closed for early momentum when closed-candle history is too short",()=>{
+  const m5=frame("M5",300000,base);
+  m5.analysis.candles=m5.analysis.candles.slice(-10);
+  const result=buildOracleFutureRadar({results:[m5,frame("M15",900000,base),frame("H1",3600000,base),frame("H4",14400000,base)],quote,marketOpen:true,dailyVision:vision});
+  assert.equal(result.momentumRadar.status,"DONNEES_INSUFFISANTES");
+  assert.equal(result.momentumRadar.direction,"NEUTRE");
+});
