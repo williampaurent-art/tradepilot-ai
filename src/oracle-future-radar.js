@@ -83,6 +83,56 @@ function earlyMomentum(m5) {
       :"Pas assez de confluence pour qualifier une accélération directionnelle."
   };
 }
+
+function exhaustionRadar(m5,m15,h1) {
+  const structure=m5?.structure||{};
+  const bullishRsi=structure.bullishDivergence===true;
+  const bearishRsi=structure.bearishDivergence===true;
+  const bullishMacd=structure.bullishMacdDivergence===true;
+  const bearishMacd=structure.bearishMacdDivergence===true;
+  const bullishCount=Number(bullishRsi)+Number(bullishMacd);
+  const bearishCount=Number(bearishRsi)+Number(bearishMacd);
+  const macd=m5?.indicators?.macd||{};
+  const macdSlowing=finite(macd.histogram)&&finite(macd.previousHistogram)&&
+    Math.abs(macd.histogram)<Math.abs(macd.previousHistogram);
+  const rsi=m5?.indicators?.rsi14;
+  const trend=m5?.trend?.direction||"NEUTRE";
+  const exhaustionProxy=macdSlowing&&(
+    (trend==="HAUSSIER"&&finite(rsi)&&rsi>=60)||
+    (trend==="BAISSIER"&&finite(rsi)&&rsi<=40)
+  );
+  let direction="NEUTRE",status="AUCUN_ESSOUFFLEMENT_CONVERGENT";
+  if(bullishCount>bearishCount){direction="HAUSSIER";status="DIVERGENCE_HAUSSIERE_PRECOCE";}
+  else if(bearishCount>bullishCount){direction="BAISSIER";status="DIVERGENCE_BAISSIERE_PRECOCE";}
+  else if(bullishCount&&bearishCount){status="DIVERGENCES_CONTRADICTOIRES";}
+  else if(exhaustionProxy){direction=trend==="HAUSSIER"?"BAISSIER":"HAUSSIER";status="ESSOUFFLEMENT_POTENTIEL";}
+  const higher=[["M15",m15],["H1",h1]].map(([timeframe,frame])=>({
+    timeframe,direction:frame?.trend?.direction||"INDISPONIBLE"
+  }));
+  const opposed=higher.filter(x=>x.direction===direction&&direction!=="NEUTRE").map(x=>x.timeframe);
+  const confirmedStructure=direction==="HAUSSIER"
+    ? m5?.structure?.choch==="CHOCH_HAUSSIER"||m5?.structure?.bos==="BOS_HAUSSIER"
+    : direction==="BAISSIER"
+      ? m5?.structure?.choch==="CHOCH_BAISSIER"||m5?.structure?.bos==="BOS_BAISSIER":false;
+  return {
+    status,direction,
+    evidence:{bullishRsi,bearishRsi,bullishMacd,bearishMacd,macdSlowing,exhaustionProxy,
+      rsi:finite(rsi)?rsi:null,trend},
+    divergenceCount:Math.max(bullishCount,bearishCount),
+    higherTimeframeSupport:opposed,
+    higherTimeframeConflict:direction!=="NEUTRE"&&higher.some(x=>["HAUSSIER","BAISSIER"].includes(x.direction)&&x.direction!==direction),
+    structureConfirmed:confirmedStructure,
+    interpretation:status==="DIVERGENCE_HAUSSIERE_PRECOCE"||status==="DIVERGENCE_BAISSIERE_PRECOCE"
+      ?"Divergence RSI/MACD détectée sur pivots confirmés : signal d'essoufflement précoce, pas un retournement confirmé."
+      :status==="ESSOUFFLEMENT_POTENTIEL"
+        ?"Le MACD ralentit alors que le RSI reste en zone de pression : surveiller une perte de momentum, sans anticiper une inversion."
+        :status==="DIVERGENCES_CONTRADICTOIRES"
+          ?"Les divergences RSI et MACD ne convergent pas : aucune direction privilégiée."
+          :"Aucune divergence ou perte de momentum suffisamment convergente.",
+    stage:confirmedStructure?"STRUCTURE_CONFIRMED":"PRECOCE_A_CONFIRMER"
+  };
+}
+
 function projectedEnvelope(price,atr,multiplier) {
   if(!finite(price)||!finite(atr)||atr<=0) return null;
   const width=atr*multiplier;
@@ -106,6 +156,7 @@ export function buildOracleFutureRadar({results=[],quote=null,marketOpen=null,da
   const vol=volatilityState(m5);
   const breakout=rangeBreak(m5);
   const momentum=earlyMomentum(m5);
+  const exhaustion=exhaustionRadar(m5,m15,h1);
   const bias=dailyVision?.status==="OBSERVATION_SEULEMENT"?"NEUTRE":dailyVision?.bias||"NEUTRE";
   const higherTimeframeContext=["M15","H1"].map(tf=>({
     timeframe:tf,direction:frameOf(results,tf)?.trend?.direction||"INDISPONIBLE"
@@ -169,6 +220,7 @@ export function buildOracleFutureRadar({results=[],quote=null,marketOpen=null,da
     status:scenarioStatus,referencePrice:finite(price)?round(price):null,
     dailyBias:bias,alignment:{timeframes:aligned,opposedTimeframes:opposed},
     momentumRadar:momentum,
+    exhaustionRadar:exhaustion,
     volatility:{...vol,note:compression?"Compression détectée, une expansion reste possible mais non garantie.":expansion?"Expansion mesurée sur les dernières bougies clôturées.":"Pas de régime extrême détecté."},
     breakout,projectedRanges:horizons,
     liquidityTargets:{withBias:directionalPool?{price:directionalPool.price,type:directionalPool.type,timeframes:directionalPool.sourceTimeframes||[],distance:round(directionalPool.price-price)}:null,againstBias:alternativePool?{price:alternativePool.price,type:alternativePool.type,timeframes:alternativePool.sourceTimeframes||[],distance:round(alternativePool.price-price)}:null},

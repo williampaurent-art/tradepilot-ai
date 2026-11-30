@@ -111,3 +111,32 @@ test("shows full higher-timeframe alignment when M15 and H1 support early moment
   assert.equal(result.momentumRadar.context.status,"ALIGNE_M15_H1");
   assert.deepEqual(result.momentumRadar.context.alignedTimeframes,["M15","H1"]);
 });
+
+
+test("detects an early bullish RSI/MACD divergence without confirming a reversal",()=>{
+  const m5=frame("M5",300000,base);
+  m5.analysis.structure={bullishDivergence:true,bearishDivergence:false,bullishMacdDivergence:true,bearishMacdDivergence:false,choch:"AUCUN",bos:"AUCUN"};
+  const result=buildOracleFutureRadar({results:[m5,frame("M15",900000,base,"HAUSSIER"),frame("H1",3600000,base,"HAUSSIER"),frame("H4",14400000,base)],quote,marketOpen:true,dailyVision:vision});
+  assert.equal(result.exhaustionRadar.status,"DIVERGENCE_HAUSSIERE_PRECOCE");
+  assert.equal(result.exhaustionRadar.direction,"HAUSSIER");
+  assert.equal(result.exhaustionRadar.divergenceCount,2);
+  assert.equal(result.exhaustionRadar.structureConfirmed,false);
+  assert.match(result.exhaustionRadar.interpretation,/pas un retournement confirmé/i);
+});
+
+test("detects bearish divergence and flags higher-timeframe conflict",()=>{
+  const m5=frame("M5",300000,base);
+  m5.analysis.structure={bullishDivergence:false,bearishDivergence:true,bullishMacdDivergence:false,bearishMacdDivergence:true,choch:"AUCUN",bos:"AUCUN"};
+  const result=buildOracleFutureRadar({results:[m5,frame("M15",900000,base,"HAUSSIER"),frame("H1",3600000,base,"HAUSSIER"),frame("H4",14400000,base)],quote,marketOpen:true,dailyVision:vision});
+  assert.equal(result.exhaustionRadar.status,"DIVERGENCE_BAISSIERE_PRECOCE");
+  assert.equal(result.exhaustionRadar.direction,"BAISSIER");
+  assert.equal(result.exhaustionRadar.higherTimeframeConflict,true);
+  assert.equal(result.exhaustionRadar.structureConfirmed,false);
+});
+
+test("does not invent divergence when pivot evidence is unavailable",()=>{
+  const result=buildOracleFutureRadar({results,quote,marketOpen:true,dailyVision:vision});
+  assert.equal(result.exhaustionRadar.status,"AUCUN_ESSOUFFLEMENT_CONVERGENT");
+  assert.equal(result.exhaustionRadar.direction,"NEUTRE");
+  assert.equal(result.exhaustionRadar.divergenceCount,0);
+});
