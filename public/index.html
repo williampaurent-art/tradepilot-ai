@@ -1157,7 +1157,7 @@ async function refreshForecastPerformance(){
    el.textContent += " · COMPARAISON AUX RÉFÉRENCES : "+benchmark+". La majorité a posteriori est une borne descriptive, pas une prévision exploitable.";
    const oos=[["15 min","15"],["1 h","60"],["4 h","240"],["24 h","1440"]].map(([label,key])=>{
     const x=p.outOfSample?.[key]||{},fmt=v=>v==null?"—":v+"%";
-    return label+" : Oracle "+fmt(x.oracleAccuracy)+" · référence glissante "+fmt(x.rollingBaselineAccuracy)+" · écart "+(x.skillVsRollingBaseline==null?"—":(x.skillVsRollingBaseline>0?"+":"")+x.skillVsRollingBaseline+" pts")+" ("+(x.evaluated||0)+" cas OOS)";
+    const ci=x.oracleAccuracyConfidence95; const interval=ci?" · IC95 ["+ci.low+"–"+ci.high+"]":""; const balanced=x.oracleBalancedAccuracy==null?"—":x.oracleBalancedAccuracy+"%"; const baselineBalanced=x.rollingBaselineBalancedAccuracy==null?"—":x.rollingBaselineBalancedAccuracy+"%"; return label+" : Oracle "+fmt(x.oracleAccuracy)+interval+" · équilibrée "+balanced+" · référence équilibrée "+baselineBalanced+" · écart brut "+(x.skillVsRollingBaseline==null?"—":(x.skillVsRollingBaseline>0?"+":"")+x.skillVsRollingBaseline+" pts")+" · écart équilibré "+(x.skillVsRollingBaselineBalanced==null?"—":(x.skillVsRollingBaselineBalanced>0?"+":"")+x.skillVsRollingBaselineBalanced+" pts")+" ("+(x.evaluated||0)+" cas OOS)";
    }).join(" | ");
    el.textContent += " · HORS ÉCHANTILLON CHRONOLOGIQUE : "+oos+". La référence n'utilise que les résultats déjà connus avant chaque prévision ; 30 observations antérieures sont requises.";
  }catch{el.textContent="Mémoire prédictive : statistiques temporairement indisponibles.";}
