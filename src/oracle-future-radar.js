@@ -41,6 +41,22 @@ function rangeBreak(m5) {
   const direction=last.close>upper?"HAUSSIER":last.close<lower?"BAISSIER":"NEUTRE";
   return {state:direction==="NEUTRE"?"DANS_LE_RANGE":"CASSURE_EN_CLOTURE",direction,upper:finite(upper)?round(upper):null,lower:finite(lower)?round(lower):null,close:finite(last.close)?round(last.close):null};
 }
+function falseBreakoutRadar(m5) {
+  const candles=m5?.candles||[];
+  if(candles.length<23) return {status:"DONNEES_INSUFFISANTES",direction:"NEUTRE",level:null,breakType:null,followThrough:false};
+  const valid=c=>finite(c?.open)&&finite(c?.close)&&finite(c?.high)&&finite(c?.low)&&c.high>=c.low;
+  const last=candles.at(-1),previous=candles.at(-2),prior=candles.slice(-22,-2);
+  if(!valid(last)||!valid(previous)||prior.length<18||prior.some(c=>!valid(c))) return {status:"DONNEES_INSUFFISANTES",direction:"NEUTRE",level:null,breakType:null,followThrough:false};
+  const upper=Math.max(...prior.map(c=>c.high)),lower=Math.min(...prior.map(c=>c.low));
+  const atr=m5?.indicators?.atr14,buffer=finite(atr)&&atr>0?Math.max(0.01,atr*0.1):0.1;
+  const sweepHigh=last.high>upper+buffer&&last.close<upper,sweepLow=last.low<lower-buffer&&last.close>lower;
+  const failedBullBreak=previous.close>upper+buffer&&last.close<upper,failedBearBreak=previous.close<lower-buffer&&last.close>lower;
+  let direction="NEUTRE",status="AUCUN_FAUX_BREAKOUT",level=null,breakType=null,followThrough=false;
+  if(sweepHigh||failedBullBreak){direction="BAISSIER";level=round(upper);breakType=sweepHigh?"SWEEP_REINTEGRE":"CASSURE_HAUSSIERE_REINTEGREE";followThrough=last.close<previous.low;}
+  else if(sweepLow||failedBearBreak){direction="HAUSSIER";level=round(lower);breakType=sweepLow?"SWEEP_REINTEGRE":"CASSURE_BAISSIERE_REINTEGREE";followThrough=last.close>previous.high;}
+  if(direction!=="NEUTRE") status=followThrough?"PIEGE_AVEC_FOLLOW_THROUGH":"FAUSSE_CASSURE_A_CONFIRMER";
+  return {status,direction,level,breakType,followThrough,range:{upper:round(upper),lower:round(lower)},interpretation:direction==="NEUTRE"?"Aucun piège à liquidité récent détecté sur les clôtures disponibles.":followThrough?"Fausse cassure réintégrée avec follow-through : rejet renforcé, attendre le contexte supérieur.":"Dépassement puis réintégration détectés : piège potentiel, attendre une confirmation avant toute décision."};
+}
 function earlyMomentum(m5) {
   const candles=m5?.candles||[];
   if(candles.length<26) return {status:"DONNEES_INSUFFISANTES",direction:"NEUTRE",score:null,rangeExpansionRatio:null,bodyRatio:null,closeLocation:null,breakout:false};
@@ -155,6 +171,7 @@ export function buildOracleFutureRadar({results=[],quote=null,marketOpen=null,da
   if(!freshQuote) blockers.push("Cotation live non confirmée : projections en observation");
   const vol=volatilityState(m5);
   const breakout=rangeBreak(m5);
+  const falseBreakout=falseBreakoutRadar(m5);
   const momentum=earlyMomentum(m5);
   const exhaustion=exhaustionRadar(m5,m15,h1);
   const hunter=liquidityMap?.reversalHunter||null;
@@ -228,6 +245,15 @@ export function buildOracleFutureRadar({results=[],quote=null,marketOpen=null,da
   const expansion=vol.state==="EXPANSION";
   const scenarioStatus=blockers.length?"OBSERVATION_SEULEMENT":"SCENARIOS_CONDITIONNELS";
   const nextWatch=hasLiquidityReversal&&liquidityReversal.stage==="CHOCH_BOS_CONFIRME"
+    ? "Balayage de liquidité suivi d’un CHOCH/BOS : retournement structurel confirmé, vérifier le retest et le contexte supérieur."
+    : hasLiquidityReversal&&liquidityReversal.stage==="REINTEGRATION_AVEC_FOLLOW_THROUGH"
+      ? "Balayage puis réintégration avec follow-through : rejet renforcé, attendre l’alignement M15/H1 avant toute décision."
+      : hasLiquidityReversal
+        ? "Balayage de liquidité réintégré sur "+(liquidityReversal.timeframe||"une unité")+" : rejet précoce à surveiller, pas encore un retournement confirmé."
+        : falseBreakout.status==="PIEGE_AVEC_FOLLOW_THROUGH"
+          ? "Fausse cassure avec follow-through détectée : privilégier l’hypothèse de rejet, puis vérifier M15/H1."
+          : falseBreakout.status==="FAUSSE_CASSURE_A_CONFIRMER"
+            ? "Fausse cassure ou sweep réintégré : piège potentiel, attendre confirmation M15/H1 et éviter de poursuivre la cassure."
     ? "Balayage de liquidité suivi d'un CHOCH/BOS : retournement structurel confirmé, vérifier le retest et le contexte supérieur."
     : hasLiquidityReversal&&liquidityReversal.stage==="REINTEGRATION_AVEC_FOLLOW_THROUGH"
       ? "Balayage puis réintégration avec follow-through : rejet renforcé, attendre l'alignement M15/H1 avant toute décision."
@@ -256,7 +282,7 @@ export function buildOracleFutureRadar({results=[],quote=null,marketOpen=null,da
     exhaustionRadar:exhaustion,
     liquidityReversalRadar:liquidityReversal,
     volatility:{...vol,note:compression?"Compression détectée, une expansion reste possible mais non garantie.":expansion?"Expansion mesurée sur les dernières bougies clôturées.":"Pas de régime extrême détecté."},
-    breakout,projectedRanges:horizons,
+    breakout,falseBreakoutRadar:falseBreakout,projectedRanges:horizons,
     liquidityTargets:{withBias:directionalPool?{price:directionalPool.price,type:directionalPool.type,timeframes:directionalPool.sourceTimeframes||[],distance:round(directionalPool.price-price)}:null,againstBias:alternativePool?{price:alternativePool.price,type:alternativePool.type,timeframes:alternativePool.sourceTimeframes||[],distance:round(alternativePool.price-price)}:null},
     path:{primary:bias,condition:bias==="HAUSSIER"?"Maintien au-dessus du dernier support M5 puis clôture M15 confirmant la structure.":bias==="BAISSIER"?"Maintien sous la dernière résistance M5 puis clôture M15 confirmant la structure.":"Attendre une cassure M5 suivie d'une confirmation M15.",invalidation:bias==="HAUSSIER"?(lower!==null?"Clôture M5 sous "+lower:"Perte du support M5"):bias==="BAISSIER"?(upper!==null?"Clôture M5 au-dessus de "+upper:"Reprise de la résistance M5"):"Réintégration du range après une fausse cassure.",alternative:bias==="HAUSSIER"?"Un rejet des résistances et une perte du support M5 imposent de réévaluer le biais.":bias==="BAISSIER"?"Un balayage des creux suivi d'une reprise M5 impose de réévaluer le biais.":"Conserver les deux directions ouvertes tant que le range tient."},
     nextWatch,blockers,
