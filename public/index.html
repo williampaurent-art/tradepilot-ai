@@ -1279,7 +1279,7 @@ function renderFastCockpit(d){
  putFast("fastM5Time",candle.openTime!=null&&candle.closeTime!=null?local(candle.openTime)+" → "+local(candle.closeTime):"—");
  putFast("fastM5TimeState",candle.openTime!=null?"Ouverture → clôture · heure locale":"Horaire indisponible · flux M5/live à vérifier");
  putFast("fastM5Target",target.price!=null?fmt(target.price):"NON CALCULÉ");
- putFast("fastM5Direction",target.price!=null?(target.direction==="HAUSSIER"?"Biais haussier":target.direction==="BAISSIER"?"Biais baissier":"Biais neutre · faible avantage"):"Pas de projection sans cotation fraîche et ATR valide");
+ putFast("fastM5Direction",target.price!=null?(target.direction==="HAUSSIER"?"Biais haussier":target.direction==="BAISSIER"?"Biais baissier":"Biais neutre · faible avantage"):(target.unavailableReason||"Projection indisponible : contrôles de cotation, ATR et biais directionnel à vérifier."));
  putFast("fastM5Range",target.range?fmt(target.range.low)+" – "+fmt(target.range.high):"—");
  putFast("fastM5Reference",f.reference?.lastClosedM5!=null?fmt(f.reference.lastClosedM5):"—");
  putFast("fastM5Basis","Score "+(f.evidenceScore??"—")+"/100 · consensus "+(f.directionalConsensus??f.directionalEdge??"—")+"% · "+(target.basis||"projection indicative"));
@@ -1332,7 +1332,7 @@ function renderM5Forecast(data){
   ?"Bougie anticipée : "+localTime(candle.openTime)+" → "+localTime(candle.closeTime)
   :"Horaire de la prochaine bougie indisponible : données M5 ou cotation live insuffisantes.";
  if(priceEl)priceEl.textContent=target.price!=null?fmt(target.price):"AUCUNE CIBLE VALIDÉE";
- if(rangeEl)rangeEl.textContent=target.price!=null?"Zone estimée : "+(target.range?fmt(target.range.low)+" – "+fmt(target.range.high):"non disponible")+" · "+(target.direction==="HAUSSIER"?"hausse":target.direction==="BAISSIER"?"baisse":"neutre"):"Oracle attend un biais directionnel exploitable.";
+ if(rangeEl)rangeEl.textContent=target.price!=null?"Zone estimée : "+(target.range?fmt(target.range.low)+" – "+fmt(target.range.high):"non disponible")+" · "+(target.direction==="HAUSSIER"?"hausse":target.direction==="BAISSIER"?"baisse":"neutre"):(target.unavailableReason||"Projection indisponible : contrôles de cotation, ATR et biais directionnel à vérifier.");
  const oracle=data?.oracleForecast,oracleScenarios=oracle?.scenarios||[],best=[...oracleScenarios].sort((a,b)=>(Number(b.rankScore)||0)-(Number(a.rankScore)||0))[0];
  const spot=$("m5SpotPrice");if(spot)spot.textContent=data?.market?.price!=null?fmt(data.market.price):"Cotation actuelle indisponible";
  const oracleTarget=$("m5OracleTarget");if(oracleTarget){const value=best?.targetPrice??best?.referenceTarget??null;oracleTarget.textContent=value!=null?fmt(value)+(best?.targetZone?" · zone "+fmt(best.targetZone.low)+" – "+fmt(best.targetZone.high):""):"Aucun objectif structurel validé";}
