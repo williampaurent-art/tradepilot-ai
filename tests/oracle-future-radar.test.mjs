@@ -140,3 +140,29 @@ test("does not invent divergence when pivot evidence is unavailable",()=>{
   assert.equal(result.exhaustionRadar.direction,"NEUTRE");
   assert.equal(result.exhaustionRadar.divergenceCount,0);
 });
+
+
+test("surfaces a liquidity sweep as an early reversal watch without overstating confirmation",()=>{
+  const reversalHunter={direction:"HAUSSIER",stage:"SWEEP_REINTEGRE_A_SURVEILLER",score:64,event:{type:"SELL_SIDE_SWEEP",timeframe:"M5",level:1998,reclaimConfirmed:true,followThroughConfirmed:false},structureConfirmations:[],interpretation:"Balayage et réintégration détectés."};
+  const result=buildOracleFutureRadar({results,quote,marketOpen:true,dailyVision:vision,liquidityMap:{...liquidity,reversalHunter}});
+  assert.equal(result.liquidityReversalRadar.direction,"HAUSSIER");
+  assert.equal(result.liquidityReversalRadar.level,1998);
+  assert.equal(result.liquidityReversalRadar.reclaimConfirmed,true);
+  assert.equal(result.liquidityReversalRadar.stage,"SWEEP_REINTEGRE_A_SURVEILLER");
+  assert.match(result.nextWatch,/rejet précoce à surveiller/i);
+  assert.equal(result.liveTrading,false);
+});
+
+test("prioritizes follow-through and structural confirmation after a liquidity sweep",()=>{
+  const reversalHunter={direction:"BAISSIER",stage:"CHOCH_BOS_CONFIRME",score:88,event:{type:"BUY_SIDE_SWEEP",timeframe:"M15",level:2010,reclaimConfirmed:true,followThroughConfirmed:true},structureConfirmations:["M15","H1"],interpretation:"Confirmation structurelle."};
+  const result=buildOracleFutureRadar({results,quote,marketOpen:true,dailyVision:vision,liquidityMap:{...liquidity,reversalHunter}});
+  assert.equal(result.liquidityReversalRadar.direction,"BAISSIER");
+  assert.deepEqual(result.liquidityReversalRadar.structureConfirmations,["M15","H1"]);
+  assert.match(result.nextWatch,/CHOCH\/BOS/i);
+});
+
+test("does not invent a liquidity reversal when no reversal hunter evidence exists",()=>{
+  const result=buildOracleFutureRadar({results,quote,marketOpen:true,dailyVision:vision,liquidityMap:liquidity});
+  assert.equal(result.liquidityReversalRadar.direction,"NEUTRE");
+  assert.equal(result.liquidityReversalRadar.stage,"AUCUN_SWEEP_RECENT");
+});
