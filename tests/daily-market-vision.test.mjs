@@ -102,7 +102,7 @@ test("daily vision does not infer a reversal from missing liquidity evidence",()
     results,quote:{mid:2010,quoteAgeSeconds:2},marketOpen:true,
     calendar:{riskLevel:"FAIBLE",stale:false},liquidityMap:{},now:1800000000000
   });
-  assert.equal(vision.regimeTransition.status,"AUCUN_RETournEMENT_CONVERGENT");
+  assert.equal(vision.regimeTransition.status,"AUCUN_RETOURNEMENT_CONVERGENT");
   assert.equal(vision.regimeTransition.direction,"NEUTRE");
   assert.equal(vision.regimeTransition.confirmed,false);
 });
