@@ -59,3 +59,50 @@ test("daily vision treats stale event context as unknown rather than inventing e
   const vision=buildDailyMarketVision({results,quote:{mid:2000,quoteAgeSeconds:3},marketOpen:true,calendar:{riskLevel:"FENETRE_ANNONCE",stale:true}});
   assert.equal(vision.blockers.includes("Fenêtre d'annonce économique active"),false);
 });
+
+test("daily vision distinguishes a confirmed structural reversal from the existing trend bias",()=>{
+  const results=["M5","M15","H1","H4","D1"].map(tf=>frame(tf,"BAISSIER"));
+  const liquidityMap={reversalHunter:{
+    direction:"HAUSSIER",stage:"CHOCH_BOS_CONFIRME",score:82,
+    structureConfirmations:["M5","M15"]
+  }};
+  const vision=buildDailyMarketVision({
+    results,quote:{mid:2010,quoteAgeSeconds:2},marketOpen:true,
+    calendar:{riskLevel:"FAIBLE",stale:false},liquidityMap,now:1800000000000
+  });
+  assert.equal(vision.bias,"BAISSIER");
+  assert.equal(vision.phase,"RETOURNEMENT_STRUCTUREL_CONFIRME");
+  assert.equal(vision.regimeTransition.status,"CONFIRME");
+  assert.equal(vision.regimeTransition.direction,"HAUSSIER");
+  assert.equal(vision.regimeTransition.confirmed,true);
+  assert.equal(vision.regimeTransition.conflictsWithCurrentBias,true);
+  assert.deepEqual(vision.regimeTransition.confirmationTimeframes,["M5","M15"]);
+});
+
+test("daily vision labels a liquidity reclaim without BOS/CHOCH as early and unconfirmed",()=>{
+  const results=["M5","M15","H1","H4","D1"].map(tf=>frame(tf,"HAUSSIER"));
+  const liquidityMap={reversalHunter:{
+    direction:"BAISSIER",stage:"REINTEGRATION_AVEC_DISPLACEMENT",score:67,
+    structureConfirmations:[]
+  }};
+  const vision=buildDailyMarketVision({
+    results,quote:{mid:2010,quoteAgeSeconds:2},marketOpen:true,
+    calendar:{riskLevel:"FAIBLE",stale:false},liquidityMap,now:1800000000000
+  });
+  assert.equal(vision.bias,"HAUSSIER");
+  assert.equal(vision.phase,"RETOURNEMENT_PRECOCE_A_CONFIRMER");
+  assert.equal(vision.regimeTransition.status,"PRECOCE_A_CONFIRMER");
+  assert.equal(vision.regimeTransition.confirmed,false);
+  assert.equal(vision.regimeTransition.conflictsWithCurrentBias,false);
+});
+
+test("daily vision does not infer a reversal from missing liquidity evidence",()=>{
+  const results=["M5","M15","H1","H4","D1"].map(tf=>frame(tf,"HAUSSIER"));
+  const vision=buildDailyMarketVision({
+    results,quote:{mid:2010,quoteAgeSeconds:2},marketOpen:true,
+    calendar:{riskLevel:"FAIBLE",stale:false},liquidityMap:{},now:1800000000000
+  });
+  assert.equal(vision.regimeTransition.status,"AUCUN_RETOURNEMENT_CONVERGENT");
+  assert.equal(vision.regimeTransition.direction,"NEUTRE");
+  assert.equal(vision.regimeTransition.confirmed,false);
+});
