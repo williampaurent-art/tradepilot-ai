@@ -71,3 +71,15 @@ test("exposes timeframe clocks without inventing missing candles",()=>{
   assert.equal(result.nextM5.status,"HORLOGE_NON_VALIDEE");
   assert.equal(result.liveTrading,false);
 });
+
+test("caps correlated reversal evidence from one timeframe",()=>{
+  const m1=frame("M1",60000,"BAISSIER",{direction:"HAUSSIER",stage:"RETOURNEMENT_CONFIRME"});
+  m1.analysis.structure.choch="CHOCH_HAUSSIER";
+  m1.analysis.structure.bullishDivergence=true;
+  m1.analysis.liquidity.sweep="SELL_SIDE_LOW";
+  const result=buildOracleIntelligence({results:[m1],quote:{quoteAgeSeconds:2},marketOpen:true,now:base+60000});
+  assert.equal(result.reversalRadar.independentSources,1);
+  assert.equal(result.reversalRadar.evidenceScore,25);
+  assert.equal(result.reversalRadar.status,"SIGNES_ISOLES");
+  assert.equal(result.reversalRadar.direction,"NEUTRE");
+});
