@@ -53,11 +53,10 @@ test("reports a closed-candle range break without claiming a prediction",()=>{
 test("detects an early bullish acceleration before the range breakout",()=>{
   const m5=frame("M5",300000,base);
   const candles=m5.analysis.candles;
-  const basePrice=candles.at(-4).close;
   candles.splice(-3,3,
-    {time:base+41*300000,open:basePrice,high:basePrice+1.1,low:basePrice-.1,close:basePrice+.9},
-    {time:base+42*300000,open:basePrice+.9,high:basePrice+2.2,low:basePrice+.8,close:basePrice+2.0},
-    {time:base+43*300000,open:basePrice+2.0,high:basePrice+3.4,low:basePrice+1.9,close:basePrice+3.2}
+    {time:base+41*300000,open:2000,high:2001.6,low:1999.2,close:2001.4},
+    {time:base+42*300000,open:2001.4,high:2003,low:2000.6,close:2002.8},
+    {time:base+43*300000,open:2002.8,high:2004.4,low:2002,close:2004.2}
   );
   const rows=[m5,frame("M15",900000,base),frame("H1",3600000,base),frame("H4",14400000,base)];
   const result=buildOracleFutureRadar({results:rows,quote,marketOpen:true,dailyVision:vision});
