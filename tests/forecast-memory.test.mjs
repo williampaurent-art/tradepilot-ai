@@ -93,6 +93,27 @@ test("evaluates matured forecasts at 15m, 60m and 4h and scores every scenario",
   assert.equal(JSON.parse(scenarioJson).length,3);
 });
 
+test("does not score an outcome when the first available candle is too late",async()=>{
+  const anchor=baseTime;
+  const pending=[{
+    forecast_id:"XAUUSD:late",anchor_time_ms:anchor,anchor_price:2000,
+    neutral_threshold:0.15,predicted_direction:"HAUSSIER",
+    scenarios_json:JSON.stringify(vision.scenarios),votes_json:"[]",horizon_minutes:15
+  }];
+  // Target is anchor + 15m. The first available close is anchor + 30m:
+  // a 15m delay, greater than the M5 observation tolerance of 5m.
+  const bars=[
+    candle(anchor+20*60_000,2001),
+    candle(anchor+25*60_000,2002)
+  ];
+  const DB=fakeDb({pending});
+  const result=await updateForecastMemory({DB},{...vision,status:"OBSERVATION_SEULEMENT"},[{
+    timeframe:"M5",ok:true,analysis:{dataQuality:{ok:true},candles:bars}
+  }]);
+  assert.equal(result.evaluated,0);
+  assert.equal(DB.calls.some(x=>x.sql.includes("INSERT OR IGNORE INTO market_vision_horizon_outcomes")),false);
+});
+
 test("performance reports neutral counts and four-hour sample",async()=>{
   const DB=fakeDb();
   const result=await readForecastPerformance({DB});
