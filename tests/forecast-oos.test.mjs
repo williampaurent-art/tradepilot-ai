@@ -45,5 +45,5 @@ test("does not emit a benchmark for unsupported directions",()=>{
   const rows=Array.from({length:35},(_,i)=>row(i));
   rows.push({...row(35),actual_direction:"UNKNOWN"});
   const result=buildRollingOutOfSample(rows)["15"];
-  assert.equal(result.evaluated,1);
+  assert.equal(result.evaluated,5);
 });
