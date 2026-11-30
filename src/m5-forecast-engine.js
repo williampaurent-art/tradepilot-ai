@@ -109,6 +109,15 @@ export function forecastNextM5({ results=[], quote=null, marketOpen=null, calend
   const projectionAnchor=liveReference&&finite(quote?.mid)?quote.mid:null;
   const targetPrice=finite(projectionAnchor)&&finite(targetDistance)?projectionAnchor+targetDistance:null;
   const targetBand=finite(targetPrice)&&finite(atr)?{low:targetPrice-atr*0.25,high:targetPrice+atr*0.25}:null;
+  const projectionUnavailableReason = !liveReference
+    ? "Cotation live absente, fermée ou trop ancienne : projection suspendue."
+    : !finite(quote?.mid) || quote.mid <= 0
+      ? "Prix spot live indisponible : projection suspendue."
+      : !finite(atr) || atr <= 0
+        ? "ATR(14) M5 indisponible ou invalide : amplitude non calculable."
+        : status !== "BIAIS_DIRECTIONNEL"
+          ? "Pas de biais directionnel suffisamment confirmé : consensus descriptif, cible non validée."
+          : null;
   return {
     version:"m5-forecast-v1",horizon:"PROCHAINE_BOUGIE_M5",generatedAt,
     status,direction:status==="BIAIS_DIRECTIONNEL"?direction:"NEUTRE",
@@ -118,7 +127,7 @@ export function forecastNextM5({ results=[], quote=null, marketOpen=null, calend
     scenarios:{bullishScore:Math.round(clamp(50+raw/4,0,100)),bearishScore:Math.round(clamp(50-raw/4,0,100)),neutralScore:Math.round((1-edge)*100)},
     reference:{liveSpot:finite(quote?.mid)?quote.mid:null,lastClosedM5:last?.close??null,lastClosedM5OpenTime:lastOpenMs,lastClosedM5CloseTime:lastOpenMs===null?null:lastOpenMs+intervalMs,atr14:finite(atr)?atr:null},
     targetCandle:{timeframe:"M5",openTime:targetOpenMs,closeTime:targetCloseMs,currentOpenTime:currentOpenMs,currentCloseTime:currentCloseMs,lastClosedOpenTime:lastOpenMs,lastClosedCloseTime:lastOpenMs===null?null:lastOpenMs+intervalMs,alignmentOffsetMs,status:targetOpenMs!==null?"PROCHAINE_BOUGIE_HORODATEE":"HORAIRE_INDISPONIBLE",basis:"Fenêtres alignées sur l’horodatage des bougies de la source, et non sur une supposition de fuseau horaire."},
-    targetPrice:{direction:targetDirection,price:finite(targetPrice)?Number(targetPrice.toFixed(5)):null,range:targetBand?{low:Number(targetBand.low.toFixed(5)),high:Number(targetBand.high.toFixed(5))}:null,basis:"Projection centrale pondérée par le score directionnel des agents, amplitude plafonnée à ±0,5 × ATR(14) depuis le spot live validé ; fourchette ±0,25 × ATR. La dernière clôture M5 reste affichée comme référence historique. Si le biais est faible, la projection reste neutre. Ce n'est pas une prédiction calibrée ni une cible de liquidité."},
+    targetPrice:{direction:targetDirection,price:finite(targetPrice)?Number(targetPrice.toFixed(5)):null,range:targetBand?{low:Number(targetBand.low.toFixed(5)),high:Number(targetBand.high.toFixed(5))}:null,unavailableReason:projectionUnavailableReason,basis:"Projection centrale pondérée par le score directionnel des agents, amplitude plafonnée à ±0,5 × ATR(14) depuis le spot live validé ; fourchette ±0,25 × ATR. La dernière clôture M5 reste affichée comme référence historique. Si le biais est faible, la projection reste neutre. Ce n'est pas une prédiction calibrée ni une cible de liquidité."},
     learning:{status:appliedLearning.length?"ADAPTATION_ACTIVE":learningProfile?.available?"COLLECTE_INSUFFISANTE":"MEMOIRE_INDISPONIBLE",instrument:learningProfile?.instrument||null,method:"Pondération bornée des votes M5 selon la précision directionnelle historique à 15 min, uniquement après 30 évaluations par agent et par actif.",adjustments:appliedLearning},
     agents,blockers:[...(!m1?["M1 indisponible"]:[]),...(!m5?["M5 indisponible"]:[]),...(!m15?["M15 indisponible"]:[]),...(marketOpen!==true?["Marché/cotation live non confirmé"]:[]),...(!guard?.available?["Contrôle spread/fraîcheur/annonce non validé"]:[])],
     disclaimer:"Scores heuristiques, pas des probabilités calibrées. Prévision observationnelle sur bougies clôturées. Aucun ordre réel."
