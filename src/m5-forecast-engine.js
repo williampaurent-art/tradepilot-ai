@@ -64,15 +64,31 @@ export function forecastNextM5({ results=[], quote=null, marketOpen=null, calend
     }
   }
   const directional=agents.filter(a=>a.available&&a.name!=="Volatilité & ATR"&&a.name!=="Macro, spread & fraîcheur");
-  const raw=directional.reduce((n,a)=>n+a.score,0);
-  const totalWeight=directional.reduce((n,a)=>n+Math.abs(a.score),0);
-  const bullish=directional.filter(a=>a.score>0).length, bearish=directional.filter(a=>a.score<0).length;
+  // Collapse overlapping agents into three evidence families before scoring.
+  // Trend & régime and higher-timeframe context reuse the same trend fields;
+  // RSI/MACD/DMI/Bollinger are related momentum/oscillator views; structure,
+  // liquidity and reversal agents often reuse the same recent price action.
+  const familyDefinitions = [
+    { id:"CONTEXTE_TREND", names:["Trend & régime","Contexte multi-timeframe"] },
+    { id:"MOMENTUM", names:["Momentum RSI","MACD & accélération","Pression DMI / ADX","Bandes & oscillateurs"] },
+    { id:"STRUCTURE_LIQUIDITE", names:["Price action M5","Structure BOS / CHOCH","Liquidité & sweeps","Détection retournement"] }
+  ];
+  const familyVotes=familyDefinitions.map(family=>{
+    const members=directional.filter(agent=>family.names.includes(agent.name));
+    const score=members.length?Math.round(members.reduce((sum,agent)=>sum+agent.score,0)/members.length):0;
+    return {family:family.id,score,agents:members.map(agent=>agent.name),availableAgents:members.length};
+  }).filter(family=>family.availableAgents>0);
+  const raw=familyVotes.reduce((sum,family)=>sum+family.score,0);
+  const totalWeight=familyVotes.reduce((sum,family)=>sum+Math.abs(family.score),0);
+  const bullish=familyVotes.filter(family=>family.score>0).length;
+  const bearish=familyVotes.filter(family=>family.score<0).length;
+  const activeFamilies=bullish+bearish;
   const edge=totalWeight?Math.abs(raw)/totalWeight:0;
   const direction=raw>0?"HAUSSIER":raw<0?"BAISSIER":"NEUTRE";
   const guard=agents.find(a=>a.name==="Macro, spread & fraîcheur");
   const enough=!!m1&&!!m5&&!!m15&&directional.filter(a=>a.available).length>=7;
   const ready=enough&&marketOpen===true&&guard?.available===true;
-  const status=!ready?"OBSERVATION_SEULEMENT":edge>=.28&&Math.abs(raw)>=55?"BIAIS_DIRECTIONNEL":"PAS_D_AVANTAGE_NET";
+  const status=!ready?"OBSERVATION_SEULEMENT":activeFamilies>=2&&edge>=.28&&Math.abs(raw)>=55?"BIAIS_DIRECTIONNEL":"PAS_D_AVANTAGE_NET";
   const last=m5?.candles?.at(-1),atr=ind(m5).atr14;
   const generatedAt=new Date(now).toISOString();
   const intervalMs=5*60_000;
@@ -85,8 +101,8 @@ export function forecastNextM5({ results=[], quote=null, marketOpen=null, calend
   const targetCloseMs=targetOpenMs===null?null:targetOpenMs+intervalMs;
   // Continuous score-weighted close projection, never presented as a guaranteed target.
   const normalizedVote=totalWeight>0?clamp(raw/totalWeight,-1,1):0;
-  const targetDirection=status==="BIAIS_DIRECTIONNEL"?direction:(normalizedVote>0.08?"HAUSSIER":normalizedVote< -0.08?"BAISSIER":"NEUTRE");
-  const targetDistance=finite(atr)&&atr>0?atr*0.5*normalizedVote:null;
+  const targetDirection=status==="BIAIS_DIRECTIONNEL"?direction:"NEUTRE";
+  const targetDistance=status==="BIAIS_DIRECTIONNEL"&&finite(atr)&&atr>0?atr*0.5*normalizedVote:null;
   const targetPrice=liveReference&&finite(last?.close)&&finite(targetDistance)?last.close+targetDistance:null;
   const targetBand=finite(targetPrice)&&finite(atr)?{low:targetPrice-atr*0.25,high:targetPrice+atr*0.25}:null;
   return {
@@ -94,6 +110,7 @@ export function forecastNextM5({ results=[], quote=null, marketOpen=null, calend
     status,direction:status==="BIAIS_DIRECTIONNEL"?direction:"NEUTRE",
     evidenceScore:Math.round(clamp(50+raw/4,0,100)),directionalConsensus:Math.round(edge*100),directionalEdge:Math.round(edge*100),
     agentAgreement:{bullish,bearish,active:directional.filter(a=>a.available).length},
+    familyConsensus:{active:activeFamilies,required:2,families:familyVotes,method:"Scores moyens par famille pour éviter le double comptage d'indicateurs corrélés."},
     scenarios:{bullishScore:Math.round(clamp(50+raw/4,0,100)),bearishScore:Math.round(clamp(50-raw/4,0,100)),neutralScore:Math.round((1-edge)*100)},
     reference:{lastClosedM5:last?.close??null,lastClosedM5OpenTime:lastOpenMs,lastClosedM5CloseTime:lastOpenMs===null?null:lastOpenMs+intervalMs,atr14:finite(atr)?atr:null},
     targetCandle:{timeframe:"M5",openTime:targetOpenMs,closeTime:targetCloseMs,currentOpenTime:currentOpenMs,currentCloseTime:currentCloseMs,lastClosedOpenTime:lastOpenMs,lastClosedCloseTime:lastOpenMs===null?null:lastOpenMs+intervalMs,alignmentOffsetMs,status:targetOpenMs!==null?"PROCHAINE_BOUGIE_HORODATEE":"HORAIRE_INDISPONIBLE",basis:"Fenêtres alignées sur l’horodatage des bougies de la source, et non sur une supposition de fuseau horaire."},
