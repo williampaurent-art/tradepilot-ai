@@ -82,3 +82,32 @@ test("fails closed for early momentum when closed-candle history is too short",(
   assert.equal(result.momentumRadar.status,"DONNEES_INSUFFISANTES");
   assert.equal(result.momentumRadar.direction,"NEUTRE");
 });
+
+test("marks an early M5 impulse as countertrend when M15 or H1 disagrees",()=>{
+  const m5=frame("M5",300000,base);
+  const candles=m5.analysis.candles;
+  candles.splice(-3,3,
+    {time:base+41*300000,open:2000,high:2001.6,low:1999.2,close:2001.4},
+    {time:base+42*300000,open:2001.4,high:2003,low:2000.6,close:2002.8},
+    {time:base+43*300000,open:2002.8,high:2004.4,low:2002,close:2004.2}
+  );
+  const rows=[m5,frame("M15",900000,base,"BAISSIER"),frame("H1",3600000,base,"HAUSSIER"),frame("H4",14400000,base)];
+  const result=buildOracleFutureRadar({results:rows,quote,marketOpen:true,dailyVision:vision});
+  assert.equal(result.momentumRadar.status,"ACCELERATION_PRECOCE");
+  assert.equal(result.momentumRadar.direction,"HAUSSIER");
+  assert.equal(result.momentumRadar.context.status,"CONFLIT_MULTI_HORIZON");
+  assert.deepEqual(result.momentumRadar.context.opposedTimeframes,["M15"]);
+  assert.match(result.nextWatch,/contre-tendance/i);
+});
+
+test("shows full higher-timeframe alignment when M15 and H1 support early momentum",()=>{
+  const m5=frame("M5",300000,base);
+  m5.analysis.candles.splice(-3,3,
+    {time:base+41*300000,open:2000,high:2001.6,low:1999.2,close:2001.4},
+    {time:base+42*300000,open:2001.4,high:2003,low:2000.6,close:2002.8},
+    {time:base+43*300000,open:2002.8,high:2004.4,low:2002,close:2004.2}
+  );
+  const result=buildOracleFutureRadar({results:[m5,frame("M15",900000,base,"HAUSSIER"),frame("H1",3600000,base,"HAUSSIER"),frame("H4",14400000,base)],quote,marketOpen:true,dailyVision:vision});
+  assert.equal(result.momentumRadar.context.status,"ALIGNE_M15_H1");
+  assert.deepEqual(result.momentumRadar.context.alignedTimeframes,["M15","H1"]);
+});
