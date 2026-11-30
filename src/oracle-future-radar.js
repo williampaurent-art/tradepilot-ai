@@ -245,25 +245,28 @@ export function buildOracleFutureRadar({results=[],quote=null,marketOpen=null,da
   const compression=vol.state==="COMPRESSION";
   const expansion=vol.state==="EXPANSION";
   const scenarioStatus=blockers.length?"OBSERVATION_SEULEMENT":"SCENARIOS_CONDITIONNELS";
-  const nextWatch=sweepReversal.status==="SWEEP_ET_STRUCTURE_CONFIRMES"
-    ? "Balayage "+sweepReversal.direction.toLowerCase()+" confirmé par BOS/CHOCH "+(sweepReversal.structureConfirmations.join("/")||"") : " : surveiller un retest propre du niveau "+(sweepReversal.level??"balayé")+", sans poursuivre le prix."
-    : sweepReversal.status==="SWEEP_REINTEGRE_A_CONFIRMER"
-      ? "Balayage "+sweepReversal.direction.toLowerCase()+" réintégré sur "+(sweepReversal.timeframe||"unité inconnue")+" : attendre BOS/CHOCH avant de privilégier un retournement."
-  : breakout.state==="CASSURE_EN_CLOTURE"
-    ? "Cassure M5 clôturée détectée : attendre un retest ou une confirmation M15, sans poursuivre le prix."
-    : momentum.status==="ACCELERATION_PRECOCE"&&momentum.context.status==="CONFLIT_MULTI_HORIZON"
-      ? "Accélération M5 contre une unité supérieure : traiter comme contre-tendance et attendre une confirmation M15/H1."
-      : momentum.status==="ACCELERATION_PRECOCE"
-        ? "Accélération "+momentum.direction.toLowerCase()+" détectée avant cassure confirmée : surveiller le range M5 et attendre une clôture de validation."
-        : momentum.status==="IMPULSION_CLOTUREE"&&momentum.context.status==="CONFLIT_MULTI_HORIZON"
-          ? "Impulsion M5 contre une unité supérieure : risque de contre-tendance, attendre une confirmation avant toute décision."
-          : momentum.status==="IMPULSION_CLOTUREE"
-            ? "Impulsion "+momentum.direction.toLowerCase()+" validée en clôture : surveiller le retest, éviter de poursuivre le mouvement."
-      : compression
-      ? "Volatilité contractée : surveiller une sortie de range M5 puis sa tenue en clôture."
-      : expansion
-        ? "Expansion de volatilité : éviter de poursuivre une bougie étendue ; attendre stabilisation et retest."
-        : "Attendre une clôture M5 hors du range récent, puis vérifier l'alignement M15/H1.";
+  let nextWatch;
+  if(sweepReversal.status==="SWEEP_ET_STRUCTURE_CONFIRMES") {
+    nextWatch="Balayage "+sweepReversal.direction.toLowerCase()+" confirmé par BOS/CHOCH "+(sweepReversal.structureConfirmations.join("/")||"") : " : surveiller un retest propre du niveau "+(sweepReversal.level??"balayé")+", sans poursuivre le prix.";
+  } else if(sweepReversal.status==="SWEEP_REINTEGRE_A_CONFIRMER") {
+    nextWatch="Balayage "+sweepReversal.direction.toLowerCase()+" réintégré sur "+(sweepReversal.timeframe||"unité inconnue")+" : attendre BOS/CHOCH avant de privilégier un retournement.";
+  } else if(breakout.state==="CASSURE_EN_CLOTURE") {
+    nextWatch="Cassure M5 clôturée détectée : attendre un retest ou une confirmation M15, sans poursuivre le prix.";
+  } else if(momentum.status==="ACCELERATION_PRECOCE"&&momentum.context.status==="CONFLIT_MULTI_HORIZON") {
+    nextWatch="Accélération M5 contre une unité supérieure : traiter comme contre-tendance et attendre une confirmation M15/H1.";
+  } else if(momentum.status==="ACCELERATION_PRECOCE") {
+    nextWatch="Accélération "+momentum.direction.toLowerCase()+" détectée avant cassure confirmée : surveiller le range M5 et attendre une clôture de validation.";
+  } else if(momentum.status==="IMPULSION_CLOTUREE"&&momentum.context.status==="CONFLIT_MULTI_HORIZON") {
+    nextWatch="Impulsion M5 contre une unité supérieure : risque de contre-tendance, attendre une confirmation avant toute décision.";
+  } else if(momentum.status==="IMPULSION_CLOTUREE") {
+    nextWatch="Impulsion "+momentum.direction.toLowerCase()+" validée en clôture : surveiller le retest, éviter de poursuivre le mouvement.";
+  } else if(compression) {
+    nextWatch="Volatilité contractée : surveiller une sortie de range M5 puis sa tenue en clôture.";
+  } else if(expansion) {
+    nextWatch="Expansion de volatilité : éviter de poursuivre une bougie étendue ; attendre stabilisation et retest.";
+  } else {
+    nextWatch="Attendre une clôture M5 hors du range récent, puis vérifier l'alignement M15/H1.";
+  }
   return {
     version:"oracle-future-radar-v1",instrument,generatedAt:new Date(now).toISOString(),
     status:scenarioStatus,referencePrice:finite(price)?round(price):null,
