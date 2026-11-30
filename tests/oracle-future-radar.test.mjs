@@ -143,8 +143,8 @@ test("does not invent divergence when pivot evidence is unavailable",()=>{
 
 
 test("surfaces a liquidity sweep as an early reversal watch without overstating confirmation",()=>{
-  const reversalHunter={direction:"HAUSSIER",stage:"SWEEP_REINTEGRE_A_SURVEILLER",score:64,event:{type:"SELL_SIDE_SWEEP",timeframe:"M5",level:1998,reclaimConfirmed:true,followThroughConfirmed:false},structureConfirmations:[],interpretation:"Balayage et réintégration détectés."};
-  const result=buildOracleFutureRadar({results,quote,marketOpen:true,dailyVision:vision,liquidityMap:{...liquidity,reversalHunter}});
+  const reversalHunter={direction:"HAUSSIER",stage:"SWEEP_REINTEGRE_A_SURVEILLER",score:64,event:{type:"SELL_SIDE_SWEEP",timeframe:"M5",level:1998,candleTime:base+39*300000,reclaimConfirmed:true,followThroughConfirmed:false},structureConfirmations:[],interpretation:"Balayage et réintégration détectés."};
+  const result=buildOracleFutureRadar({results,quote,marketOpen:true,dailyVision:vision,liquidityMap:{...liquidity,reversalHunter},now:base+40*300000});
   assert.equal(result.liquidityReversalRadar.direction,"HAUSSIER");
   assert.equal(result.liquidityReversalRadar.level,1998);
   assert.equal(result.liquidityReversalRadar.reclaimConfirmed,true);
@@ -154,8 +154,8 @@ test("surfaces a liquidity sweep as an early reversal watch without overstating 
 });
 
 test("prioritizes follow-through and structural confirmation after a liquidity sweep",()=>{
-  const reversalHunter={direction:"BAISSIER",stage:"CHOCH_BOS_CONFIRME",score:88,event:{type:"BUY_SIDE_SWEEP",timeframe:"M15",level:2010,reclaimConfirmed:true,followThroughConfirmed:true},structureConfirmations:["M15","H1"],interpretation:"Confirmation structurelle."};
-  const result=buildOracleFutureRadar({results,quote,marketOpen:true,dailyVision:vision,liquidityMap:{...liquidity,reversalHunter}});
+  const reversalHunter={direction:"BAISSIER",stage:"CHOCH_BOS_CONFIRME",score:88,event:{type:"BUY_SIDE_SWEEP",timeframe:"M15",level:2010,candleTime:base+39*300000,reclaimConfirmed:true,followThroughConfirmed:true},structureConfirmations:["M15","H1"],interpretation:"Confirmation structurelle."};
+  const result=buildOracleFutureRadar({results,quote,marketOpen:true,dailyVision:vision,liquidityMap:{...liquidity,reversalHunter},now:base+40*300000});
   assert.equal(result.liquidityReversalRadar.direction,"BAISSIER");
   assert.deepEqual(result.liquidityReversalRadar.structureConfirmations,["M15","H1"]);
   assert.match(result.nextWatch,/CHOCH\/BOS/i);
@@ -165,4 +165,27 @@ test("does not invent a liquidity reversal when no reversal hunter evidence exis
   const result=buildOracleFutureRadar({results,quote,marketOpen:true,dailyVision:vision,liquidityMap:liquidity});
   assert.equal(result.liquidityReversalRadar.direction,"NEUTRE");
   assert.equal(result.liquidityReversalRadar.stage,"AUCUN_SWEEP_RECENT");
+});
+
+
+test("ignores an old liquidity sweep instead of presenting it as a live reversal",()=>{
+  const reversalHunter={direction:"HAUSSIER",stage:"CHOCH_BOS_CONFIRME",score:90,
+    event:{type:"SELL_SIDE_SWEEP",timeframe:"M5",level:1998,candleTime:base,reclaimConfirmed:true,followThroughConfirmed:true},
+    structureConfirmations:["M15","H1"],interpretation:"Ancien balayage."};
+  const result=buildOracleFutureRadar({results,quote,marketOpen:true,dailyVision:vision,
+    liquidityMap:{...liquidity,reversalHunter},now:base+4*60*60*1000});
+  assert.equal(result.liquidityReversalRadar.direction,"NEUTRE");
+  assert.equal(result.liquidityReversalRadar.stage,"SWEEP_TROP_ANCIEN");
+  assert.equal(result.liquidityReversalRadar.stale,true);
+  assert.match(result.liquidityReversalRadar.interpretation,/trop ancien/i);
+});
+
+test("fails closed when a reversal event has no timestamp or supported timeframe",()=>{
+  const reversalHunter={direction:"BAISSIER",stage:"CHOCH_BOS_CONFIRME",score:90,
+    event:{type:"BUY_SIDE_SWEEP",timeframe:"UNKNOWN",level:2010,reclaimConfirmed:true,followThroughConfirmed:true},
+    structureConfirmations:["M15","H1"]};
+  const result=buildOracleFutureRadar({results,quote,marketOpen:true,dailyVision:vision,
+    liquidityMap:{...liquidity,reversalHunter},now:base+40*300000});
+  assert.equal(result.liquidityReversalRadar.direction,"NEUTRE");
+  assert.equal(result.liquidityReversalRadar.stale,true);
 });
