@@ -1207,7 +1207,13 @@ function renderDailyMarketVision(data){
  if(path)path.innerHTML=(v.path||[]).map((step,i)=>'<div class="daily-vision-step">'+(i+1)+'. '+esc(step)+'</div>').join("");
  const levels=v.levels||{};
  const levelText=levels.h1High!=null&&levels.h1Low!=null?"Range H1 récent : "+fmt(levels.h1Low)+" – "+fmt(levels.h1High)+(levels.h1RangePositionPercent!=null?" · position "+levels.h1RangePositionPercent+"%":""):"Niveaux H1 indisponibles";
- put("dailyVisionMeta",levelText+" · "+(v.blockers||[]).slice(0,2).join(" · ")+" · "+(v.revisionPolicy||"Révision continue."));
+ const transition=v.regimeTransition||{};
+ const transitionText=transition.status==="CONFIRME"
+  ?"RETOURNEMENT STRUCTUREL CONFIRMÉ · "+transition.direction+(transition.conflictsWithCurrentBias?" · CONTRAIRE AU BIAIS ACTUEL":"")+" · "+(transition.confirmationTimeframes||[]).join("/")
+  :transition.status==="PRECOCE_A_CONFIRMER"
+   ?"RETOURNEMENT PRÉCOCE À CONFIRMER · "+transition.direction+" · pas encore de BOS/CHOCH confirmé"
+   :"Aucun retournement structurel convergent.";
+ put("dailyVisionMeta",levelText+" · "+transitionText+" · "+(v.blockers||[]).slice(0,2).join(" · ")+" · "+(v.revisionPolicy||"Révision continue."));
 }
 function renderOracleIntelligence(data){
  const root=$("oracleIntelligencePanel");if(!root)return;
