@@ -201,8 +201,8 @@ export function buildOracleFutureRadar({results=[],quote=null,marketOpen=null,da
   const breakout=rangeBreak(m5);
   const momentum=earlyMomentum(m5);
   const exhaustion=exhaustionRadar(m5,m15,h1);
-  const sweepReversal=sweepReversalRadar(liquidityMap,dailyVision,bias,now);
   const bias=dailyVision?.status==="OBSERVATION_SEULEMENT"?"NEUTRE":dailyVision?.bias||"NEUTRE";
+  const sweepReversal=sweepReversalRadar(liquidityMap,dailyVision,bias,now);
   const higherTimeframeContext=["M15","H1"].map(tf=>({
     timeframe:tf,direction:frameOf(results,tf)?.trend?.direction||"INDISPONIBLE"
   }));
