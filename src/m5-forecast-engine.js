@@ -83,7 +83,11 @@ export function forecastNextM5({ results=[], quote=null, marketOpen=null, calend
   const bullish=familyVotes.filter(family=>family.score>0).length;
   const bearish=familyVotes.filter(family=>family.score<0).length;
   const activeFamilies=bullish+bearish;
+  // Keep directional family agreement separate from score coherence.
+  // Agreement answers "how many independent families point the same way?";
+  // coherence answers "how concentrated are their score magnitudes?".
   const edge=totalWeight?Math.abs(raw)/totalWeight:0;
+  const familyConsensus=activeFamilies?Math.max(bullish,bearish)/activeFamilies:0;
   const direction=raw>0?"HAUSSIER":raw<0?"BAISSIER":"NEUTRE";
   const guard=agents.find(a=>a.name==="Macro, spread & fraîcheur");
   const enough=!!m1&&!!m5&&!!m15&&directional.filter(a=>a.available).length>=7;
@@ -121,7 +125,7 @@ export function forecastNextM5({ results=[], quote=null, marketOpen=null, calend
   return {
     version:"m5-forecast-v1",horizon:"PROCHAINE_BOUGIE_M5",generatedAt,
     status,direction:status==="BIAIS_DIRECTIONNEL"?direction:"NEUTRE",
-    evidenceScore:Math.round(clamp(50+raw/4,0,100)),directionalConsensus:Math.round(edge*100),directionalEdge:Math.round(edge*100),
+    evidenceScore:Math.round(clamp(50+raw/4,0,100)),directionalConsensus:Math.round(familyConsensus*100),directionalCoherence:Math.round(edge*100),directionalEdge:Math.round(edge*100),
     agentAgreement:{bullish,bearish,active:directional.filter(a=>a.available).length},
     familyConsensus:{active:activeFamilies,required:2,families:familyVotes,method:"Scores moyens par famille pour éviter le double comptage d'indicateurs corrélés."},
     scenarios:{bullishScore:Math.round(clamp(50+raw/4,0,100)),bearishScore:Math.round(clamp(50-raw/4,0,100)),neutralScore:Math.round((1-edge)*100)},

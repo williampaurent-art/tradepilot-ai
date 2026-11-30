@@ -1268,7 +1268,7 @@ function renderFastCockpit(d){
  putFast("fastForecastMeta",f.status==="BIAIS_DIRECTIONNEL"?"Scénario dominant calculé sur la dernière bougie M5 clôturée. Ce n’est pas un ordre.":(f.blockers||[]).slice(0,2).join(" · ")||"Aucun avantage directionnel suffisant pour l’instant.");
  if(call)call.className="fast-call "+(f.status==="BIAIS_DIRECTIONNEL"?(dir==="HAUSSIER"?"bull":"bear"):"neutral");
  putFast("fastEvidence",f.evidenceScore!=null?f.evidenceScore+"/100":"—");
- putFast("fastEdge",(f.directionalConsensus??f.directionalEdge)!=null?(f.directionalConsensus??f.directionalEdge)+"%":"—");
+ putFast("fastEdge",(f.directionalConsensus??"—")+"%");
  putFast("fastAgents",(f.agents||[]).filter(a=>a.available===true).length+"/12");
  const tf=Object.fromEntries(frames.map(x=>[x.timeframe,x]));
  const label=x=>x?.ok&&x.analysis?.dataQuality?.ok?x.analysis.trend?.direction||"NEUTRE":"—";
@@ -1282,7 +1282,7 @@ function renderFastCockpit(d){
  putFast("fastM5Direction",target.price!=null?(target.direction==="HAUSSIER"?"Biais haussier":target.direction==="BAISSIER"?"Biais baissier":"Biais neutre · faible avantage"):(target.unavailableReason||"Projection indisponible : contrôles de cotation, ATR et biais directionnel à vérifier."));
  putFast("fastM5Range",target.range?fmt(target.range.low)+" – "+fmt(target.range.high):"—");
  putFast("fastM5Reference",f.reference?.lastClosedM5!=null?fmt(f.reference.lastClosedM5):"—");
- putFast("fastM5Basis","Score "+(f.evidenceScore??"—")+"/100 · consensus "+(f.directionalConsensus??f.directionalEdge??"—")+"% · "+(target.basis||"projection indicative"));
+ putFast("fastM5Basis","Score "+(f.evidenceScore??"—")+"/100 · accord familles "+(f.directionalConsensus??"—")+"% · cohérence "+(f.directionalCoherence??f.directionalEdge??"—")+"% · "+(target.basis||"projection indicative"));
 }
 function renderScalpingRadar(data){
  const root=$("fastRadarItems"),status=$("fastRadarStatus"),f=data?.nextM5Forecast;
@@ -1319,7 +1319,7 @@ function renderM5Forecast(data){
  direction.className="m5-direction "+(dir==="HAUSSIER"?"bull":dir==="BAISSIER"?"bear":"neutral");
  $("m5Status").textContent=statusLabels[f.status]||f.status||"Statut indisponible";
  $("m5Evidence").textContent=f.evidenceScore!=null?f.evidenceScore+"/100":"—";
- $("m5Edge").textContent=(f.directionalConsensus??f.directionalEdge)!=null?(f.directionalConsensus??f.directionalEdge)+"%":"—";
+ $("m5Edge").textContent=(f.directionalConsensus??"—")+"%";
  $("m5Agreement").textContent=(f.agents||[]).filter(a=>a.available===true).length+"/12";
  const scenarios=[["Bull",f.scenarios?.bullishScore],["Bear",f.scenarios?.bearishScore],["Neutral",f.scenarios?.neutralScore]];
  for(const [key,val] of scenarios){const id=key==="Bull"?"m5Bull":key==="Bear"?"m5Bear":"m5Neutral";const bar=$(id+"Bar");$(id).textContent=val!=null?val+"/100":"—";if(bar)bar.style.width=Math.max(0,Math.min(100,Number(val)||0))+"%";}
