@@ -133,6 +133,50 @@ function exhaustionRadar(m5,m15,h1) {
   };
 }
 
+function sweepReversalRadar(liquidityMap,dailyVision,bias,now) {
+  const hunter=liquidityMap?.reversalHunter||dailyVision?.regimeTransition||{};
+  const event=hunter.event||null;
+  const direction=["HAUSSIER","BAISSIER"].includes(hunter.direction)?hunter.direction:
+    ["HAUSSIER","BAISSIER"].includes(dailyVision?.regimeTransition?.direction)?dailyVision.regimeTransition.direction:"NEUTRE";
+  const stage=String(hunter.stage||dailyVision?.regimeTransition?.stage||"AUCUN_SWEEP_RECENT");
+  const confirmations=Array.isArray(hunter.structureConfirmations)?hunter.structureConfirmations:
+    Array.isArray(dailyVision?.regimeTransition?.confirmationTimeframes)?dailyVision.regimeTransition.confirmationTimeframes:[];
+  const confirmed=stage==="CHOCH_BOS_CONFIRME"&&confirmations.length>0&&direction!=="NEUTRE";
+  const early=direction!=="NEUTRE"&&[
+    "REINTEGRATION_AVEC_FOLLOW_THROUGH",
+    "REINTEGRATION_AVEC_DISPLACEMENT",
+    "SWEEP_REINTEGRE_A_SURVEILLER"
+  ].includes(stage);
+  const eventTime=finite(event?.candleTime)?event.candleTime:null;
+  const ageMinutes=eventTime===null?null:Math.max(0,Math.round((now-eventTime)/60000));
+  const tf=event?.timeframe||null;
+  const maxAge=tf==="M5"?90:tf==="M15"?240:tf==="H1"?720:tf==="H4"?1440:360;
+  const fresh=ageMinutes===null||ageMinutes<=maxAge;
+  const valid= fresh&&(confirmed||early);
+  const conflictsWithBias=valid&&bias!=="NEUTRE"&&direction!==bias;
+  const status=!valid?"AUCUN_SWEEP_ACTIF":confirmed?"SWEEP_ET_STRUCTURE_CONFIRMES":"SWEEP_REINTEGRE_A_CONFIRMER";
+  return {
+    status,direction:valid?direction:"NEUTRE",stage,
+    score:valid&&finite(hunter.score)?hunter.score:0,
+    timeframe:tf,level:finite(event?.level)?event.level:null,
+    sweepType:event?.type||null,ageMinutes,
+    reclaimConfirmed:event?.reclaimConfirmed===true,
+    displacement:event?.displacement===true,
+    followThroughConfirmed:event?.followThroughConfirmed===true,
+    structureConfirmations:confirmations,
+    structureConfirmed:confirmed,
+    higherTimeframeConflict:conflictsWithBias,
+    stale:!fresh,
+    interpretation:!fresh
+      ?"Le balayage détecté est trop ancien pour piloter le scénario actuel."
+      :confirmed
+        ?"Le balayage et la réintégration sont suivis d'une confirmation BOS/CHOCH : surveiller un retest, sans poursuivre le prix."
+        :early
+          ?"Balayage et réintégration détectés : retournement précoce possible, attendre BOS/CHOCH avant toute validation."
+          :"Aucun balayage récent avec réintégration suffisamment caractérisée."
+  };
+}
+
 function projectedEnvelope(price,atr,multiplier) {
   if(!finite(price)||!finite(atr)||atr<=0) return null;
   const width=atr*multiplier;
@@ -157,6 +201,7 @@ export function buildOracleFutureRadar({results=[],quote=null,marketOpen=null,da
   const breakout=rangeBreak(m5);
   const momentum=earlyMomentum(m5);
   const exhaustion=exhaustionRadar(m5,m15,h1);
+  const sweepReversal=sweepReversalRadar(liquidityMap,dailyVision,bias,now);
   const bias=dailyVision?.status==="OBSERVATION_SEULEMENT"?"NEUTRE":dailyVision?.bias||"NEUTRE";
   const higherTimeframeContext=["M15","H1"].map(tf=>({
     timeframe:tf,direction:frameOf(results,tf)?.trend?.direction||"INDISPONIBLE"
@@ -200,7 +245,11 @@ export function buildOracleFutureRadar({results=[],quote=null,marketOpen=null,da
   const compression=vol.state==="COMPRESSION";
   const expansion=vol.state==="EXPANSION";
   const scenarioStatus=blockers.length?"OBSERVATION_SEULEMENT":"SCENARIOS_CONDITIONNELS";
-  const nextWatch=breakout.state==="CASSURE_EN_CLOTURE"
+  const nextWatch=sweepReversal.status==="SWEEP_ET_STRUCTURE_CONFIRMES"
+    ? "Balayage "+sweepReversal.direction.toLowerCase()+" confirmé par BOS/CHOCH "+(sweepReversal.structureConfirmations.join("/")||"") : " : surveiller un retest propre du niveau "+(sweepReversal.level??"balayé")+", sans poursuivre le prix."
+    : sweepReversal.status==="SWEEP_REINTEGRE_A_CONFIRMER"
+      ? "Balayage "+sweepReversal.direction.toLowerCase()+" réintégré sur "+(sweepReversal.timeframe||"unité inconnue")+" : attendre BOS/CHOCH avant de privilégier un retournement."
+  : breakout.state==="CASSURE_EN_CLOTURE"
     ? "Cassure M5 clôturée détectée : attendre un retest ou une confirmation M15, sans poursuivre le prix."
     : momentum.status==="ACCELERATION_PRECOCE"&&momentum.context.status==="CONFLIT_MULTI_HORIZON"
       ? "Accélération M5 contre une unité supérieure : traiter comme contre-tendance et attendre une confirmation M15/H1."
@@ -221,6 +270,7 @@ export function buildOracleFutureRadar({results=[],quote=null,marketOpen=null,da
     dailyBias:bias,alignment:{timeframes:aligned,opposedTimeframes:opposed},
     momentumRadar:momentum,
     exhaustionRadar:exhaustion,
+    sweepReversalRadar:sweepReversal,
     volatility:{...vol,note:compression?"Compression détectée, une expansion reste possible mais non garantie.":expansion?"Expansion mesurée sur les dernières bougies clôturées.":"Pas de régime extrême détecté."},
     breakout,projectedRanges:horizons,
     liquidityTargets:{withBias:directionalPool?{price:directionalPool.price,type:directionalPool.type,timeframes:directionalPool.sourceTimeframes||[],distance:round(directionalPool.price-price)}:null,againstBias:alternativePool?{price:alternativePool.price,type:alternativePool.type,timeframes:alternativePool.sourceTimeframes||[],distance:round(alternativePool.price-price)}:null},
