@@ -107,6 +107,27 @@ export function buildOracleFutureRadar({results=[],quote=null,marketOpen=null,da
   const breakout=rangeBreak(m5);
   const momentum=earlyMomentum(m5);
   const bias=dailyVision?.status==="OBSERVATION_SEULEMENT"?"NEUTRE":dailyVision?.bias||"NEUTRE";
+  const higherTimeframeContext=["M15","H1"].map(tf=>({
+    timeframe:tf,direction:frameOf(results,tf)?.trend?.direction||"INDISPONIBLE"
+  }));
+  const momentumAligned=higherTimeframeContext.filter(x=>x.direction===momentum.direction&&momentum.direction!=="NEUTRE").map(x=>x.timeframe);
+  const momentumOpposed=higherTimeframeContext.filter(x=>["HAUSSIER","BAISSIER"].includes(x.direction)&&x.direction!==momentum.direction&&momentum.direction!=="NEUTRE").map(x=>x.timeframe);
+  momentum.context={
+    alignedTimeframes:momentumAligned,
+    opposedTimeframes:momentumOpposed,
+    status:momentum.direction==="NEUTRE"?"SANS_DIRECTION_CANDIDATE":
+      momentumOpposed.length?"CONFLIT_MULTI_HORIZON":
+      momentumAligned.length===2?"ALIGNE_M15_H1":
+      momentumAligned.length===1?"PARTIELLEMENT_ALIGNE":"NON_CONFIRME_PAR_HORIZONS_SUPERIEURS",
+    interpretation:momentumOpposed.length
+      ?"Momentum M5 opposé à au moins une unité supérieure : risque de contre-tendance, attendre une confirmation."
+      :momentumAligned.length===2
+        ?"Momentum M5 soutenu par M15 et H1."
+        :momentumAligned.length===1
+          ?"Une seule unité supérieure confirme le momentum M5."
+          :"Aucune confirmation directionnelle supérieure disponible."
+  };
+
   const trendFrames=[["M15",m15],["H1",h1],["H4",h4]];
   const aligned=trendFrames.filter(([,frame])=>frame?.trend?.direction===bias).map(([tf])=>tf);
   const opposed=trendFrames.filter(([,frame])=>frame?.trend?.direction && frame.trend.direction!==bias && frame.trend.direction!=="NEUTRE").map(([tf])=>tf);
@@ -130,10 +151,14 @@ export function buildOracleFutureRadar({results=[],quote=null,marketOpen=null,da
   const scenarioStatus=blockers.length?"OBSERVATION_SEULEMENT":"SCENARIOS_CONDITIONNELS";
   const nextWatch=breakout.state==="CASSURE_EN_CLOTURE"
     ? "Cassure M5 clôturée détectée : attendre un retest ou une confirmation M15, sans poursuivre le prix."
-    : momentum.status==="ACCELERATION_PRECOCE"
-      ? "Accélération "+momentum.direction.toLowerCase()+" détectée avant cassure confirmée : surveiller le range M5 et attendre une clôture de validation."
-      : momentum.status==="IMPULSION_CLOTUREE"
-        ? "Impulsion "+momentum.direction.toLowerCase()+" validée en clôture : surveiller le retest, éviter de poursuivre le mouvement."
+    : momentum.status==="ACCELERATION_PRECOCE"&&momentum.context.status==="CONFLIT_MULTI_HORIZON"
+      ? "Accélération M5 contre une unité supérieure : traiter comme contre-tendance et attendre une confirmation M15/H1."
+      : momentum.status==="ACCELERATION_PRECOCE"
+        ? "Accélération "+momentum.direction.toLowerCase()+" détectée avant cassure confirmée : surveiller le range M5 et attendre une clôture de validation."
+        : momentum.status==="IMPULSION_CLOTUREE"&&momentum.context.status==="CONFLIT_MULTI_HORIZON"
+          ? "Impulsion M5 contre une unité supérieure : risque de contre-tendance, attendre une confirmation avant toute décision."
+          : momentum.status==="IMPULSION_CLOTUREE"
+            ? "Impulsion "+momentum.direction.toLowerCase()+" validée en clôture : surveiller le retest, éviter de poursuivre le mouvement."
       : compression
       ? "Volatilité contractée : surveiller une sortie de range M5 puis sa tenue en clôture."
       : expansion
