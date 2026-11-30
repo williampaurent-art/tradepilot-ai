@@ -92,7 +92,9 @@ function reversalRadar(results, quote, marketOpen) {
     }
   }
   for (const direction of ["HAUSSIER","BAISSIER"]) {
-    const unique = new Set(bucket[direction].evidence.map(item => item.source.split(" ")[0] + ":" + item.source.split(" ").slice(1).join(" ")));
+    // Several signal families on the same timeframe often reuse the same
+    // candles. Count distinct horizons, not labels, as independent sources.
+    const unique = new Set(bucket[direction].evidence.map(item => item.source.split(" ")[0]));
     bucket[direction].score = clamp(Math.round(bucket[direction].score));
     bucket[direction].sourceCount = unique.size;
   }
