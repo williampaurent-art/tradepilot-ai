@@ -12,13 +12,17 @@ const results=["M5","M15","H1"].map(tf=>frame(tf,base));
 
 test("liquidity map detects clustered confirmed highs and lows",()=>{
   const bars=[...base];
-  bars[10]=candle(bars[10].time,100,103,99,101);
-  bars[15]=candle(bars[15].time,100,103.05,99,101);
+  // Deliberately reverse price order vs time order inside the same cluster.
+  bars[10]=candle(bars[10].time,100,103.05,99,101);
+  bars[15]=candle(bars[15].time,100,103,99,101);
   bars[20]=candle(bars[20].time,100,101,97,99);
   bars[24]=candle(bars[24].time,100,101,97.05,99);
   const result=buildLiquidityMap({results:["M5","M15","H1"].map(tf=>frame(tf,bars)),marketOpen:false});
   assert.ok(result.pools.some(x=>x.type==="BUY_SIDE_LIQUIDITY"));
   assert.ok(result.pools.some(x=>x.type==="SELL_SIDE_LIQUIDITY"));
+  const highPool=result.pools.find(x=>x.type==="BUY_SIDE_LIQUIDITY");
+  assert.equal(highPool.firstSeen,bars[10].time);
+  assert.equal(highPool.lastSeen,bars[15].time);
   assert.equal(result.liveTrading,false);
 });
 
