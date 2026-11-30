@@ -142,6 +142,9 @@ test("rolling learning profile is instrument-scoped and waits for 30 outcomes", 
     prepare(sql){
       assert.match(sql,/WHERE f\.instrument=\?/);
       assert.match(sql,/rn<=200/);
+      assert.match(sql,/sample_bucket/);
+      assert.match(sql,/bucket_rank=1/);
+      assert.match(sql,/o\.horizon_minutes>0/);
       return {bind(instrument){assert.equal(instrument,"BTCUSD");return {async all(){return {results:[
         {agent_name:"Trend & régime",horizon_minutes:15,evaluated:29,correct:23},
         {agent_name:"Momentum RSI",horizon_minutes:15,evaluated:40,correct:30}
@@ -156,5 +159,8 @@ test("rolling learning profile is instrument-scoped and waits for 30 outcomes", 
   assert.equal(trend.weight,1);
   assert.equal(momentum.eligible,true);
   assert.equal(momentum.accuracy,75);
-  assert.equal(momentum.weight,1.25);
+  assert.equal(momentum.smoothedAccuracy,70);
+  assert.equal(momentum.weight,1.15);
+  assert.match(profile.sampling,/non chevauchants/);
+  assert.match(profile.smoothing,/10 pseudo-observations/);
 });
