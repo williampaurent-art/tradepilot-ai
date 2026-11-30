@@ -247,7 +247,7 @@ export function buildOracleFutureRadar({results=[],quote=null,marketOpen=null,da
   const scenarioStatus=blockers.length?"OBSERVATION_SEULEMENT":"SCENARIOS_CONDITIONNELS";
   let nextWatch;
   if(sweepReversal.status==="SWEEP_ET_STRUCTURE_CONFIRMES") {
-    nextWatch="Balayage "+sweepReversal.direction.toLowerCase()+" confirmé par BOS/CHOCH "+(sweepReversal.structureConfirmations.join("/")||"") : " : surveiller un retest propre du niveau "+(sweepReversal.level??"balayé")+", sans poursuivre le prix.";
+    nextWatch="Balayage "+sweepReversal.direction.toLowerCase()+" confirmé par BOS/CHOCH "+(sweepReversal.structureConfirmations.join("/")||"")+" : surveiller un retest propre du niveau "+(sweepReversal.level??"balayé")+", sans poursuivre le prix.";
   } else if(sweepReversal.status==="SWEEP_REINTEGRE_A_CONFIRMER") {
     nextWatch="Balayage "+sweepReversal.direction.toLowerCase()+" réintégré sur "+(sweepReversal.timeframe||"unité inconnue")+" : attendre BOS/CHOCH avant de privilégier un retournement.";
   } else if(breakout.state==="CASSURE_EN_CLOTURE") {
