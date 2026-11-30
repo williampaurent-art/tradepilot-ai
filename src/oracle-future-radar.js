@@ -158,16 +158,29 @@ export function buildOracleFutureRadar({results=[],quote=null,marketOpen=null,da
   const momentum=earlyMomentum(m5);
   const exhaustion=exhaustionRadar(m5,m15,h1);
   const hunter=liquidityMap?.reversalHunter||null;
+  const sweepEvent=hunter?.event||null;
+  const sweepTf=sweepEvent?.timeframe||null;
+  const sweepAgeMs=finite(sweepEvent?.candleTime)?now-sweepEvent.candleTime:null;
+  const sweepMaxAgeMs=(sweepTf==="M5"?90:sweepTf==="M15"?240:sweepTf==="H1"?720:sweepTf==="H4"?1440:0)*60000;
+  const sweepFutureToleranceMs=(sweepTf==="M5"?5:sweepTf==="M15"?15:sweepTf==="H1"?60:sweepTf==="H4"?240:0)*60000;
+  const sweepFresh=sweepAgeMs!==null&&sweepMaxAgeMs>0&&
+    sweepAgeMs>=-sweepFutureToleranceMs&&sweepAgeMs<=sweepMaxAgeMs;
+  const hunterHasReversal=!!hunter&&["HAUSSIER","BAISSIER"].includes(hunter.direction)&&
+    hunter.stage!=="AUCUN_SWEEP_RECENT";
   const liquidityReversal={
-    direction:["HAUSSIER","BAISSIER"].includes(hunter?.direction)?hunter.direction:"NEUTRE",
-    stage:hunter?.stage||"AUCUN_SWEEP_RECENT",
-    score:finite(hunter?.score)?hunter.score:null,
-    timeframe:hunter?.event?.timeframe||null,
-    level:finite(hunter?.event?.level)?hunter.event.level:null,
-    reclaimConfirmed:hunter?.event?.reclaimConfirmed===true,
-    followThroughConfirmed:hunter?.event?.followThroughConfirmed===true,
-    structureConfirmations:Array.isArray(hunter?.structureConfirmations)?hunter.structureConfirmations:[],
-    interpretation:hunter?.interpretation||"Aucun balayage récent suffisamment caractérisé."
+    direction:hunterHasReversal&&sweepFresh?hunter.direction:"NEUTRE",
+    stage:hunterHasReversal?(sweepFresh?hunter.stage:"SWEEP_TROP_ANCIEN"):"AUCUN_SWEEP_RECENT",
+    score:hunterHasReversal&&sweepFresh&&finite(hunter.score)?hunter.score:null,
+    timeframe:sweepTf,
+    level:finite(sweepEvent?.level)?sweepEvent.level:null,
+    ageMinutes:sweepAgeMs===null?null:Math.round(sweepAgeMs/60000),
+    stale:hunterHasReversal&&!sweepFresh,
+    reclaimConfirmed:sweepFresh&&sweepEvent?.reclaimConfirmed===true,
+    followThroughConfirmed:sweepFresh&&sweepEvent?.followThroughConfirmed===true,
+    structureConfirmations:sweepFresh&&Array.isArray(hunter?.structureConfirmations)?hunter.structureConfirmations:[],
+    interpretation:!hunterHasReversal?"Aucun balayage récent suffisamment caractérisé.":
+      !sweepFresh?"Balayage ignoré : événement trop ancien ou horodatage/unité de temps invalide.":
+      hunter?.interpretation||"Balayage et réintégration détectés."
   };
   const hasLiquidityReversal=liquidityReversal.direction!=="NEUTRE"&&
     liquidityReversal.stage!=="AUCUN_SWEEP_RECENT";
