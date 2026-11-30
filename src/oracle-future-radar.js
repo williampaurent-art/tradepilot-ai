@@ -157,6 +157,20 @@ export function buildOracleFutureRadar({results=[],quote=null,marketOpen=null,da
   const breakout=rangeBreak(m5);
   const momentum=earlyMomentum(m5);
   const exhaustion=exhaustionRadar(m5,m15,h1);
+  const hunter=liquidityMap?.reversalHunter||null;
+  const liquidityReversal={
+    direction:["HAUSSIER","BAISSIER"].includes(hunter?.direction)?hunter.direction:"NEUTRE",
+    stage:hunter?.stage||"AUCUN_SWEEP_RECENT",
+    score:finite(hunter?.score)?hunter.score:null,
+    timeframe:hunter?.event?.timeframe||null,
+    level:finite(hunter?.event?.level)?hunter.event.level:null,
+    reclaimConfirmed:hunter?.event?.reclaimConfirmed===true,
+    followThroughConfirmed:hunter?.event?.followThroughConfirmed===true,
+    structureConfirmations:Array.isArray(hunter?.structureConfirmations)?hunter.structureConfirmations:[],
+    interpretation:hunter?.interpretation||"Aucun balayage récent suffisamment caractérisé."
+  };
+  const hasLiquidityReversal=liquidityReversal.direction!=="NEUTRE"&&
+    liquidityReversal.stage!=="AUCUN_SWEEP_RECENT";
   const bias=dailyVision?.status==="OBSERVATION_SEULEMENT"?"NEUTRE":dailyVision?.bias||"NEUTRE";
   const higherTimeframeContext=["M15","H1"].map(tf=>({
     timeframe:tf,direction:frameOf(results,tf)?.trend?.direction||"INDISPONIBLE"
@@ -200,7 +214,13 @@ export function buildOracleFutureRadar({results=[],quote=null,marketOpen=null,da
   const compression=vol.state==="COMPRESSION";
   const expansion=vol.state==="EXPANSION";
   const scenarioStatus=blockers.length?"OBSERVATION_SEULEMENT":"SCENARIOS_CONDITIONNELS";
-  const nextWatch=breakout.state==="CASSURE_EN_CLOTURE"
+  const nextWatch=hasLiquidityReversal&&liquidityReversal.stage==="CHOCH_BOS_CONFIRME"
+    ? "Balayage de liquidité suivi d'un CHOCH/BOS : retournement structurel confirmé, vérifier le retest et le contexte supérieur."
+    : hasLiquidityReversal&&liquidityReversal.stage==="REINTEGRATION_AVEC_FOLLOW_THROUGH"
+      ? "Balayage puis réintégration avec follow-through : rejet renforcé, attendre l'alignement M15/H1 avant toute décision."
+      : hasLiquidityReversal
+        ? "Balayage de liquidité réintégré sur "+(liquidityReversal.timeframe||"une unité")+" : rejet précoce à surveiller, pas encore un retournement confirmé."
+  : breakout.state==="CASSURE_EN_CLOTURE"
     ? "Cassure M5 clôturée détectée : attendre un retest ou une confirmation M15, sans poursuivre le prix."
     : momentum.status==="ACCELERATION_PRECOCE"&&momentum.context.status==="CONFLIT_MULTI_HORIZON"
       ? "Accélération M5 contre une unité supérieure : traiter comme contre-tendance et attendre une confirmation M15/H1."
@@ -221,6 +241,7 @@ export function buildOracleFutureRadar({results=[],quote=null,marketOpen=null,da
     dailyBias:bias,alignment:{timeframes:aligned,opposedTimeframes:opposed},
     momentumRadar:momentum,
     exhaustionRadar:exhaustion,
+    liquidityReversalRadar:liquidityReversal,
     volatility:{...vol,note:compression?"Compression détectée, une expansion reste possible mais non garantie.":expansion?"Expansion mesurée sur les dernières bougies clôturées.":"Pas de régime extrême détecté."},
     breakout,projectedRanges:horizons,
     liquidityTargets:{withBias:directionalPool?{price:directionalPool.price,type:directionalPool.type,timeframes:directionalPool.sourceTimeframes||[],distance:round(directionalPool.price-price)}:null,againstBias:alternativePool?{price:alternativePool.price,type:alternativePool.type,timeframes:alternativePool.sourceTimeframes||[],distance:round(alternativePool.price-price)}:null},
