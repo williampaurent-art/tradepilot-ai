@@ -2,6 +2,8 @@
  * Durable evaluation memory for Daily Market Vision.
  * Evaluates directional classifications, never trading PnL.
  */
+import { buildRollingOutOfSample } from "./forecast-oos.js";
+
 const HORIZONS = [15, 60, 240, 1440];
 const TF_MS = 5 * 60 * 1000;
 const H1_MS = 60 * 60 * 1000;
@@ -209,6 +211,17 @@ export async function readForecastPerformance(env, instrument="XAUUSD") {
       GROUP BY o.agent_name,o.horizon_minutes
       ORDER BY o.agent_name,o.horizon_minutes
     `).bind(instrument).all();
+    const rollingRows=await env.DB.prepare(`
+      SELECT f.anchor_time_ms,o.horizon_minutes,o.actual_direction,o.predicted_direction,
+             o.direction_correct,
+             CAST(strftime('%s',o.evaluated_at) AS INTEGER)*1000 AS evaluated_at_ms
+      FROM market_vision_horizon_outcomes_v2 o
+      JOIN market_vision_forecasts f ON f.forecast_id=o.forecast_id
+      WHERE f.instrument=?
+      ORDER BY o.horizon_minutes,f.anchor_time_ms ASC
+      LIMIT 5000
+    `).bind(instrument).all();
+    const outOfSample=buildRollingOutOfSample(rollingRows.results||[]);
     const byHorizon=Object.fromEntries((outcomes.results||[]).map(row=>[String(row.horizon_minutes),{
       horizonMinutes:Number(row.horizon_minutes),evaluated:Number(row.evaluated||0),
       correct:Number(row.correct||0),
@@ -232,6 +245,8 @@ export async function readForecastPerformance(env, instrument="XAUUSD") {
       forecasts:{total:Number(forecasts?.total||0),bullish:Number(forecasts?.bullish||0),
         bearish:Number(forecasts?.bearish||0),neutral:Number(forecasts?.neutral||0),
         firstForecast:forecasts?.first_forecast||null,lastForecast:forecasts?.last_forecast||null},
+      outOfSample,
+      outOfSampleMethodology:"Validation rolling-origin stricte par horizon. Pour chaque prévision, la référence est calculée uniquement avec les résultats dont evaluated_at précède son ancrage ; au moins 30 observations antérieures arrivées à maturité sont exigées. Une observation par bloc temporel de la durée de l'horizon. Les premières observations servent à l'historique et ne sont pas évaluées.",
       horizons:Object.fromEntries(HORIZONS.map(h=>[String(h),byHorizon[String(h)]||
         {horizonMinutes:h,evaluated:0,correct:0,directionalAccuracy:null,
           baseline:{alwaysNeutralAccuracy:null,hindsightMajorityAccuracy:null,bullishActual:0,bearishActual:0,neutralActual:0,sampleSize:0,
