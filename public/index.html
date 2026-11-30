@@ -1190,6 +1190,7 @@ function renderOracleForecast(data){
   +'<div style="margin-top:6px">Enveloppes indicatives : '+esc(ranges||"Données ATR insuffisantes")+'</div>'
   +'<div style="margin-top:6px">Range M5 : '+esc(r.breakout?.state||"—")+(r.breakout?.upper!=null?" · Haut "+money(r.breakout.upper):"")+(r.breakout?.lower!=null?" · Bas "+money(r.breakout.lower):"")+'</div>'
   +'<div style="margin-top:6px">'+esc(liquidity+alternative)+'</div>'
+  +'<div style="margin-top:6px"><strong>Momentum :</strong> '+esc(r.momentumRadar?.status||"INDISPONIBLE")+(r.momentumRadar?.direction&&r.momentumRadar.direction!=="NEUTRE"?" · "+esc(r.momentumRadar.direction)+" · score "+Number(r.momentumRadar.score||0)+"/100":"")+'</div>'
   +'<div style="margin-top:6px"><strong>À surveiller :</strong> '+esc(r.nextWatch||"Attente des données")+'</div>'
   +'<div style="margin-top:6px">Scénario : '+esc(r.path?.condition||"—")+' · Invalidation : '+esc(r.path?.invalidation||"—")+'</div>'
   +((r.blockers||[]).length?'<div style="margin-top:6px">Limites : '+r.blockers.map(esc).join(" · ")+'</div>':'')
