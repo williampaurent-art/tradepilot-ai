@@ -246,7 +246,7 @@ export async function readForecastPerformance(env, instrument="XAUUSD") {
         bearish:Number(forecasts?.bearish||0),neutral:Number(forecasts?.neutral||0),
         firstForecast:forecasts?.first_forecast||null,lastForecast:forecasts?.last_forecast||null},
       outOfSample,
-      outOfSampleMethodology:"Validation rolling-origin stricte par horizon. Pour chaque prévision, la référence est calculée uniquement avec les résultats dont evaluated_at précède son ancrage ; au moins 30 observations antérieures arrivées à maturité sont exigées. Une observation par bloc temporel de la durée de l'horizon. Les premières observations servent à l'historique et ne sont pas évaluées.";
+      outOfSampleMethodology:"Validation rolling-origin stricte par horizon. Pour chaque prévision, la référence est calculée uniquement avec les résultats dont evaluated_at précède son ancrage ; au moins 30 observations antérieures arrivées à maturité sont exigées. Une observation par bloc temporel de la durée de l'horizon. Les premières observations servent à l'historique et ne sont pas évaluées.",
       horizons:Object.fromEntries(HORIZONS.map(h=>[String(h),byHorizon[String(h)]||
         {horizonMinutes:h,evaluated:0,correct:0,directionalAccuracy:null,
           baseline:{alwaysNeutralAccuracy:null,hindsightMajorityAccuracy:null,bullishActual:0,bearishActual:0,neutralActual:0,sampleSize:0,
