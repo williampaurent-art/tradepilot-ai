@@ -21,7 +21,7 @@ test("Performance presentation discloses sample thresholds and out-of-sample unc
   assert.match(html, /BASE STATISTIQUE · 100\+/);
   assert.match(html, /oracleAccuracyConfidence95/);
   assert.match(html, /Validation hors échantillon/);
-  assert.match(html, /non une rentabilité ou taux de trades gagnants|non une rentabilité/);
+  assert.match(html, /et non rentabilité ou taux de trades gagnants/);
 });
 
 test("Performance dashboard never fabricates results when data is unavailable", () => {
