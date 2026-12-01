@@ -29,7 +29,7 @@ test("Liquidity panel distinguishes live quotes from observation-only reference 
 
 test("Liquidity presentation warns that OHLC pools are estimates, not order-book data", () => {
   assert.match(html, /pas des données de carnet/);
-  assert.match(html, /Un sweep isolé ne constitue pas un signal d'entrée/);
+  assert.match(html, /Un sweep isolé ne constitue pas un signal d’entrée/);
   assert.match(html, /Score heuristique, non probabiliste/);
 });
 
