@@ -1253,8 +1253,8 @@ async function refreshForecastPerformance(){
   root.innerHTML='<div class="oracle-liquidity-head"><strong>LIQUIDITY INTELLIGENCE · CARTE DES NIVEAUX</strong><span>Analyse indisponible</span></div><div class="oracle-performance-empty">'+esc(message)+'</div>';
  };
  if(!map){unavailable("Le moteur de cartographie de liquidité n'a fourni aucune donnée.");return;}
- const live=market.open===true&&map.priceSource==="LIVE_QUOTE"&&Number.isFinite(Number(market.quoteAgeSeconds))&&Number(market.quoteAgeSeconds)<=60;
- const reference=Number.isFinite(Number(map.referencePrice))?Number(map.referencePrice):null;
+ const live=market.open===true&&map.priceSource==="LIVE_QUOTE"&&market.quoteAgeSeconds!==null&&market.quoteAgeSeconds!==undefined&&Number.isFinite(Number(market.quoteAgeSeconds))&&Number(market.quoteAgeSeconds)<=60;
+ const reference=map.referencePrice!==null&&map.referencePrice!==undefined&&Number.isFinite(Number(map.referencePrice))?Number(map.referencePrice):null;
  const pools=Array.isArray(map.pools)?map.pools:[];
  const above=pools.filter(x=>x.type==="BUY_SIDE_LIQUIDITY"&&reference!==null&&Number(x.price)>=reference).sort((a,b)=>a.price-b.price)[0]||null;
  const below=pools.filter(x=>x.type==="SELL_SIDE_LIQUIDITY"&&reference!==null&&Number(x.price)<=reference).sort((a,b)=>b.price-a.price)[0]||null;
