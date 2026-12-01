@@ -179,6 +179,8 @@ function buildScenario(direction, context) {
     id: direction,
     direction,
     rankScore: evidence.rankScore,
+    baseRankScore: evidence.baseRankScore,
+    regimeFit: evidence.regimeFit,
     evidence: evidence.evidence,
     alignedAgents: evidence.alignedAgents,
     availableDirectionalAgents: evidence.availableDirectionalAgents,
@@ -228,7 +230,7 @@ export function buildOracleForecast({ results=[], quote=null, marketOpen=null, c
   const anchorTime=last ? Number(last.time)+300_000 : null;
   const anchorPrice=finite(last?.close) ? last.close : null;
   return {
-    version:"oracle-core-v1",
+    version:"oracle-core-v2",
     instrument,
     generatedAt:new Date(now).toISOString(),
     status:ready ? "SCENARIOS_CONDITIONNELS" : "OBSERVATION_SEULEMENT",
@@ -241,7 +243,7 @@ export function buildOracleForecast({ results=[], quote=null, marketOpen=null, c
       intraday:{ timeframes:["M15","H1"], minutes:[15,60,240], status:m15&&h1?"AVAILABLE":"PARTIAL" },
       daily:{ timeframes:["H4","D1"], minutes:[240,1440], status:h4&&d1?"AVAILABLE":"PARTIAL" }
     },
-    scenarioMethodology:"Classement relatif fondé sur la vision journalière et les votes M5 disponibles. Ce score n'est pas une probabilité calibrée.",
+    scenarioMethodology:"Classement relatif fondé sur la vision journalière, les votes M5 et un ajustement borné selon le régime multi-horizons. Ce score n'est pas une probabilité calibrée.",
     scenarios,
     decisionMatrix,
     liquidityContext: liquidityMap ? {
