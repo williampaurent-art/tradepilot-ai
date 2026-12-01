@@ -266,6 +266,17 @@ main.wrap>.foot{order:42}
 .daily-scenario-track{height:5px;border-radius:8px;background:rgba(145,161,185,.16);overflow:hidden}.daily-scenario-track i{height:100%;display:block;background:var(--gold);border-radius:8px}
 .daily-vision-path{display:grid;gap:5px;margin-top:10px}.daily-vision-step{font-size:10px;color:#bdc9d9;line-height:1.5;padding-left:9px;border-left:2px solid rgba(243,200,107,.45)}
 .daily-vision-meta{font-size:9px;color:var(--muted);line-height:1.5;margin-top:9px}
+.oracle-performance{margin-top:12px;padding:12px;border:1px solid rgba(105,217,237,.18);border-radius:12px;background:rgba(4,12,23,.5)}
+.oracle-performance-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:10px}.oracle-performance-head strong{font-size:11px;letter-spacing:.5px}.oracle-performance-head span{font-size:9px;color:var(--muted);text-align:right}
+.oracle-performance-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.oracle-performance-tile{min-width:0;padding:10px;border:1px solid rgba(145,161,185,.15);border-radius:9px;background:rgba(9,18,31,.7)}
+.oracle-performance-tile label{display:block;color:var(--muted);font-size:9px;font-weight:800;text-transform:uppercase;letter-spacing:.6px}
+.oracle-performance-value{display:block;font-size:19px;font-weight:950;margin:5px 0 2px;font-variant-numeric:tabular-nums}
+.oracle-performance-meta{font-size:9px;color:var(--muted);line-height:1.45}
+.oracle-performance-status{display:inline-block;margin-top:6px;padding:3px 6px;border:1px solid rgba(145,161,185,.2);border-radius:6px;font-size:8px;font-weight:850;letter-spacing:.3px}
+.oracle-performance-details{display:grid;gap:6px;margin-top:10px}.oracle-performance-detail{font-size:9px;color:#bdc9d9;line-height:1.55;padding:8px 9px;border-left:2px solid rgba(105,217,237,.35);background:rgba(10,20,34,.45);overflow-wrap:anywhere}
+.oracle-performance-warning{color:#e8c58a}.oracle-performance-empty{font-size:10px;color:var(--muted);line-height:1.5;padding:9px;border:1px dashed rgba(145,161,185,.22);border-radius:8px}
+@media(max-width:650px){.oracle-performance{padding:9px}.oracle-performance-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.oracle-performance-value{font-size:17px}.oracle-performance-head{display:block}.oracle-performance-head span{display:block;text-align:left;margin-top:4px}}
 .oracle-next{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:10px;margin:12px 0;padding:13px;border:1px solid rgba(66,214,160,.24);border-radius:12px;background:linear-gradient(120deg,rgba(18,42,45,.55),rgba(7,17,30,.72))}
 .oracle-next-main{min-width:0}.oracle-next-kicker{font-size:9px;font-weight:900;letter-spacing:1px;color:var(--green)}.oracle-next-title{font-size:17px;font-weight:950;margin:5px 0}.oracle-next-copy{font-size:11px;color:#c0ccda;line-height:1.55}.oracle-next-conditions{display:grid;gap:7px}.oracle-next-condition{padding:9px;border:1px solid rgba(145,161,185,.15);border-radius:9px;background:rgba(4,12,22,.48)}.oracle-next-condition label{display:block;color:var(--muted);font-size:9px;text-transform:uppercase;letter-spacing:.7px;font-weight:850;margin-bottom:3px}.oracle-next-condition strong{font-size:11px;line-height:1.5;overflow-wrap:anywhere}
 .oracle-scenario-list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0}.oracle-scenario-card{min-width:0;padding:10px;border:1px solid rgba(145,161,185,.16);border-radius:10px;background:rgba(4,12,22,.5)}.oracle-scenario-card.active{border-color:rgba(243,200,107,.42);background:rgba(60,47,24,.2)}.oracle-scenario-card strong{display:block;font-size:11px}.oracle-scenario-card .rank{display:block;font-size:17px;font-weight:900;margin:5px 0}.oracle-scenario-card p{font-size:10px;color:var(--muted);line-height:1.5;margin:5px 0 0;overflow-wrap:anywhere}.oracle-scenario-label{font-size:8px;color:var(--muted);text-transform:uppercase;letter-spacing:.8px;font-weight:900}
@@ -488,7 +499,7 @@ body.btc-mode main > section:not(#fast-cockpit):not(#bot-builder-entry):not(#mar
   <div class="daily-vision-scenarios" id="dailyVisionScenarios"><div class="fast-radar-empty">Attente des analyses multi-horizons.</div></div>
   <div class="daily-vision-path" id="dailyVisionPath"></div>
   <div class="daily-vision-meta" id="dailyVisionMeta">Les scénarios seront révisés avec les nouvelles clôtures M5/M15/H1.</div>
-  <div class="daily-vision-meta" id="dailyVisionPerformance">Mémoire prédictive : collecte en attente.</div>
+  <div class="oracle-performance" id="dailyVisionPerformance" aria-live="polite"><div class="oracle-performance-head"><strong>ORACLE PERFORMANCE · VALIDATION HISTORIQUE</strong><span>En attente des résultats D1</span></div><div class="oracle-performance-empty">Les statistiques apparaîtront lorsque les prévisions auront atteint leur horizon d’évaluation.</div></div>
   <div class="daily-vision-meta" id="oracleFutureRadarPanel" aria-live="polite">Future Radar : attente des données multi-horizons.</div>
  </div>
  <div class="fast-footnote">Mode scalper : l’essentiel d’abord, les diagnostics détaillés à la demande. Les scores ne sont pas des probabilités et ne déclenchent aucun ordre.</div>
@@ -1191,28 +1202,34 @@ function renderMultiAgent(data){
 
 async function refreshForecastPerformance(){
  const el=$("dailyVisionPerformance");if(!el)return;
+ const renderUnavailable=message=>{
+  el.innerHTML='<div class="oracle-performance-head"><strong>ORACLE PERFORMANCE · VALIDATION HISTORIQUE</strong><span>Statistiques indisponibles</span></div><div class="oracle-performance-empty">'+esc(message)+'</div>';
+ };
  try{
   const res=await fetch(API+"/api/market-vision/performance?symbol="+encodeURIComponent(activeOracleMarket())+"&t="+Date.now(),{cache:"no-store",headers:{"accept":"application/json"}});
   const p=await res.json();
-  if(!res.ok||!p?.ok){el.textContent=p?.reason==="D1_BINDING_UNAVAILABLE"?"Mémoire en attente : base D1 indisponible.":"Mémoire en attente : appliquer les migrations 0007 à 0010 dans l’ordre.";return;}
-  const a=p.horizons?.["15"]||{},b=p.horizons?.["60"]||{},c=p.horizons?.["240"]||{},d=p.horizons?.["1440"]||{};
-  const show=x=>x.directionalAccuracy==null?"—":x.directionalAccuracy+"% ("+x.evaluated+")";
-  el.textContent="PRÉCISION DIRECTIONNELLE · 15 min : "+show(a)+" · 1 h : "+show(b)+" · 4 h : "+show(c)+" · 24 h : "+show(d)+" · "+p.forecasts.total+" prévisions (dont "+(p.forecasts.neutral||0)+" neutres). Mesure directionnelle, pas un taux de trades gagnants.";
-  const mature=(p.agentPerformance||[]).filter(x=>x.evaluated>=10).sort((x,y)=>(y.directionalAccuracy??0)-(x.directionalAccuracy??0)).slice(0,3);
-  el.textContent += mature.length ? " · Agents les plus fiables (≥10 cas) : "+mature.map(x=>x.agent+" "+x.directionalAccuracy+"% sur "+x.evaluated+" évaluations à "+x.horizonMinutes+" min").join(" | ") : " · Agents : collecte en cours, classement affiché à partir de 10 évaluations par agent/horizon.";
-   const benchmark=[["15 min",a],["1 h",b],["4 h",c],["24 h",d]].map(([label,x])=>{
-    const base=x.baseline||{},fmt=v=>v==null?"—":v+"%";
-    return label+" : Oracle "+fmt(x.directionalAccuracy)+" · neutre "+fmt(base.alwaysNeutralAccuracy)+" · écart "+(x.skillVsAlwaysNeutral==null?"—":(x.skillVsAlwaysNeutral>0?"+":"")+x.skillVsAlwaysNeutral+" pts")+" ("+(base.sampleSize??x.evaluated??0)+" cas)";
-   }).join(" | ");
-   el.textContent += " · COMPARAISON AUX RÉFÉRENCES : "+benchmark+". La majorité a posteriori est une borne descriptive, pas une prévision exploitable.";
-   const oos=[["15 min","15"],["1 h","60"],["4 h","240"],["24 h","1440"]].map(([label,key])=>{
-    const x=p.outOfSample?.[key]||{},fmt=v=>v==null?"—":v+"%";
-    const ci=x.oracleAccuracyConfidence95; const interval=ci?" · IC95 ["+ci.low+"–"+ci.high+"]":""; const balanced=x.oracleBalancedAccuracy==null?"—":x.oracleBalancedAccuracy+"%"; const baselineBalanced=x.rollingBaselineBalancedAccuracy==null?"—":x.rollingBaselineBalancedAccuracy+"%"; return label+" : Oracle "+fmt(x.oracleAccuracy)+interval+" · équilibrée "+balanced+" · référence équilibrée "+baselineBalanced+" · écart brut "+(x.skillVsRollingBaseline==null?"—":(x.skillVsRollingBaseline>0?"+":"")+x.skillVsRollingBaseline+" pts")+" · écart équilibré "+(x.skillVsRollingBaselineBalanced==null?"—":(x.skillVsRollingBaselineBalanced>0?"+":"")+x.skillVsRollingBaselineBalanced+" pts")+" ("+(x.evaluated||0)+" cas OOS)";
-   }).join(" | ");
-   el.textContent += " · HORS ÉCHANTILLON CHRONOLOGIQUE : "+oos+". La référence n'utilise que les résultats déjà connus avant chaque prévision ; 30 observations antérieures sont requises.";
- }catch{el.textContent="Mémoire prédictive : statistiques temporairement indisponibles.";}
-}
-function renderOracleForecast(data){
+  if(!res.ok||!p?.ok){
+   renderUnavailable(p?.reason==="D1_BINDING_UNAVAILABLE"?"Base de données D1 indisponible. Aucune statistique n'est estimée.":"Mémoire prédictive indisponible. Vérifier les migrations D1 et la collecte des résultats.");
+   return;
+  }
+  const horizons=[["15 min","15"],["1 heure","60"],["4 heures","240"],["24 heures","1440"]];
+  const fmt=v=>v==null?"—":Number(v).toFixed(1)+"%";
+  const signed=v=>v==null?"—":(v>0?"+":"")+Number(v).toFixed(1)+" pts";
+  const level=n=>n>=100?"BASE STATISTIQUE · 100+":n>=30?"TENDANCE PROVISOIRE · 30–99":"ÉCHANTILLON INSUFFISANT · <30";
+  const tiles=horizons.map(([label,key])=>{
+   const x=p.horizons?.[key]||{},n=Number(x.evaluated||0),oos=p.outOfSample?.[key]||{},ci=oos.oracleAccuracyConfidence95;
+   const oosLine=oos.evaluated?("Hors échantillon : "+fmt(oos.oracleAccuracy)+" · "+oos.evaluated+" cas"):"Hors échantillon : en constitution";
+   const baselineLine=oos.evaluated?("Écart vs référence chronologique : "+signed(oos.skillVsRollingBaseline)):"Référence chronologique : en constitution";
+   const interval=ci?"IC 95 % ["+fmt(ci.low)+" – "+fmt(ci.high)+"]":"IC 95 % : non disponible";
+   return '<article class="oracle-performance-tile"><label>'+label+'</label><strong class="oracle-performance-value">'+fmt(x.directionalAccuracy)+'</strong><div class="oracle-performance-meta">Exactitude directionnelle · '+n+' observations évaluées</div><span class="oracle-performance-status">'+level(n)+'</span><div class="oracle-performance-meta" style="margin-top:6px">'+esc(oosLine)+'</div><div class="oracle-performance-meta">'+esc(baselineLine)+'</div><div class="oracle-performance-meta">'+esc(interval)+'</div></article>';
+  }).join("");
+  const total=Number(p.forecasts?.total||0),mature=Number(p.learningStatus?.validatedHorizons||0),provisional=Number(p.learningStatus?.provisionalHorizons||0);
+  const agentRows=(p.agentPerformance||[]).filter(x=>Number(x.evaluated||0)>=10).sort((a,b)=>(b.directionalAccuracy??0)-(a.directionalAccuracy??0)).slice(0,3);
+  const agents=agentRows.length?"Agents avec au moins 10 observations : "+agentRows.map(x=>esc(x.agent)+" · "+fmt(x.directionalAccuracy)+" · "+x.evaluated+" cas · "+x.horizonMinutes+" min").join(" | "):"Classement des agents masqué : moins de 10 observations par couple agent/horizon.";
+  const methodology=p.outOfSampleMethodology||p.methodology||"Évaluation des directions réalisées par horizon.";
+  el.innerHTML='<div class="oracle-performance-head"><strong>ORACLE PERFORMANCE · '+esc(p.instrument||activeOracleMarket())+'</strong><span>'+total+' prévisions enregistrées · '+mature+' horizon(s) avec 100+ cas · '+provisional+' provisoire(s)</span></div><div class="oracle-performance-grid">'+tiles+'</div><div class="oracle-performance-details"><div class="oracle-performance-detail"><strong>Lecture :</strong> exactitude directionnelle, et non rentabilité ou taux de trades gagnants. Les échantillons de moins de 30 cas ne permettent aucune conclusion fiable.</div><div class="oracle-performance-detail"><strong>Validation hors échantillon :</strong> '+esc(methodology)+'</div><div class="oracle-performance-detail">'+agents+'</div><div class="oracle-performance-detail oracle-performance-warning"><strong>Prudence :</strong> une précision passée ne garantit pas les résultats futurs. Vérifier la stabilité, les coûts d’exécution et la représentativité des données avant toute décision commerciale.</div></div>';
+ }catch{renderUnavailable("Statistiques temporairement indisponibles. La collecte historique n'est pas remplacée par une estimation.");}
+}function renderOracleForecast(data){
   const root=$("oracleScenarioPanel"),f=data?.oracleForecast;
   const next=$("oracleNextMove"),cards=$("oracleScenarioCards");
   if(!root)return;
