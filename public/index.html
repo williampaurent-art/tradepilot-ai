@@ -266,6 +266,10 @@ main.wrap>.foot{order:42}
 .daily-scenario-track{height:5px;border-radius:8px;background:rgba(145,161,185,.16);overflow:hidden}.daily-scenario-track i{height:100%;display:block;background:var(--gold);border-radius:8px}
 .daily-vision-path{display:grid;gap:5px;margin-top:10px}.daily-vision-step{font-size:10px;color:#bdc9d9;line-height:1.5;padding-left:9px;border-left:2px solid rgba(243,200,107,.45)}
 .daily-vision-meta{font-size:9px;color:var(--muted);line-height:1.5;margin-top:9px}
+.oracle-next{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:10px;margin:12px 0;padding:13px;border:1px solid rgba(66,214,160,.24);border-radius:12px;background:linear-gradient(120deg,rgba(18,42,45,.55),rgba(7,17,30,.72))}
+.oracle-next-main{min-width:0}.oracle-next-kicker{font-size:9px;font-weight:900;letter-spacing:1px;color:var(--green)}.oracle-next-title{font-size:17px;font-weight:950;margin:5px 0}.oracle-next-copy{font-size:11px;color:#c0ccda;line-height:1.55}.oracle-next-conditions{display:grid;gap:7px}.oracle-next-condition{padding:9px;border:1px solid rgba(145,161,185,.15);border-radius:9px;background:rgba(4,12,22,.48)}.oracle-next-condition label{display:block;color:var(--muted);font-size:9px;text-transform:uppercase;letter-spacing:.7px;font-weight:850;margin-bottom:3px}.oracle-next-condition strong{font-size:11px;line-height:1.5;overflow-wrap:anywhere}
+.oracle-scenario-list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0}.oracle-scenario-card{min-width:0;padding:10px;border:1px solid rgba(145,161,185,.16);border-radius:10px;background:rgba(4,12,22,.5)}.oracle-scenario-card.active{border-color:rgba(243,200,107,.42);background:rgba(60,47,24,.2)}.oracle-scenario-card strong{display:block;font-size:11px}.oracle-scenario-card .rank{display:block;font-size:17px;font-weight:900;margin:5px 0}.oracle-scenario-card p{font-size:10px;color:var(--muted);line-height:1.5;margin:5px 0 0;overflow-wrap:anywhere}.oracle-scenario-label{font-size:8px;color:var(--muted);text-transform:uppercase;letter-spacing:.8px;font-weight:900}
+@media(max-width:650px){.oracle-next{grid-template-columns:1fr;padding:10px}.oracle-scenario-list{grid-template-columns:1fr}.oracle-scenario-card{padding:9px}.oracle-next-title{font-size:15px}}
 @media(max-width:650px){.daily-vision{padding:10px}.daily-vision-scenarios{gap:5px}.daily-scenario{padding:7px}.daily-scenario span{font-size:14px}.daily-vision-head strong{font-size:12px}}
 /* Scalper radar · compact ranked confluences */
 .fast-radar{margin-top:13px;padding:13px;border:1px solid rgba(105,217,237,.18);border-radius:13px;background:rgba(4,12,23,.55)}
@@ -475,6 +479,11 @@ body.btc-mode main > section:not(#fast-cockpit):not(#bot-builder-entry):not(#mar
 <div class="daily-vision" aria-label="Vision prédictive de la journée">
   <div class="daily-vision-head"><div><span class="fast-label">ORACLE · 24H MARKET VISION</span><strong>Scénarios conditionnels · prochaines 24 heures</strong></div><span id="dailyVisionState">En attente</span></div>
   <div class="daily-vision-bias" id="dailyVisionBias">SCÉNARIO EN CONSTRUCTION</div><div id="oracleScenarioPanel" class="daily-vision-meta">Oracle attend les données du marché sélectionné.</div>
+  <div id="oracleNextMove" class="oracle-next" aria-live="polite">
+   <div class="oracle-next-main"><div class="oracle-next-kicker">WHAT HAPPENS NEXT · ORACLE</div><div class="oracle-next-title">Construction des scénarios…</div><div class="oracle-next-copy">TradePilot vérifie les clôtures, la cotation live et les horizons supérieurs.</div></div>
+   <div class="oracle-next-conditions"><div class="oracle-next-condition"><label>Déclencheur à surveiller</label><strong>En attente des données</strong></div><div class="oracle-next-condition"><label>Invalidation</label><strong>En attente des données</strong></div></div>
+  </div>
+  <div id="oracleScenarioCards" class="oracle-scenario-list" aria-label="Scénarios alternatifs Oracle"></div>
   <div id="oracleDecisionMatrix" class="daily-vision-meta" aria-live="polite">Matrice multi-horizons : attente des tendances M1 à D1.</div>
   <div class="daily-vision-scenarios" id="dailyVisionScenarios"><div class="fast-radar-empty">Attente des analyses multi-horizons.</div></div>
   <div class="daily-vision-path" id="dailyVisionPath"></div>
@@ -1205,20 +1214,50 @@ async function refreshForecastPerformance(){
 }
 function renderOracleForecast(data){
   const root=$("oracleScenarioPanel"),f=data?.oracleForecast;
+  const next=$("oracleNextMove"),cards=$("oracleScenarioCards");
   if(!root)return;
-  if(!f){root.textContent="Oracle indisponible pour ce marché.";return;}
-  const matrix=f.decisionMatrix;
+  if(!f){
+    root.textContent="Oracle indisponible pour ce marché.";
+    if(next)next.innerHTML='<div class="oracle-next-main"><div class="oracle-next-kicker">WHAT HAPPENS NEXT</div><div class="oracle-next-title">Analyse indisponible</div><div class="oracle-next-copy">Aucun scénario exploitable reçu. Vérifie la connexion et les données de marché.</div></div>';
+    if(cards)cards.innerHTML="";
+    return;
+  }
+  const matrix=f.decisionMatrix||{},scenarios=Array.isArray(f.scenarios)?f.scenarios:[];
+  const directionLabel=d=>d==="HAUSSIER"?"HAUSSIER ↑":d==="BAISSIER"?"BAISSIER ↓":"NEUTRE";
+  const price=value=>value==null?"Non défini":fmt(value);
+  const primary=scenarios[0]||null;
+  const conflicts=matrix.mode==="CONFLIT_MULTI_HORIZON";
+  const ready=f.status==="SCENARIOS_CONDITIONNELS"&&!conflicts&&primary&&primary.direction!=="NEUTRE";
+  const blockers=(f.blockers||[]).slice(0,3);
+  const nextTitle=ready?"Scénario à surveiller · "+directionLabel(primary.direction):
+    conflicts?"Horizons en conflit · attendre":
+    f.status==="SCENARIOS_CONDITIONNELS"?"Pas de direction dominante · observer":"Observation seulement · données incomplètes";
+  const nextCopy=ready
+    ?"Le scénario classé en tête reste conditionnel. Attends son déclencheur sur clôture avant toute décision."
+    :conflicts?"Les horizons courts et supérieurs s'opposent. TradePilot conserve les scénarios alternatifs au lieu de forcer un biais."
+    :"Aucune décision directionnelle n'est proposée tant que les contrôles de marché ne sont pas satisfaits.";
+  if(next){
+    const trigger=ready?(primary.trigger||"Confirmation de structure requise"):conflicts?"Attendre la résolution du conflit multi-horizon":blockers.join(" · ")||"Attendre une nouvelle clôture fiable.";
+    const invalidation=ready?(primary.invalidation||"Structure à préserver"):conflicts?"Aucun biais unique : ne pas privilégier un scénario":"Pas d'invalidation exploitable avant validation des données.";
+    next.innerHTML='<div class="oracle-next-main"><div class="oracle-next-kicker">WHAT HAPPENS NEXT · '+esc(f.instrument||"XAUUSD")+'</div><div class="oracle-next-title">'+esc(nextTitle)+'</div><div class="oracle-next-copy">'+esc(nextCopy)+'</div><div class="oracle-next-copy" style="margin-top:7px">Prix de référence : <strong>'+price(f.reference?.price)+'</strong> · Régime : <strong>'+esc(f.marketRegime||"INDÉTERMINÉ")+'</strong></div></div><div class="oracle-next-conditions"><div class="oracle-next-condition"><label>Déclencheur à surveiller</label><strong>'+esc(trigger)+'</strong></div><div class="oracle-next-condition"><label>Invalidation / prudence</label><strong>'+esc(invalidation)+'</strong></div></div>';
+  }
+  if(cards){
+    cards.innerHTML=scenarios.map((x,i)=>{
+      const active=ready&&i===0;
+      const zone=x.targetZone?" · Zone "+price(x.targetZone.low)+" – "+price(x.targetZone.high):"";
+      const evidence=(x.evidence||[]).slice(0,2).map(esc).join(" · ");
+      return '<article class="oracle-scenario-card '+(active?"active":"")+'"><span class="oracle-scenario-label">'+(active?"Scénario principal · conditionnel":"Scénario alternatif")+'</span><strong>'+esc(directionLabel(x.direction))+'</strong><span class="rank">'+(x.rankScore??"—")+'/100</span><p>Score de classement relatif — pas une probabilité.</p><p>Référence structurelle : '+price(x.targetPrice)+esc(zone)+'</p><p>Déclencheur : '+esc(x.trigger||"Non disponible")+'</p><p>Invalidation : '+esc(x.invalidation||"Non disponible")+'</p>'+(evidence?'<p>Éléments : '+evidence+'</p>':"")+'</article>';
+    }).join("")||'<div class="fast-radar-empty">Scénarios indisponibles.</div>';
+  }
   const matrixRoot=$("oracleDecisionMatrix");
-  if(matrixRoot&&matrix){
+  if(matrixRoot){
     const groups=[["COURT TERME",matrix.groups?.shortTerm],["INTRADAY",matrix.groups?.intraday],["JOURNALIER",matrix.groups?.daily]];
-    const groupHtml=groups.map(([label,g])=>'<span style="display:inline-block;margin:4px 10px 4px 0"><b>'+label+'</b> : '+(g?.available?esc(g.direction)+' · accord '+(g.agreement??"—")+'% ('+g.available+'/'+g.total+')':'Données insuffisantes')+'</span>').join("");
-    const conflicts=(matrix.conflicts||[]).map(x=>esc(x.explanation)).join(" · ");
-    matrixRoot.innerHTML='<strong>MATRICE DE CONFLUENCE · '+esc(matrix.mode||"INDETERMINE")+'</strong><div>'+groupHtml+'</div><div style="margin-top:5px">'+esc(matrix.interpretation||"")+'</div>'+(conflicts?'<div style="margin-top:5px;color:var(--gold)">Conflit détecté : '+conflicts+'</div>':'')+'<div style="margin-top:5px;opacity:.75">Accord directionnel descriptif, jamais une probabilité de réussite.</div>';
-  }else if(matrixRoot){matrixRoot.textContent="Matrice multi-horizons indisponible.";}
-  const scenarios=(f.scenarios||[]).map(x=>'<div style="margin-top:7px"><b>'+esc(x.direction)+' · '+(x.rankScore??"—")+'/100</b> · Prix visé : '+(x.targetPrice!=null?fmt(x.targetPrice):"non défini")+(x.targetZone?" · zone "+fmt(x.targetZone.low)+" – "+fmt(x.targetZone.high):"")+' · Déclencheur : '+esc(x.trigger||"non défini")+' · Invalidation : '+esc(x.invalidation||"non définie")+'</div>').join("");
-  root.innerHTML='<strong>'+esc(f.status==="SCENARIOS_CONDITIONNELS"?"SCÉNARIOS CONDITIONNELS":"OBSERVATION SEULEMENT")+' · '+esc(f.instrument||"XAUUSD")+'</strong>'+scenarios+((f.blockers||[]).length?'<div style="margin-top:7px">Blocages : '+f.blockers.map(esc).join(" · ")+'</div>':'')+'<div style="margin-top:6px">Couverture : '+(f.dataCoverage?.availableTimeframes||[]).join(" · ")+' · scores de classement, pas des probabilités.</div>';
- }
- function renderOracleFutureRadar(data){
+    const groupHtml=groups.map(([label,g])=>'<span style="display:inline-block;margin:4px 10px 4px 0"><b>'+label+'</b> : '+(g?.available?esc(g.direction)+' · accord descriptif '+(g.agreement??"—")+'% ('+g.available+'/'+g.total+')':'Données insuffisantes')+'</span>').join("");
+    const conflictText=(matrix.conflicts||[]).map(x=>esc(x.explanation)).join(" · ");
+    matrixRoot.innerHTML='<strong>MATRICE MULTI-HORIZONS · '+esc(matrix.mode||"INDÉTERMINÉ")+'</strong><div>'+groupHtml+'</div><div style="margin-top:5px">'+esc(matrix.interpretation||"")+'</div>'+(conflictText?'<div style="margin-top:5px;color:var(--gold)">Conflit détecté : '+conflictText+'</div>':"")+'<div style="margin-top:5px;opacity:.75">Accord directionnel descriptif, jamais une probabilité de réussite.</div>';
+  }
+  root.innerHTML='<strong>'+esc(f.status==="SCENARIOS_CONDITIONNELS"?"SCÉNARIOS CONDITIONNELS":"OBSERVATION SEULEMENT")+' · '+esc(f.instrument||"XAUUSD")+'</strong><div style="margin-top:5px">Couverture : '+(f.dataCoverage?.availableTimeframes||[]).join(" · ")+' · Cotation : '+(f.dataCoverage?.quoteAgeSeconds==null?"indisponible":f.dataCoverage.quoteAgeSeconds+" s")+'</div>'+(blockers.length?'<div style="margin-top:5px">Contrôles à résoudre : '+blockers.map(esc).join(" · ")+'</div>':'');
+} function renderOracleFutureRadar(data){
  const root=$("oracleFutureRadarPanel"),r=data?.oracleFutureRadar;
  if(!root)return;
  if(!r){root.textContent="Future Radar indisponible pour ce marché.";return;}
