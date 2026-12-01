@@ -40,6 +40,45 @@ test("Oracle fails closed when live data is missing",()=>{
   assert.equal(result.scenarios.every(x=>x.trigger===null),true);
 });
 
+
+test("Oracle scenario ranking adapts to a dominant range without inventing a directional probability",()=>{
+  const rangeResults=results.map(row=>({...row,analysis:{...row.analysis,regime:{regime:"RANGE",phase:"MILIEU_RANGE"}}}));
+  const result=buildOracleForecast({results:rangeResults,quote,marketOpen:true,calendar:{stale:true},m5Forecast,dailyVision,now:1800000000000});
+  assert.equal(result.regimeContext.dominant,"RANGE");
+  assert.equal(result.regimeContext.counts.RANGE,5);
+  const neutral=result.scenarios.find(x=>x.direction==="NEUTRE");
+  const bullish=result.scenarios.find(x=>x.direction==="HAUSSIER");
+  assert.equal(neutral.regimeFit.adjustment,7);
+  assert.equal(bullish.regimeFit.adjustment,-4);
+  assert.equal(neutral.regimeFit.label,"Mieux adapté au régime");
+  assert.match(result.scenarioMethodology,/ajustement borné/);
+  assert.equal(result.liveTrading,false);
+});
+
+test("Oracle gives a bounded preference to a confirmed breakout and penalizes the failed breakout direction",()=>{
+  const breakoutResults=results.map(row=>({...row,analysis:{...row.analysis,regime:{
+    regime:"TENDANCE",phase:"CASSURE_HAUSSIERE",
+    breakoutState:row.timeframe==="M5"?"CONFIRMEE":"AUCUNE",
+    breakoutDirection:row.timeframe==="M5"?"HAUSSIER":"NEUTRE"
+  }}}));
+  const result=buildOracleForecast({results:breakoutResults,quote,marketOpen:true,calendar:{stale:true},m5Forecast,dailyVision,now:1800000000000});
+  const bullish=result.scenarios.find(x=>x.direction==="HAUSSIER");
+  const bearish=result.scenarios.find(x=>x.direction==="BAISSIER");
+  assert.equal(result.regimeContext.breakoutDirection,"HAUSSIER");
+  assert.equal(result.regimeContext.breakoutTimeframes.includes("M5"),true);
+  assert.equal(bullish.regimeFit.adjustment,12);
+  assert.equal(bearish.regimeFit.adjustment,-12);
+});
+
+test("Oracle treats mixed regime coverage as neutral and keeps its ranking adjustment at zero",()=>{
+  const mixed=results.map((row,index)=>({...row,analysis:{...row.analysis,regime:{
+    regime:index<2?"RANGE":index<4?"TENDANCE":"TRANSITION"
+  }}}));
+  const result=buildOracleForecast({results:mixed,quote,marketOpen:true,calendar:{stale:true},m5Forecast,dailyVision,now:1800000000000});
+  assert.equal(result.regimeContext.dominant,"MIXTE");
+  assert.ok(result.scenarios.every(x=>x.regimeFit.adjustment===0));
+});
+
 test("Oracle snapshot is idempotent for a closed M5 anchor",async()=>{
   const calls=[];
   const db={prepare(sql){return{bind(...args){return{async run(){calls.push({sql,args});return{meta:{changes:1}};},async first(){return null;}};}};}};
@@ -47,7 +86,7 @@ test("Oracle snapshot is idempotent for a closed M5 anchor",async()=>{
   const result=await recordOracleSnapshot(db,forecast);
   assert.equal(result.recorded,true);
   assert.ok(calls[0].sql.includes("INSERT OR IGNORE"));
-  assert.match(result.forecastId,/oracle-core-v1/);
+  assert.match(result.forecastId,/oracle-core-v2/);
 });
 
 test("Oracle latest read returns empty safely",async()=>{

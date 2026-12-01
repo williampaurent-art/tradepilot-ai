@@ -659,7 +659,7 @@ body.btc-mode main > section:not(#fast-cockpit):not(#bot-builder-entry):not(#mar
 <footer class="foot">TRADEPILOT AI · MARKET INTELLIGENCE · Interface <span id="uiVersion">2026.11.10.2</span> · Horodatages affichés selon disponibilité réelle.</footer>
 </main>
 <script src="https://unpkg.com/lightweight-charts@4.2.2/dist/lightweight-charts.standalone.production.js"></script><script src="/session.js"></script><script>
-const UI_VERSION = "2026.12.01.3";
+const UI_VERSION = "2026.12.01.4";
 const API=location.origin,$=id=>document.getElementById(id);let snapshot=null,selected="M15",chartWindow=90;
 const versionNode=$("uiVersion");if(versionNode)versionNode.textContent=UI_VERSION;
 const fmt=(v,d=2)=>v!==null&&v!==undefined&&Number.isFinite(Number(v))?Number(v).toLocaleString("fr-FR",{minimumFractionDigits:d,maximumFractionDigits:d}):"Indisponible";
@@ -1347,15 +1347,16 @@ function renderOracleForecast(data){
     :"Aucune décision directionnelle n'est proposée tant que les contrôles de marché ne sont pas satisfaits.";
   if(next){
     const trigger=ready?(primary.trigger||"Confirmation de structure requise"):conflicts?"Attendre la résolution du conflit multi-horizon":blockers.join(" · ")||"Attendre une nouvelle clôture fiable.";
+    const regimeContext=f.regimeContext||{};
     const invalidation=ready?(primary.invalidation||"Structure à préserver"):conflicts?"Aucun biais unique : ne pas privilégier un scénario":"Pas d'invalidation exploitable avant validation des données.";
-    next.innerHTML='<div class="oracle-next-main"><div class="oracle-next-kicker">WHAT HAPPENS NEXT · '+esc(f.instrument||"XAUUSD")+'</div><div class="oracle-next-title">'+esc(nextTitle)+'</div><div class="oracle-next-copy">'+esc(nextCopy)+'</div><div class="oracle-next-copy" style="margin-top:7px">Prix de référence : <strong>'+price(f.reference?.price)+'</strong> · Régime : <strong>'+esc(f.marketRegime||"INDÉTERMINÉ")+'</strong></div></div><div class="oracle-next-conditions"><div class="oracle-next-condition"><label>Déclencheur à surveiller</label><strong>'+esc(trigger)+'</strong></div><div class="oracle-next-condition"><label>Invalidation / prudence</label><strong>'+esc(invalidation)+'</strong></div></div>';
+    next.innerHTML='<div class="oracle-next-main"><div class="oracle-next-kicker">WHAT HAPPENS NEXT · '+esc(f.instrument||"XAUUSD")+'</div><div class="oracle-next-title">'+esc(nextTitle)+'</div><div class="oracle-next-copy">'+esc(nextCopy)+'</div><div class="oracle-next-copy" style="margin-top:7px">Prix de référence : <strong>'+price(f.reference?.price)+'</strong> · Régime : <strong>'+esc(f.marketRegime||"INDÉTERMINÉ")+'</strong></div><div class="oracle-next-copy" style="margin-top:7px">Contexte de régime : <strong>'+esc(regimeContext.dominant||f.marketRegime||"INDÉTERMINÉ")+'</strong> · '+esc(regimeContext.guidance||"Régime non suffisamment documenté.")+'</div><div class="oracle-next-conditions"><div class="oracle-next-condition"><label>Déclencheur à surveiller</label><strong>'+esc(trigger)+'</strong></div><div class="oracle-next-condition"><label>Invalidation / prudence</label><strong>'+esc(invalidation)+'</strong></div></div>';
   }
   if(cards){
     cards.innerHTML=scenarios.map((x,i)=>{
       const active=ready&&i===0;
       const zone=x.targetZone?" · Zone "+price(x.targetZone.low)+" – "+price(x.targetZone.high):"";
       const evidence=(x.evidence||[]).slice(0,2).map(esc).join(" · ");
-      return '<article class="oracle-scenario-card '+(active?"active":"")+'"><span class="oracle-scenario-label">'+(active?"Scénario principal · conditionnel":"Scénario alternatif")+'</span><strong>'+esc(directionLabel(x.direction))+'</strong><span class="rank">'+(x.rankScore??"—")+'/100</span><p>Score de classement relatif — pas une probabilité.</p><p>Référence structurelle : '+price(x.targetPrice)+esc(zone)+'</p><p>Déclencheur : '+esc(x.trigger||"Non disponible")+'</p><p>Invalidation : '+esc(x.invalidation||"Non disponible")+'</p>'+(evidence?'<p>Éléments : '+evidence+'</p>':"")+'</article>';
+      return '<article class="oracle-scenario-card '+(active?"active":"")+'"><span class="oracle-scenario-label">'+(active?"Scénario principal · conditionnel":"Scénario alternatif")+'</span><strong>'+esc(directionLabel(x.direction))+'</strong><span class="rank">'+(x.rankScore??"—")+'/100</span><p>Score de classement relatif — pas une probabilité.</p><p>Référence structurelle : '+price(x.targetPrice)+esc(zone)+'</p><p>Déclencheur : '+esc(x.trigger||"Non disponible")+'</p><p>Invalidation : '+esc(x.invalidation||"Non disponible")+'</p>'+(evidence?'<p>Éléments : '+evidence+'</p>':"")+(x.regimeFit?'<p>Adaptation au régime : '+esc(x.regimeFit.label)+' · ajustement '+(x.regimeFit.adjustment>0?"+":"")+x.regimeFit.adjustment+' points'+((x.regimeFit.reasons||[]).length?' · '+esc(x.regimeFit.reasons.join(" ; ")):"")+'</p>':"")+'</article>';
     }).join("")||'<div class="fast-radar-empty">Scénarios indisponibles.</div>';
   }
   const matrixRoot=$("oracleDecisionMatrix");

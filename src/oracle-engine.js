@@ -73,7 +73,78 @@ function buildDecisionMatrix({m1,m5,m15,h1,h4,d1}) {
   };
 }
 
-function scenarioEvidence(direction, daily, m5) {
+function buildRegimeContext(analyses) {
+  const frames = ["M5","M15","H1","H4","D1"].map(timeframe => {
+    const analysis = analyses[timeframe];
+    const raw = String(analysis?.regime?.regime || "").toUpperCase();
+    const regime = raw === "TREND" ? "TENDANCE" : ["TENDANCE","RANGE","TRANSITION"].includes(raw) ? raw : null;
+    return { timeframe, analysis, regime, phase: analysis?.regime?.phase || null,
+      breakoutState: analysis?.regime?.breakoutState || null,
+      breakoutDirection: analysis?.regime?.breakoutDirection || "NEUTRE",
+      trendDirection: ["HAUSSIER","BAISSIER"].includes(analysis?.trend?.direction) ? analysis.trend.direction : "NEUTRE" };
+  }).filter(x => x.regime);
+  const counts = { TENDANCE:0, RANGE:0, TRANSITION:0 };
+  for (const frame of frames) counts[frame.regime]++;
+  const ranked = Object.entries(counts).sort((a,b) => b[1]-a[1]);
+  const dominant = frames.length && ranked[0][1] > ranked[1][1] ? ranked[0][0] : "MIXTE";
+  const higher = frames.filter(x => ["H1","H4","D1"].includes(x.timeframe));
+  const signed = higher.reduce((sum,x) => sum + (x.trendDirection === "HAUSSIER" ? 1 : x.trendDirection === "BAISSIER" ? -1 : 0), 0);
+  const trendBias = signed > 0 ? "HAUSSIER" : signed < 0 ? "BAISSIER" : "NEUTRE";
+  const confirmed = frames.filter(x => x.breakoutState === "CONFIRMEE" && ["HAUSSIER","BAISSIER"].includes(x.breakoutDirection));
+  const fakeouts = frames.filter(x => x.breakoutState === "FAUSSE_CASSURE" && ["HAUSSIER","BAISSIER"].includes(x.breakoutDirection));
+  const confirmedDirections = [...new Set(confirmed.map(x => x.breakoutDirection))];
+  const fakeoutDirections = [...new Set(fakeouts.map(x => x.breakoutDirection))];
+  const breakoutDirection = confirmedDirections.length === 1 ? confirmedDirections[0] : "NEUTRE";
+  const fakeoutDirection = fakeoutDirections.length === 1 ? fakeoutDirections[0] : "NEUTRE";
+  const conflict = confirmedDirections.length > 1 || fakeoutDirections.length > 1;
+  let guidance = "Régimes mixtes ou couverture insuffisante : conserver les scénarios alternatifs.";
+  if (dominant === "TENDANCE") guidance = trendBias === "NEUTRE"
+    ? "Tendance détectée, mais direction supérieure non convergente : attendre la structure."
+    : "Régime directionnel : privilégier les scénarios alignés avec les horizons supérieurs.";
+  else if (dominant === "RANGE") guidance = "Range dominant : privilégier la consolidation et exiger une cassure confirmée avant de favoriser une extension directionnelle.";
+  else if (dominant === "TRANSITION") guidance = "Transition : réduire la conviction directionnelle et attendre la résolution de la structure.";
+  if (conflict) guidance = "Signaux de cassure opposés selon les horizons : ne pas privilégier une direction unique.";
+  else if (breakoutDirection !== "NEUTRE") guidance = "Cassure " + breakoutDirection.toLowerCase() + " confirmée sur " + confirmed.map(x => x.timeframe).join(", ") + " : réévaluer les scénarios dans ce sens.";
+  else if (fakeoutDirection !== "NEUTRE") guidance = "Fausse cassure " + fakeoutDirection.toLowerCase() + " sur " + fakeouts.map(x => x.timeframe).join(", ") + " : surveiller la réintégration opposée, sans anticiper l'entrée.";
+  return {
+    dominant, counts, available:frames.length, total:5, trendBias,
+    breakoutDirection: conflict ? "CONFLIT" : breakoutDirection,
+    breakoutTimeframes: confirmed.map(x => x.timeframe),
+    fakeoutDirection: conflict ? "CONFLIT" : fakeoutDirection,
+    fakeoutTimeframes: fakeouts.map(x => x.timeframe),
+    phases: frames.map(x => ({ timeframe:x.timeframe, regime:x.regime, phase:x.phase, breakoutState:x.breakoutState })),
+    guidance,
+    methodology:"Synthèse descriptive des régimes M5/M15/H1/H4/D1 et des tendances H1/H4/D1. Ajustements de classement bornés, non probabilistes; aucun seuil de signal ni déclencheur d'ordre n'est modifié."
+  };
+}
+
+function regimeScenarioAdjustment(direction, regime) {
+  let adjustment = 0, reasons = [];
+  if (!regime || regime.available < 2) return { adjustment, label:"Régime non exploitable", reasons:["Couverture de régime insuffisante"] };
+  if (regime.dominant === "TENDANCE" && regime.trendBias !== "NEUTRE") {
+    if (direction === regime.trendBias) { adjustment += 6; reasons.push("Aligné avec la tendance supérieure"); }
+    else if (direction !== "NEUTRE") { adjustment -= 6; reasons.push("Opposé à la tendance supérieure"); }
+  } else if (regime.dominant === "RANGE") {
+    if (direction === "NEUTRE") { adjustment += 7; reasons.push("Compatible avec le range dominant"); }
+    else { adjustment -= 4; reasons.push("Extension directionnelle moins adaptée au range"); }
+  } else if (regime.dominant === "TRANSITION") {
+    if (direction === "NEUTRE") { adjustment += 4; reasons.push("Prudence adaptée à la transition"); }
+    else { adjustment -= 2; reasons.push("Direction encore en transition"); }
+  }
+  if (regime.breakoutDirection === direction && direction !== "NEUTRE") {
+    adjustment += 7; reasons.push("Cassure confirmée dans ce sens");
+  } else if (regime.breakoutDirection !== "NEUTRE" && regime.breakoutDirection !== "CONFLIT" && direction !== "NEUTRE") {
+    adjustment -= 7; reasons.push("Opposé à la cassure confirmée");
+  }
+  if (regime.fakeoutDirection !== "NEUTRE" && regime.fakeoutDirection !== "CONFLIT") {
+    if (direction === regime.fakeoutDirection) { adjustment -= 7; reasons.push("Direction de la fausse cassure"); }
+    else if (direction !== "NEUTRE") { adjustment += 4; reasons.push("Réintégration après fausse cassure"); }
+  }
+  adjustment = Math.max(-12, Math.min(12, adjustment));
+  return { adjustment, label:adjustment > 0 ? "Mieux adapté au régime" : adjustment < 0 ? "Moins adapté au régime" : "Neutre", reasons };
+}
+
+function scenarioEvidence(direction, daily, m5, regimeContext) {
   const dailyScenario = (daily?.scenarios || []).find(x => x.direction === direction);
   const directionalAgents = (m5?.agents || []).filter(x =>
     x.available === true && x.name !== "Volatilité & ATR" && x.name !== "Macro, spread & fraîcheur"
@@ -83,9 +154,11 @@ function scenarioEvidence(direction, daily, m5) {
   );
   const total = directionalAgents.length;
   const voteShare = total ? aligned.length / total : 0;
-  const rankScore = clamp(Math.round((Number(dailyScenario?.score) || 0) * 0.6 + voteShare * 40));
+  const baseRankScore = Math.round((Number(dailyScenario?.score) || 0) * 0.6 + voteShare * 40);
+  const regimeFit = regimeScenarioAdjustment(direction, regimeContext);
+  const rankScore = clamp(baseRankScore + regimeFit.adjustment);
   return {
-    rankScore,
+    rankScore, baseRankScore, regimeFit,
     dailyRankScore: finite(dailyScenario?.score) ? dailyScenario.score : null,
     alignedAgents: aligned.length,
     availableDirectionalAgents: total,
@@ -106,6 +179,8 @@ function buildScenario(direction, context) {
     id: direction,
     direction,
     rankScore: evidence.rankScore,
+    baseRankScore: evidence.baseRankScore,
+    regimeFit: evidence.regimeFit,
     evidence: evidence.evidence,
     alignedAgents: evidence.alignedAgents,
     availableDirectionalAgents: evidence.availableDirectionalAgents,
@@ -144,9 +219,10 @@ export function buildOracleForecast({ results=[], quote=null, marketOpen=null, c
     price, atr, m5Range:recentRange(m5), h1Range:recentRange(h1), h4Range:recentRange(h4), ready
   };
   const decisionMatrix=buildDecisionMatrix({m1,m5,m15,h1,h4,d1});
+  const regimeContext=buildRegimeContext({M5:m5,M15:m15,H1:h1,H4:h4,D1:d1});
   const directions=["HAUSSIER","BAISSIER","NEUTRE"];
   const scenarios=directions.map(direction=>{
-    const evidence=scenarioEvidence(direction,dailyVision,m5Forecast);
+    const evidence=scenarioEvidence(direction,dailyVision,m5Forecast,regimeContext);
     return buildScenario(direction,{...context,evidence});
   }).sort((a,b)=>b.rankScore-a.rankScore);
   const availableFrames=["M1","M5","M15","H1","H4","D1"].filter(tf=>!!usable(results,tf));
@@ -154,11 +230,12 @@ export function buildOracleForecast({ results=[], quote=null, marketOpen=null, c
   const anchorTime=last ? Number(last.time)+300_000 : null;
   const anchorPrice=finite(last?.close) ? last.close : null;
   return {
-    version:"oracle-core-v1",
+    version:"oracle-core-v2",
     instrument,
     generatedAt:new Date(now).toISOString(),
     status:ready ? "SCENARIOS_CONDITIONNELS" : "OBSERVATION_SEULEMENT",
-    marketRegime: m5?.regime?.regime || m15?.regime?.regime || "INDETERMINE",
+    marketRegime: regimeContext.dominant === "MIXTE" ? (m5?.regime?.regime || m15?.regime?.regime || "INDETERMINE") : regimeContext.dominant,
+    regimeContext,
     dominantBias:ready ? (scenarios[0]?.direction || "NEUTRE") : "NEUTRE",
     reference:{ price, anchorPrice, anchorTime, atrM5:finite(atr)?atr:null },
     horizons:{
@@ -166,7 +243,7 @@ export function buildOracleForecast({ results=[], quote=null, marketOpen=null, c
       intraday:{ timeframes:["M15","H1"], minutes:[15,60,240], status:m15&&h1?"AVAILABLE":"PARTIAL" },
       daily:{ timeframes:["H4","D1"], minutes:[240,1440], status:h4&&d1?"AVAILABLE":"PARTIAL" }
     },
-    scenarioMethodology:"Classement relatif fondé sur la vision journalière et les votes M5 disponibles. Ce score n'est pas une probabilité calibrée.",
+    scenarioMethodology:"Classement relatif fondé sur la vision journalière, les votes M5 et un ajustement borné selon le régime multi-horizons. Ce score n'est pas une probabilité calibrée.",
     scenarios,
     decisionMatrix,
     liquidityContext: liquidityMap ? {
