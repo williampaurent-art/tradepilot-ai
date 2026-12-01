@@ -24,7 +24,7 @@ test("Regime interpretation flags incomplete coverage, higher-timeframe conflict
   assert.match(html, /CONFLIT H1 \/ H4 \/ D1/);
   assert.match(html, /EN_ATTENTE_CONFIRMATION/);
   assert.match(html, /FAUSSE_CASSURE/);
-  assert.match(html, /ne pas anticiper/);
+  assert.match(html, /Ne pas anticiper/);
 });
 
 test("Regime summary labels ADX as descriptive and does not manufacture probabilities", () => {
