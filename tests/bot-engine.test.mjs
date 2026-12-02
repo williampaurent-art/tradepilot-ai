@@ -6,6 +6,7 @@ import { buildOracleForecast, recordOracleSnapshot, readLatestOracleForecast } f
 import { buildLiquidityMap } from "../src/liquidity-engine.js";
 import { buildOracleFutureRadar } from "../src/oracle-future-radar.js";
 import { buildOracleIntelligence } from "../src/oracle-intelligence.js";
+import { updateOracleOutcomeMemory, readOracleRegimePerformance } from "../src/oracle-outcomes.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
@@ -20,8 +21,9 @@ const factorySource = workerSource
   .replace('import { buildLiquidityMap } from "./liquidity-engine.js";', "")
   .replace('import { buildOracleFutureRadar } from "./oracle-future-radar.js";', "")
   .replace('import { buildOracleIntelligence } from "./oracle-intelligence.js";', "")
+  .replace('import { updateOracleOutcomeMemory, readOracleRegimePerformance } from "./oracle-outcomes.js";', "")
   .replace("export default {", "const __worker = {");
-const engine = new Function("runMultiAgentAnalysis", "buildDailyMarketVision", "updateForecastMemory", "readForecastPerformance", "readForecastLearningProfile", "buildOracleForecast", "recordOracleSnapshot", "readLatestOracleForecast", "buildLiquidityMap", "buildOracleFutureRadar", "buildOracleIntelligence", factorySource + "; return { evaluateConfiguredBot, validateBotConfig };")(runMultiAgentAnalysis, buildDailyMarketVision, updateForecastMemory, readForecastPerformance, readForecastLearningProfile, buildOracleForecast, recordOracleSnapshot, readLatestOracleForecast, buildLiquidityMap, buildOracleFutureRadar, buildOracleIntelligence);
+const engine = new Function("runMultiAgentAnalysis", "buildDailyMarketVision", "updateForecastMemory", "readForecastPerformance", "readForecastLearningProfile", "buildOracleForecast", "recordOracleSnapshot", "readLatestOracleForecast", "buildLiquidityMap", "buildOracleFutureRadar", "buildOracleIntelligence", "updateOracleOutcomeMemory", "readOracleRegimePerformance", factorySource + "; return { evaluateConfiguredBot, validateBotConfig };")(runMultiAgentAnalysis, buildDailyMarketVision, updateForecastMemory, readForecastPerformance, readForecastLearningProfile, buildOracleForecast, recordOracleSnapshot, readLatestOracleForecast, buildLiquidityMap, buildOracleFutureRadar, buildOracleIntelligence, updateOracleOutcomeMemory, readOracleRegimePerformance);
 
 function config(overrides = {}) {
   return engine.validateBotConfig({
