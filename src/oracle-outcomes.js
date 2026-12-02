@@ -104,9 +104,19 @@ export async function readOracleRegimePerformance(db, instrument="XAUUSD") {
   if (!db) return { ok:false,available:false,instrument,reason:"D1_BINDING_UNAVAILABLE" };
   try {
     const rows = await db.prepare(`
+      WITH sampled AS (
+        SELECT *,
+          ROW_NUMBER() OVER (
+            PARTITION BY model_version,horizon_minutes,
+              CAST(anchor_time_ms / (horizon_minutes * 60000) AS INTEGER)
+            ORDER BY anchor_time_ms ASC, forecast_id ASC
+          ) AS sample_rank
+        FROM oracle_forecast_outcomes
+        WHERE instrument=?
+      )
       SELECT model_version,horizon_minutes,dominant_regime,COUNT(*) AS evaluated,
              SUM(direction_correct) AS correct,MAX(evaluated_at) AS last_evaluated
-      FROM oracle_forecast_outcomes WHERE instrument=?
+      FROM sampled WHERE sample_rank=1
       GROUP BY model_version,horizon_minutes,dominant_regime
       ORDER BY model_version,horizon_minutes,dominant_regime
     `).bind(instrument).all();
@@ -124,7 +134,7 @@ export async function readOracleRegimePerformance(db, instrument="XAUUSD") {
     return {
       ok:true,available:true,instrument,groups,
       samplePolicy:{provisional:30,moreUseful:100},
-      methodology:"Évaluation des instantanés Oracle immuables par version de modèle, régime observé au moment de la prévision et horizon. Le résultat est la direction du déplacement entre le prix d'ancrage et la première clôture M5 (15 min, 1 h, 4 h) ou H1 (24 h) admissible après l'horizon. Zone neutre liée à l'ATR M5. Exactitude directionnelle uniquement, jamais rendement ni taux de trades gagnants.",
+      methodology:"Évaluation des instantanés Oracle immuables par version de modèle, régime observé au moment de la prévision et horizon ; un seul instantané est retenu par bloc temporel de la durée de l'horizon pour limiter le chevauchement des observations. Le résultat est la direction du déplacement entre le prix d'ancrage et la première clôture M5 (15 min, 1 h, 4 h) ou H1 (24 h) admissible après l'horizon. Zone neutre liée à l'ATR M5. Exactitude directionnelle uniquement, jamais rendement ni taux de trades gagnants.",
       note:"Les groupes de moins de 30 observations sont descriptifs et insuffisants. 30–99 reste provisoire ; 100+ constitue une base plus exploitable, sans garantir un avantage de trading."
     };
   } catch(error) {
