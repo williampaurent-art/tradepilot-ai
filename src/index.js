@@ -4794,6 +4794,7 @@ async function handleDashboardData(env) {
     oracleFutureRadar,
     oracleIntelligence,
     oracleMemory,
+    oracleOutcomeMemory,
     liquidityMap,
     forecastMemory: { available: forecastMemory.available, recorded: forecastMemory.recorded === true, evaluated: forecastMemory.evaluated || 0, reason: forecastMemory.reason || null },
     economicCalendar: calendar,
