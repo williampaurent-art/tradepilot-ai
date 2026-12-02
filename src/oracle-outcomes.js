@@ -38,10 +38,9 @@ export async function updateOracleOutcomeMemory(db, results, instrument="XAUUSD"
     const pending = await db.prepare(`
       SELECT s.forecast_id,s.instrument,s.model_version,s.anchor_time_ms,s.anchor_price,s.payload_json
       FROM oracle_forecast_snapshots s
-      LEFT JOIN oracle_forecast_outcomes o ON o.forecast_id=s.forecast_id
       WHERE s.instrument=? AND s.status='SCENARIOS_CONDITIONNELS'
         AND s.anchor_time_ms < ?
-        AND (o.id IS NULL OR o.horizon_minutes IS NULL)
+        AND (SELECT COUNT(*) FROM oracle_forecast_outcomes o WHERE o.forecast_id=s.forecast_id) < 4
       ORDER BY s.anchor_time_ms ASC
       LIMIT 500
     `).bind(instrument, latestClose).all();
@@ -60,11 +59,12 @@ export async function updateOracleOutcomeMemory(db, results, instrument="XAUUSD"
       const anchorPrice = Number(row.anchor_price);
       if (!finite(anchorTime) || !finite(anchorPrice) || anchorPrice <= 0) continue;
 
+      const existingRows = await db.prepare(
+        "SELECT horizon_minutes FROM oracle_forecast_outcomes WHERE forecast_id=?"
+      ).bind(row.forecast_id).all();
+      const existingHorizons = new Set((existingRows.results||[]).map(item=>Number(item.horizon_minutes)));
       for (const horizonMinutes of HORIZONS) {
-        const exists = await db.prepare(
-          "SELECT id FROM oracle_forecast_outcomes WHERE forecast_id=? AND horizon_minutes=?"
-        ).bind(row.forecast_id, horizonMinutes).first();
-        if (exists) continue;
+        if (existingHorizons.has(horizonMinutes)) continue;
         const intervalMs = horizonMinutes >= 1440 ? H1_MS : M5_MS;
         const frame = horizonMinutes >= 1440 ? closedFrame(results,"H1",H1_MS) : m5;
         if (!frame) continue;
