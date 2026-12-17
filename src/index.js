@@ -2199,8 +2199,10 @@ async function getSignal(settings, env, recordStatistics = false) {
     activeEvent:economicContext.activeEvent?.name||null,
     nextEvent:economicContext.nextEvent||null,
     recentSurprises:economicContext.recentSurprises||[],
-    policy:"Contexte économique informatif uniquement ; aucune annonce ne bloque ou ne modifie les alertes techniques.", 
-    canBlockAlert:false
+    policy:requireEconomicCalendar
+      ? "Garde obligatoire : calendrier indisponible ou fenêtre d'annonce active bloque les alertes confirmées."
+      : "Contexte économique informatif uniquement ; aucune annonce ne bloque les alertes techniques.",
+    canBlockAlert:requireEconomicCalendar
   };
 
   const filtered=applyEconomicFilter(result,economicContext,{required:requireEconomicCalendar});
