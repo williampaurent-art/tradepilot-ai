@@ -5,6 +5,7 @@ import { detectEarlyMomentum, buildEarlyMomentumMessage } from "../src/early-mom
 function sample(overrides = {}) {
   return {
     ok: true,
+    dataQuality: { M1: { ok: true }, M5: { ok: true } },
     instrument: "XAUUSD",
     liveQuote: { mid: 4025.4, spread: 0.2, quoteAgeSeconds: 2 },
     market: {
@@ -61,7 +62,7 @@ test("uses production anticipation schema and detects a bullish impulse", () => 
     volatility: { compression: true, pressure: true, impulse: true }
   };
   const result = detectEarlyMomentum({
-    ok: true, instrument: "XAUUSD",
+    ok: true, dataQuality: { M1: { ok: true }, M5: { ok: true } }, instrument: "XAUUSD",
     liveQuote: { mid: 3713.53, spread: 0.14, quoteAgeSeconds: 0 },
     market, advancedIntelligence: { anticipation }
   });
@@ -84,11 +85,16 @@ test("raises a pre-alert from compression and leading pressure before a breakout
     volatility: { compression: true, pressure: true, impulse: false }
   };
   const result = detectEarlyMomentum({
-    ok: true, instrument: "XAUUSD",
+    ok: true, dataQuality: { M1: { ok: true }, M5: { ok: true } }, instrument: "XAUUSD",
     liveQuote: { mid: 3700, spread: 0.1, quoteAgeSeconds: 1 },
     market, advancedIntelligence: { anticipation }
   });
   assert.equal(result.level, "PRE_ALERTE");
   assert.equal(result.direction, "ACHAT");
   assert.equal(result.entryAllowed, false);
+});
+
+test("fails closed when M1/M5 candle quality is not validated", () => {
+  const result = detectEarlyMomentum(sample({ dataQuality: { M1: { ok: true }, M5: { ok: false } } }));
+  assert.equal(result.level, "NONE");
 });
