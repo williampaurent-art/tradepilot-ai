@@ -3376,8 +3376,10 @@ async function scheduledCheck(env) {
         signal.earlyMomentum.notificationSent = false;
         signal.earlyMomentum.cooldownActive = true;
       }
-      await writeKV(env, "last_signal", signal, 7 * 86400);
     }
+    // Persist the detector state even when no early alert qualifies, so the
+    // API and cockpit can distinguish NONE from missing/stale detector data.
+    await writeKV(env, "last_signal", signal, 7 * 86400);
 
     const historyState = !signal.ok ? "DATA_ERROR" :
       signal.signal === "ATTENDRE" ? "ATTENDRE" :

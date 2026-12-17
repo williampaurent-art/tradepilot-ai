@@ -471,3 +471,13 @@ test("anonymous public endpoints use Cloudflare-native rate-limit bindings", () 
   }
   assert.match(workerSource, /cf-connecting-ip/);
 });
+
+test("scheduled cron persists early momentum state even when no alert qualifies", () => {
+  const start = workerSource.indexOf("const earlyMomentum = detectEarlyMomentum(signal)");
+  const end = workerSource.indexOf("const historyState", start);
+  const block = workerSource.slice(start, end);
+  assert.ok(block.includes("signal.earlyMomentum = earlyMomentum"));
+  assert.ok(block.includes('if (earlyMomentum.level !== "NONE")'));
+  assert.equal(block.split('await writeKV(env, "last_signal"').length - 1, 1);
+  assert.ok(block.lastIndexOf('await writeKV(env, "last_signal"') > block.indexOf('if (earlyMomentum.level !== "NONE")'));
+});
