@@ -148,6 +148,9 @@ export async function replayQuantumScalperPointInTime({
   buildSignal,
   marketOpen = true,
   calendar = null,
+  getCalendar,
+  getMarketOpen,
+  getRoundTripCost,
   maxQuoteAgeSeconds = 60,
   maxOutcomeBars = 60,
   roundTripCost = 0
@@ -157,6 +160,9 @@ export async function replayQuantumScalperPointInTime({
   if (!barsByTimeframe || typeof barsByTimeframe !== "object" ||
       !Array.isArray(decisionTimes) || typeof getQuote !== "function" ||
       typeof analyzeFrame !== "function" || typeof signalBuilder !== "function" ||
+      (getCalendar !== undefined && typeof getCalendar !== "function") ||
+      (getMarketOpen !== undefined && typeof getMarketOpen !== "function") ||
+      (getRoundTripCost !== undefined && typeof getRoundTripCost !== "function") ||
       !finite(maxQuoteAgeSeconds) || maxQuoteAgeSeconds < 0 ||
       !Number.isInteger(maxOutcomeBars) || maxOutcomeBars < 1 ||
       !finite(roundTripCost) || roundTripCost < 0) {
@@ -218,15 +224,22 @@ export async function replayQuantumScalperPointInTime({
       quote.quoteAgeSeconds = maxQuoteAgeSeconds + 1;
     }
 
+    const calendarAtDecision = getCalendar ? await getCalendar({ decisionTime }) : calendar;
+    const marketOpenAtDecision = getMarketOpen ? await getMarketOpen({ decisionTime }) : marketOpen;
+    const costAtDecision = getRoundTripCost ? await getRoundTripCost({ decisionTime, instrument, quote }) : roundTripCost;
+    if (!finite(costAtDecision) || costAtDecision < 0) {
+      throw new TypeError("Point-in-time replay cost must be a finite non-negative price distance.");
+    }
     const signal = await signalBuilder({
-      instrument, results, quote, marketOpen, calendar, now: decisionTime
+      instrument, results, quote, marketOpen: marketOpenAtDecision,
+      calendar: calendarAtDecision, now: decisionTime
     });
     const futureM1 = m1.filter(bar => bar.openTime >= decisionTime)
       .map(bar => ({ high: bar.high, low: bar.low, close: bar.close }));
     const outcome = signal?.status === "CONFIRMED"
       ? evaluateQuantumTradeOutcome({
           signal, candles: futureM1.slice(0, maxOutcomeBars),
-          maxBars: maxOutcomeBars, roundTripCost
+          maxBars: maxOutcomeBars, roundTripCost: costAtDecision
         })
       : null;
 
@@ -236,14 +249,21 @@ export async function replayQuantumScalperPointInTime({
         row.timeframe, row.ok ? row.analysis.candles?.length ?? 0 : 0
       ])),
       quoteTimestamp: quote?.timestamp ?? null,
+      quoteAgeSeconds: quote?.quoteAgeSeconds ?? null,
+      marketOpen: marketOpenAtDecision,
+      calendarStatus: calendarAtDecision?.status || "NOT_SUPPLIED",
+      roundTripCost: costAtDecision,
       signal,
       outcome
     });
   }
 
+  const outcomes = records.map(record => record.outcome).filter(Boolean);
   return {
     instrument: String(instrument).toUpperCase().replace("/", ""),
     decisions: records.length,
+    outcomes: outcomes.length,
+    performance: buildQuantumPerformanceReport(outcomes),
     records,
     execution: "RESEARCH_ONLY",
     liveTrading: false,
