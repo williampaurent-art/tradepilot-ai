@@ -224,3 +224,28 @@ test("point-in-time replay forwards its quote freshness limit to the signal engi
   });
   assert.equal(receivedOptions.maxQuoteAgeSeconds, 20);
 });
+
+
+test("point-in-time replay evaluates BUY exits on bid candles, not mid candles", async () => {
+  const { replayQuantumScalperPointInTime } = await import("../src/quantum-scalper-replay.js");
+  const result = await replayQuantumScalperPointInTime({
+    barsByTimeframe: {
+      M1: [{
+        openTime: 60_000, closeTime: 120_000,
+        open: 105, high: 112, low: 104, close: 110,
+        bid: { open: 104.9, high: 109.9, low: 103.9, close: 109.9 },
+        ask: { open: 105.1, high: 112.1, low: 104.1, close: 110.1 }
+      }]
+    },
+    decisionTimes: [60_000],
+    getQuote: () => ({ timestamp: 59_000, bid: 99.9, ask: 100 }),
+    analyzeFrame: () => null,
+    maxOutcomeBars: 1,
+    buildSignal: () => ({
+      status: "CONFIRMED", direction: "BUY",
+      tradePlan: { entry: 100, stopLoss: 90, takeProfit: 110 }
+    })
+  });
+  assert.equal(result.records[0].outcome.exitReason, "EXPIRED");
+  assert.equal(result.records[0].outcome.exitPrice, 109.9);
+});
