@@ -8,6 +8,24 @@ const TIMEFRAME_MS = Object.freeze({
 });
 const finite = value => typeof value === "number" && Number.isFinite(value);
 
+
+export function inspectSourceCandleSequence(bars) {
+  const rows=Array.isArray(bars)?bars:[];
+  const valid=bar=>bar && finite(bar.time)&&finite(bar.open)&&finite(bar.high)&&finite(bar.low)&&finite(bar.close)&&
+    bar.open>0&&bar.high>0&&bar.low>0&&bar.close>0&&
+    bar.high>=Math.max(bar.open,bar.close)&&bar.low<=Math.min(bar.open,bar.close)&&bar.high>=bar.low;
+  const seen=new Set();
+  let invalidCount=0,duplicateCount=0,outOfOrderCount=0,previousTime=null;
+  for(const bar of rows) {
+    if(!valid(bar)){invalidCount++;continue;}
+    if(seen.has(bar.time)) duplicateCount++;
+    seen.add(bar.time);
+    if(previousTime!==null&&bar.time<previousTime) outOfOrderCount++;
+    previousTime=bar.time;
+  }
+  return {invalidCount,duplicateCount,outOfOrderCount,sourceRows:rows.length};
+}
+
 export function inspectMarketDataQuality(bars, timeframe, now=Date.now(), options={}) {
   const intervalMs=TIMEFRAME_MS[timeframe];
   const minCandles=Number.isInteger(options.minCandles)?options.minCandles:30;
@@ -17,7 +35,11 @@ export function inspectMarketDataQuality(bars, timeframe, now=Date.now(), option
   const rows=Array.isArray(bars)?bars:[];
   const issues=[];
   const gaps=[];
-  let invalidCount=0, duplicateCount=0, outOfOrderCount=0, misalignedCount=0;
+  const sourceIntegrity=bars?.sourceIntegrity||{};
+  let invalidCount=Number(sourceIntegrity.invalidCount)||0;
+  let duplicateCount=Number(sourceIntegrity.duplicateCount)||0;
+  let outOfOrderCount=Number(sourceIntegrity.outOfOrderCount)||0;
+  let misalignedCount=0;
   if (!intervalMs) issues.push("Unité de temps non prise en charge.");
   if (rows.length<minCandles) issues.push("Historique insuffisant : "+rows.length+" bougies, "+minCandles+" requises.");
 
@@ -43,8 +65,8 @@ export function inspectMarketDataQuality(bars, timeframe, now=Date.now(), option
 
   const last=rows.length?rows[rows.length-1]:null;
   const lastValid=last && finite(last.time) && finite(last.open) && finite(last.high) &&
-    finite(last.low) && finite(last.close) && last.high>=Math.max(last.open,last.close) &&
-    last.low<=Math.min(last.open,last.close) && last.high>=last.low;
+    finite(last.low) && finite(last.close) && last.open>0 && last.high>0 && last.low>0 && last.close>0 &&
+    last.high>=Math.max(last.open,last.close) && last.low<=Math.min(last.open,last.close) && last.high>=last.low;
   const ageMs=intervalMs&&lastValid?now-(last.time+intervalMs):null;
   const maxAgeMs=intervalMs?intervalMs*2+graceMs:null;
   const fresh=ageMs!==null&&ageMs>=0&&ageMs<=maxAgeMs;

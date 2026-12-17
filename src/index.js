@@ -11,7 +11,7 @@ import { buildOracleIntelligence } from "./oracle-intelligence.js";
 import { buildQuantumScalpingSignal } from "./quantum-scalper-engine.js";
 import { getGoldNewsIntelligence, getFallbackGoldCalendar } from "./gold-intelligence.js";
 import { fetchXausMarketReference } from "./xaus-market-data.js";
-import { inspectMarketDataQuality } from "./market-data-quality.js";
+import { inspectMarketDataQuality, inspectSourceCandleSequence } from "./market-data-quality.js";
 
 const CONFIG = {
   SERVICE: "TradePilot AI",
@@ -241,7 +241,7 @@ function normalizeBars(payload) {
     );
   }
 
-  const bars = rows.map(row => {
+  const parsedBars = rows.map(row => {
     if (Array.isArray(row)) {
       return {
         time: toTimestamp(row[0]),
@@ -269,7 +269,10 @@ function normalizeBars(payload) {
       close: Number(row.close ?? row.c),
       isOpen: row.isOpen === true || row.is_open === true
     };
-  }).filter(bar =>
+  });
+
+  const sourceIntegrity = inspectSourceCandleSequence(parsedBars);
+  const bars = parsedBars.filter(bar =>
     Number.isFinite(bar.time) &&
     Number.isFinite(bar.open) &&
     Number.isFinite(bar.high) &&
@@ -295,6 +298,7 @@ function normalizeBars(payload) {
     }
   }
 
+  unique.sourceIntegrity = sourceIntegrity;
   return unique;
 }
 
@@ -344,7 +348,9 @@ async function fetchCandles(timeframe, limit = 200) {
     );
   }
 
-  return closed.slice(-Math.min(limit, CONFIG.MAX_CANDLES));
+  const selected = closed.slice(-Math.min(limit, CONFIG.MAX_CANDLES));
+  selected.sourceIntegrity = bars.sourceIntegrity;
+  return selected;
 }
 
 async function fetchLiveQuote() {
@@ -440,7 +446,9 @@ async function fetchCryptoCandles(timeframe, limit = 250) {
   }))).sort((a,b) => a.time-b.time);
   const closed = bars.filter(bar => bar.time + tf.ms <= Date.now());
   if (closed.length < 55) throw new Error("Historique BTC/USD insuffisant pour " + timeframe + " : " + closed.length + " bougies clôturées.");
-  return closed.slice(-Math.min(limit, CONFIG.MAX_CANDLES));
+  const selected = closed.slice(-Math.min(limit, CONFIG.MAX_CANDLES));
+  selected.sourceIntegrity = bars.sourceIntegrity;
+  return selected;
 }
 
 function getKrakenTradeFreshness(payload, now = Date.now()) {
