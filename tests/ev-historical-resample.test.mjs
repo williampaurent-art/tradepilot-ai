@@ -11,7 +11,7 @@ const bar = (openTime, n) => ({
 });
 
 test("resamples complete UTC M1 bars into side-specific M5 OHLC", () => {
-  const start = 1_700_000_040_000; // UTC epoch-aligned M5 boundary
+  const start = 1_700_000_100_000; // UTC epoch-aligned M5 boundary
   const result = resampleEvHistoricalBars(
     Array.from({ length: 5 }, (_, i) => bar(start + i * 60_000, i)),
     { sourceTimeframe: "M1", targetTimeframe: "M5" }
@@ -29,7 +29,7 @@ test("resamples complete UTC M1 bars into side-specific M5 OHLC", () => {
 });
 
 test("discards incomplete UTC bins instead of fabricating candles", () => {
-  const start = 1_700_000_040_000;
+  const start = 1_700_000_100_000;
   const result = resampleEvHistoricalBars(
     [bar(start, 0), bar(start + 60_000, 1), bar(start + 300_000, 5)],
     { sourceTimeframe: "M1", targetTimeframe: "M5" }
@@ -40,7 +40,7 @@ test("discards incomplete UTC bins instead of fabricating candles", () => {
 });
 
 test("rejects incompatible timeframe and invalid bid/ask chronology", () => {
-  const start = 1_700_000_040_000;
+  const start = 1_700_000_100_000;
   assert.equal(resampleEvHistoricalBars([bar(start, 0)], {
     sourceTimeframe: "M5", targetTimeframe: "M1"
   }).status, "INVALID_INPUT");
