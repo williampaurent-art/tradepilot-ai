@@ -1,4 +1,5 @@
 import { runMultiAgentAnalysis } from "../src/multi-agent-engine.js";
+import { evaluateEconomicCalendarGate } from "../src/economic-calendar-gate.js";
 import { forecastNextM5 } from "../src/m5-forecast-engine.js";
 import { buildDailyMarketVision } from "../src/daily-market-vision.js";
 import { updateForecastMemory, readForecastPerformance, readForecastLearningProfile } from "../src/forecast-memory.js";
@@ -22,7 +23,7 @@ const factorySource = workerSource
   .replace('import { buildOracleFutureRadar } from "./oracle-future-radar.js";', "")
   .replace('import { buildOracleIntelligence } from "./oracle-intelligence.js";', "")
   .replace("export default {", "const __worker = {");
-const engine = new Function("runMultiAgentAnalysis", "evaluateEconomicCalendarGate", "buildDailyMarketVision", "updateForecastMemory", "readForecastPerformance", "readForecastLearningProfile", "buildOracleForecast", "recordOracleSnapshot", "readLatestOracleForecast", "buildLiquidityMap", "buildOracleFutureRadar", "buildOracleIntelligence", factorySource + "; return { evaluateConfiguredBot, validateBotConfig };")(runMultiAgentAnalysis, buildDailyMarketVision, updateForecastMemory, readForecastPerformance, readForecastLearningProfile, buildOracleForecast, recordOracleSnapshot, readLatestOracleForecast, buildLiquidityMap, buildOracleFutureRadar, buildOracleIntelligence);
+const engine = new Function("runMultiAgentAnalysis", "evaluateEconomicCalendarGate", "buildDailyMarketVision", "updateForecastMemory", "readForecastPerformance", "readForecastLearningProfile", "buildOracleForecast", "recordOracleSnapshot", "readLatestOracleForecast", "buildLiquidityMap", "buildOracleFutureRadar", "buildOracleIntelligence", factorySource + "; return { evaluateConfiguredBot, validateBotConfig };")(runMultiAgentAnalysis, evaluateEconomicCalendarGate, buildDailyMarketVision, updateForecastMemory, readForecastPerformance, readForecastLearningProfile, buildOracleForecast, recordOracleSnapshot, readLatestOracleForecast, buildLiquidityMap, buildOracleFutureRadar, buildOracleIntelligence);
 
 function config(overrides = {}) {
   return engine.validateBotConfig({
