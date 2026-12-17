@@ -160,24 +160,24 @@ function zonedLocalToUtc(year, month, day, hour, minute, zone) {
 }
 
 function parseBlsIcs(text) {
-  const unfolded = String(text || "").replace(/\\r?\\n[ \\t]/g, "");
+  const unfolded = String(text || "").replace(/\r?\n[ \t]/g, "");
   const blocks = unfolded.split("BEGIN:VEVENT").slice(1).map(block => block.split("END:VEVENT")[0] || "");
   const relevant = [];
   for (const block of blocks) {
-    const lines = block.split(/\\r?\\n/);
+    const lines = block.split(/\r?\n/);
     const summaryLine = lines.find(line => line.startsWith("SUMMARY:"));
     if (!summaryLine) continue;
     const name = clean(summaryLine.slice(8), 180);
-    if (!/(consumer price index|\\bCPI\\b|producer price index|\\bPPI\\b|employment situation|job openings|JOLTS|employment cost index|productivity and costs|real earnings)/i.test(name)) continue;
+    if (!/(consumer price index|\bCPI\b|producer price index|\bPPI\b|employment situation|job openings|JOLTS|employment cost index|productivity and costs|real earnings)/i.test(name)) continue;
     const dateLine = lines.find(line => /^DTSTART(?:;[^:]*)?:/.test(line));
     if (!dateLine) continue;
     const [property, rawValue] = dateLine.split(":");
     const compact = rawValue.trim();
     let releaseMs = null;
-    if (/^\\d{8}T\\d{6}Z$/.test(compact)) {
+    if (/^\d{8}T\d{6}Z$/.test(compact)) {
       releaseMs = Date.UTC(Number(compact.slice(0,4)), Number(compact.slice(4,6))-1, Number(compact.slice(6,8)), Number(compact.slice(9,11)), Number(compact.slice(11,13)), Number(compact.slice(13,15)));
     } else {
-      const match = compact.match(/^(\\d{4})(\\d{2})(\\d{2})T(\\d{2})(\\d{2})(?:\\d{2})?$/);
+      const match = compact.match(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(?:\d{2})?$/);
       if (match) {
         const zoneMatch = property.match(/TZID=([^;:]+)/);
         const zone = zoneMatch?.[1] || "America/New_York";
