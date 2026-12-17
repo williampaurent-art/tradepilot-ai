@@ -67,3 +67,47 @@ test("never authorizes live trading", () => {
   });
   assert.equal(result.liveTrading, false);
 });
+
+
+test("point-in-time replay never exposes future bars to indicator analysis", async () => {
+  const { replayQuantumScalperPointInTime } = await import("../src/quantum-scalper-replay.js");
+  const bar = (openTime, closeTime, close = 100) => ({
+    openTime, closeTime, open: close, high: close + 1, low: close - 1, close
+  });
+  const analyzed = [];
+  const result = await replayQuantumScalperPointInTime({
+    barsByTimeframe: { M1: [bar(0, 60_000), bar(60_000, 120_000), bar(120_000, 180_000, 111)] },
+    decisionTimes: [120_000],
+    getQuote: () => ({ timestamp: 119_000, bid: 99, ask: 100 }),
+    analyzeFrame: ({ candles, decisionTime }) => {
+      analyzed.push(...candles.map(c => c.closeTime));
+      assert.ok(candles.every(c => c.closeTime <= decisionTime));
+      return { candles, dataQuality: { ok: true } };
+    },
+    buildSignal: () => ({
+      status: "CONFIRMED", direction: "BUY",
+      tradePlan: { entry: 100, stopLoss: 90, takeProfit: 110 }
+    })
+  });
+  assert.deepEqual(analyzed, [60_000, 120_000]);
+  assert.equal(result.records[0].availableBars.M1, 2);
+  assert.equal(result.records[0].outcome.status, "WIN");
+  assert.equal(result.liveTrading, false);
+});
+
+test("point-in-time replay rejects future quotes and malformed chronology", async () => {
+  const { replayQuantumScalperPointInTime } = await import("../src/quantum-scalper-replay.js");
+  let quoteSeen;
+  const bar = { openTime: 0, closeTime: 60_000, open: 100, high: 101, low: 99, close: 100 };
+  await replayQuantumScalperPointInTime({
+    barsByTimeframe: { M1: [bar] }, decisionTimes: [60_000],
+    getQuote: () => ({ timestamp: 61_000, bid: 99, ask: 100 }),
+    analyzeFrame: ({ candles }) => ({ candles, dataQuality: { ok: true } }),
+    buildSignal: input => { quoteSeen = input.quote; return { status: "WAIT" }; }
+  });
+  assert.equal(quoteSeen.quoteAgeSeconds, Infinity);
+  await assert.rejects(() => replayQuantumScalperPointInTime({
+    barsByTimeframe: { M1: [bar, bar] }, decisionTimes: [60_000],
+    getQuote: () => null, analyzeFrame: () => null
+  }), /strictly chronological/);
+});
