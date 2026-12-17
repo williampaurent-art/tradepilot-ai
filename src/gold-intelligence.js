@@ -297,14 +297,14 @@ const MONTHS = { january:0, february:1, march:2, april:3, may:4, june:5,
   july:6, august:7, september:8, october:9, november:10, december:11 };
 
 export function parseBlsSchedule(html, year, now = Date.now()) {
-  const rows = String(html || "").match(/<tr\\b[^>]*>[\\s\\S]*?<\\/tr>/gi) || [];
+  const rows = String(html || "").match(/<tr\b[^>]*>[\s\S]*?<\/tr>/gi) || [];
   const events = [];
   for (const row of rows) {
-    const cells = [...row.matchAll(/<t[dh]\\b[^>]*>([\\s\\S]*?)<\\/t[dh]>/gi)]
+    const cells = [...row.matchAll(/<t[dh]\b[^>]*>([\s\S]*?)<\/t[dh]>/gi)]
       .map(match => htmlText(match[1])).filter(Boolean);
     const joined = cells.join(" ");
-    const dateMatch = joined.match(/\\b(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday),?\\s+(January|February|March|April|May|June|July|August|September|October|November|December)\\s+(\\d{1,2}),?\\s+(\\d{4})\\b/i);
-    const timeMatch = joined.match(/\\b(\\d{1,2}):(\\d{2})\\s*(AM|PM)\\b/i);
+    const dateMatch = joined.match(/\b(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday),?\s+(January|February|March|April|May|June|July|August|September|October|November|December)\s+(\d{1,2}),?\s+(\d{4})\b/i);
+    const timeMatch = joined.match(/\b(\d{1,2}):(\d{2})\s*(AM|PM)\b/i);
     if (!dateMatch || !timeMatch) continue;
     const title = cells.find(cell => /(Consumer Price Index|Producer Price Index|Employment Situation|Job Openings and Labor Turnover|Employment Cost Index|Productivity and Costs|Real Earnings)/i.test(cell));
     if (!title) continue;
