@@ -100,11 +100,13 @@ async function evaluateMaturedForecasts(db, results, instrument="XAUUSD") {
     LEFT JOIN market_vision_agent_snapshots a ON a.forecast_id=f.forecast_id
     LEFT JOIN market_vision_horizon_outcomes_v2 o
       ON o.forecast_id=f.forecast_id AND o.horizon_minutes=h.horizon_minutes
-    WHERE o.id IS NULL AND f.anchor_time_ms < ? AND f.instrument=?
+    LEFT JOIN market_vision_forecast_expirations e
+      ON e.forecast_id=f.forecast_id AND e.horizon_minutes=h.horizon_minutes
+    WHERE o.id IS NULL AND e.id IS NULL AND f.anchor_time_ms < ? AND f.instrument=?
     ORDER BY f.anchor_time_ms ASC
     LIMIT 500
   `).bind(m5.closeTime, instrument).all();
-  let evaluated=0;
+  let evaluated=0, expired=0;
   for (const row of pending.results || []) {
     const horizonMinutes = Number(row.horizon_minutes);
     // M5 provides precise intraday outcomes. H1 is used for the 24-hour
@@ -123,7 +125,22 @@ async function evaluateMaturedForecasts(db, results, instrument="XAUUSD") {
         c.time + observationFrame.intervalMs >= targetTime &&
         c.time + observationFrame.intervalMs > Number(row.anchor_time_ms))
       .sort((a,b)=>a.time-b.time)[0];
-    if (!observed || !finite(observed.close)) continue;
+    if (!observed || !finite(observed.close)) {
+      // Retire an outcome only after the source has moved beyond the one-candle
+      // observation window. Keep it pending while the target is still reachable.
+      if (observationFrame.closeTime > targetTime + observationFrame.intervalMs) {
+        await db.prepare(`
+          INSERT OR IGNORE INTO market_vision_forecast_expirations
+            (id,forecast_id,horizon_minutes,reason)
+          VALUES (?,?,?,?)
+        `).bind(
+          row.forecast_id+":"+row.horizon_minutes, row.forecast_id,
+          horizonMinutes, "OBSERVATION_WINDOW_MISSED"
+        ).run();
+        expired++;
+      }
+      continue;
+    }
     const observedTime = observed.time + observationFrame.intervalMs;
     const observationDelayMs = observedTime - targetTime;
     if (!finite(observationDelayMs) || observationDelayMs < 0 ||
@@ -163,7 +180,7 @@ async function evaluateMaturedForecasts(db, results, instrument="XAUUSD") {
     }
     evaluated++;
   }
-  return { evaluated, checked:pending.results?.length || 0 };
+  return { evaluated, expired, checked:pending.results?.length || 0 };
 }
 
 export async function updateForecastMemory(env, vision, results, instrument="XAUUSD", m5Forecast=null) {
@@ -171,7 +188,7 @@ export async function updateForecastMemory(env, vision, results, instrument="XAU
   try {
     const evaluated=await evaluateMaturedForecasts(env.DB,results,instrument);
     const recorded=await recordForecast(env.DB,vision,results,instrument,m5Forecast);
-    return { available:true, ...recorded, evaluated:evaluated.evaluated };
+    return { available:true, ...recorded, evaluated:evaluated.evaluated, expired:evaluated.expired || 0 };
   } catch (error) {
     return { available:false, reason:"FORECAST_MEMORY_STORAGE_ERROR",
       detail:String(error?.message || error), recorded:false, evaluated:0 };
