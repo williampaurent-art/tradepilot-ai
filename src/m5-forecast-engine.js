@@ -37,15 +37,48 @@ export function forecastNextM5({ results=[], quote=null, marketOpen=null, calend
   {let s=0,e=[];for(const [tf,a,w]of [["M5",m5,2],["M15",m15,1],["H1",h1,1]])if(a){const st=a.structure||{};if(st.bos==="BOS_HAUSSIER"||st.choch==="CHOCH_HAUSSIER"){s+=18*w;e.push(tf+" cassure structurelle haussière");}if(st.bos==="BOS_BAISSIER"||st.choch==="CHOCH_BAISSIER"){s-=18*w;e.push(tf+" cassure structurelle baissière");}}add("Structure BOS / CHOCH",s,e,!!m5);}
   // 7 Liquidity sweep / rejection
   {let s=0,e=[];for(const [tf,a,w]of [["M5",m5,2],["M15",m15,1]])if(a){const l=a.liquidity||{};const sw=String(l.sweep||"");if(/LOW|BAS|SELL-SIDE/i.test(sw)){s+=15*w;e.push(tf+" balayage des plus bas");}if(/HIGH|HAUT|BUY-SIDE/i.test(sw)){s-=15*w;e.push(tf+" balayage des plus hauts");}}add("Liquidité & sweeps",s,e,!!m5);}
-  // 8 Volatility regime — informs reliability, not direction
+  // 8 Breakout intelligence — confirmed closes only; wicks alone are not breakouts.
+  let breakout = { state:"INDETERMINE", direction:"NEUTRE", priorHigh:null, priorLow:null, compression:false };
+  {
+    const bars=m5?.candles||[];
+    if (bars.length>=22) {
+      const current=bars[bars.length-1], previous=bars.slice(-21,-1);
+      const valid=bar=>[bar?.open,bar?.high,bar?.low,bar?.close].every(finite)&&bar.high>=Math.max(bar.open,bar.close)&&bar.low<=Math.min(bar.open,bar.close)&&bar.high>=bar.low;
+      if (valid(current)&&previous.every(valid)) {
+        const priorHigh=Math.max(...previous.map(bar=>bar.high));
+        const priorLow=Math.min(...previous.map(bar=>bar.low));
+        const atr=ind(m5).atr14;
+        const buffer=finite(atr)&&atr>0?atr*0.08:0;
+        const recent=bars.slice(-8,-1), baseline=bars.slice(-21,-8);
+        const avgRange=items=>items.reduce((sum,bar)=>sum+(bar.high-bar.low),0)/items.length;
+        const compression=recent.length===7&&baseline.length===13&&avgRange(recent)<avgRange(baseline)*0.72;
+        breakout={state:"DANS_RANGE",direction:"NEUTRE",priorHigh,priorLow,compression};
+        if (current.close>priorHigh+buffer) breakout={...breakout,state:"CONFIRMEE",direction:"HAUSSIER"};
+        else if (current.close<priorLow-buffer) breakout={...breakout,state:"CONFIRMEE",direction:"BAISSIER"};
+        else if (current.high>priorHigh+buffer&&current.close<=priorHigh) breakout={...breakout,state:"FAUSSE_CASSURE",direction:"BAISSIER"};
+        else if (current.low<priorLow-buffer&&current.close>=priorLow) breakout={...breakout,state:"FAUSSE_CASSURE",direction:"HAUSSIER"};
+        else if (compression) breakout={...breakout,state:"COMPRESSION",direction:"NEUTRE"};
+      }
+    }
+    const score=breakout.state==="CONFIRMEE"?(breakout.direction==="HAUSSIER"?24:-24)
+      :breakout.state==="FAUSSE_CASSURE"?(breakout.direction==="HAUSSIER"?16:-16):0;
+    const evidence=breakout.state==="CONFIRMEE"
+      ? ["Cassure confirmée par clôture M5 "+breakout.direction.toLowerCase()]
+      : breakout.state==="FAUSSE_CASSURE"
+        ? ["Fausse cassure M5, réintégration du range; biais opposé à la mèche"]
+        : breakout.state==="COMPRESSION" ? ["Compression des amplitudes M5; attendre une clôture hors range"]
+        : breakout.state==="DANS_RANGE" ? ["Clôture M5 maintenue dans le range précédent"] : ["Historique M5 insuffisant pour qualifier une cassure"];
+    add("Breakout & fausses cassures",score,evidence,!!m5&&breakout.state!=="INDETERMINE");
+  }
+  // 9 Volatility regime — informs reliability, not direction
   {const a=m5, v=a?.volatility||{};const usable=!!a;const caution=["EXTREME","ACCELERATION"].includes(v.status);const compression=v.status==="CONTRACTION";add("Volatilité & ATR",0,[v.status?("M5 volatilité "+v.status):"Régime de volatilité absent",...(caution?["Risque de mèche et d'exécution"]:[]),...(compression?["Compression : attendre la sortie du range"]:[])],usable);}
-  // 9 Bollinger / stochastic positioning
+  // 10 Bollinger / stochastic positioning
   {let s=0,e=[];if(m5){const x=ind(m5),b=x.bollinger||{},st=x.stochastic||{};if(finite(x.price)&&finite(b.lower)&&finite(b.upper)&&b.upper>b.lower){const p=(x.price-b.lower)/(b.upper-b.lower);if(p<.15){s+=10;e.push("Prix proche bande basse M5");}if(p>.85){s-=10;e.push("Prix proche bande haute M5");}}const k=st.k??st.percentK;if(finite(k)){if(k<20){s+=5;e.push("Stochastique en zone basse");}if(k>80){s-=5;e.push("Stochastique en zone haute");}}}add("Bandes & oscillateurs",s,e,!!m5);}
-  // 10 Reversal evidence
+  // 11 Reversal evidence
   {let s=0,e=[];for(const [tf,a,w]of [["M1",m1,1],["M5",m5,2],["M15",m15,1]])if(a){const r=a.reversalSignals||{},st=a.structure||{};if(r.direction==="HAUSSIER"&&String(r.stage||"").includes("RETOURNEMENT")){s+=12*w;e.push(tf+" retournement haussier "+r.stage);}if(r.direction==="BAISSIER"&&String(r.stage||"").includes("RETOURNEMENT")){s-=12*w;e.push(tf+" retournement baissier "+r.stage);}if(st.bullishDivergence)s+=8*w;if(st.bearishDivergence)s-=8*w;}add("Détection retournement",s,e,!!m5);}
-  // 11 Higher timeframe context
+  // 12 Higher timeframe context
   {let s=0,e=[];for(const [tf,a,w]of [["M15",m15,1],["H1",h1,2],["H4",h4,2],["D1",d1,1]])if(a&&trend(a)){s+=trend(a)*10*w;e.push(tf+" contexte "+a.trend.direction.toLowerCase());}add("Contexte multi-timeframe",s,e,!!m15);}
-  // 12 Event / execution guard
+  // 13 Event / execution guard
   {const age=quote?.quoteAgeSeconds;const spread=finite(quote?.ask)&&finite(quote?.bid)?quote.ask-quote.bid:null;const event=calendar?.riskLevel==="FENETRE_ANNONCE"&&!calendar?.stale;const ok=marketOpen===true&&finite(age)&&age<=60&&finite(spread)&&spread>=0&&!event;add("Macro, spread & fraîcheur",0,[marketOpen!==true?"Marché non confirmé":null,!finite(age)?"Âge de cotation absent":age>60?"Cotation périmée":null,!finite(spread)?"Spread indisponible":null,event?"Fenêtre d'annonce économique":null].filter(Boolean),!!m5&&ok);}
 
   const learningRows=Array.isArray(learningProfile?.agents)?learningProfile.agents:[];
@@ -71,7 +104,7 @@ export function forecastNextM5({ results=[], quote=null, marketOpen=null, calend
   const familyDefinitions = [
     { id:"CONTEXTE_TREND", names:["Trend & régime","Contexte multi-timeframe"] },
     { id:"MOMENTUM", names:["Momentum RSI","MACD & accélération","Pression DMI / ADX","Bandes & oscillateurs"] },
-    { id:"STRUCTURE_LIQUIDITE", names:["Price action M5","Structure BOS / CHOCH","Liquidité & sweeps","Détection retournement"] }
+    { id:"STRUCTURE_LIQUIDITE", names:["Price action M5","Structure BOS / CHOCH","Liquidité & sweeps","Détection retournement","Breakout & fausses cassures"] }
   ];
   const familyVotes=familyDefinitions.map(family=>{
     const members=directional.filter(agent=>family.names.includes(agent.name));
@@ -133,7 +166,7 @@ export function forecastNextM5({ results=[], quote=null, marketOpen=null, calend
     targetCandle:{timeframe:"M5",openTime:targetOpenMs,closeTime:targetCloseMs,currentOpenTime:currentOpenMs,currentCloseTime:currentCloseMs,lastClosedOpenTime:lastOpenMs,lastClosedCloseTime:lastOpenMs===null?null:lastOpenMs+intervalMs,alignmentOffsetMs,status:targetOpenMs!==null?"PROCHAINE_BOUGIE_HORODATEE":"HORAIRE_INDISPONIBLE",basis:"Fenêtres alignées sur l’horodatage des bougies de la source, et non sur une supposition de fuseau horaire."},
     targetPrice:{direction:targetDirection,price:finite(targetPrice)?Number(targetPrice.toFixed(5)):null,range:targetBand?{low:Number(targetBand.low.toFixed(5)),high:Number(targetBand.high.toFixed(5))}:null,unavailableReason:projectionUnavailableReason,basis:"Projection centrale pondérée par le score directionnel des agents, amplitude plafonnée à ±0,5 × ATR(14) depuis le spot live validé ; fourchette ±0,25 × ATR. La dernière clôture M5 reste affichée comme référence historique. Si le biais est faible, la projection reste neutre. Ce n'est pas une prédiction calibrée ni une cible de liquidité."},
     learning:{status:appliedLearning.length?"ADAPTATION_ACTIVE":learningProfile?.available?"COLLECTE_INSUFFISANTE":"MEMOIRE_INDISPONIBLE",instrument:learningProfile?.instrument||null,method:"Pondération bornée des votes M5 selon la précision directionnelle historique à 15 min, uniquement après 30 évaluations par agent et par actif.",adjustments:appliedLearning},
-    agents,blockers:[...(!m1?["M1 indisponible"]:[]),...(!m5?["M5 indisponible"]:[]),...(!m15?["M15 indisponible"]:[]),...(marketOpen!==true?["Marché/cotation live non confirmé"]:[]),...(!guard?.available?["Contrôle spread/fraîcheur/annonce non validé"]:[])],
+    breakout,agents,blockers:[...(!m1?["M1 indisponible"]:[]),...(!m5?["M5 indisponible"]:[]),...(!m15?["M15 indisponible"]:[]),...(marketOpen!==true?["Marché/cotation live non confirmé"]:[]),...(!guard?.available?["Contrôle spread/fraîcheur/annonce non validé"]:[])],
     disclaimer:"Scores heuristiques, pas des probabilités calibrées. Prévision observationnelle sur bougies clôturées. Aucun ordre réel."
   };
 }
