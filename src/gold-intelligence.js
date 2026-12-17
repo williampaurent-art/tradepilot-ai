@@ -106,6 +106,24 @@ async function fetchGoogleNews() {
   }).filter(item => item.title && item.url && item.relevanceScore >= 3);
 }
 
+async function fetchKitcoNews() {
+  const response = await fetch("https://www.kitco.com/news/category/commodities/rss", {
+    headers: { accept: "application/rss+xml,application/xml,text/xml" },
+    signal: AbortSignal.timeout(12000)
+  });
+  if (!response.ok) throw new Error("Kitco RSS HTTP " + response.status);
+  const xml = await response.text();
+  if (!/<rss\\b|<feed\\b/i.test(xml)) throw new Error("Flux RSS Kitco invalide.");
+  const items = xml.match(/<item\\b[\\s\\S]*?<\\/item>/gi) || [];
+  return items.map(item => scoreArticle({
+    title: xmlField(item, "title"),
+    url: xmlField(item, "link"),
+    domain: "Kitco",
+    seendate: xmlField(item, "pubDate"),
+    language: "en"
+  })).filter(item => item.title && item.url && item.relevanceScore >= 3);
+}
+
 async function fetchXNews(token) {
   const url = new URL("https://api.x.com/2/tweets/search/recent");
   url.searchParams.set("query", '(gold OR XAUUSD OR "Federal Reserve" OR FOMC OR inflation OR "US yields" OR geopolitics) -is:retweet lang:en');
@@ -137,8 +155,8 @@ export async function getGoldNewsIntelligence(env, { forceRefresh = false } = {}
   }
   const sources = [], errors = [];
   let articles = [];
-  const [gdeltResult, googleResult] = await Promise.allSettled([
-    fetchGdeltNews(), fetchGoogleNews()
+  const [gdeltResult, googleResult, kitcoResult] = await Promise.allSettled([
+    fetchGdeltNews(), fetchGoogleNews(), fetchKitcoNews()
   ]);
   if (gdeltResult.status === "fulfilled") {
     articles.push(...gdeltResult.value);
@@ -153,6 +171,13 @@ export async function getGoldNewsIntelligence(env, { forceRefresh = false } = {}
   } else {
     errors.push("Google News RSS: " + googleResult.reason?.message);
     sources.push({ name: "Google News RSS", status: "UNAVAILABLE", count: 0 });
+  }
+  if (kitcoResult.status === "fulfilled") {
+    articles.push(...kitcoResult.value);
+    sources.push({ name: "Kitco RSS", status: "OK", count: kitcoResult.value.length, url: "https://www.kitco.com/news/category/commodities/rss" });
+  } else {
+    errors.push("Kitco RSS: " + kitcoResult.reason?.message);
+    sources.push({ name: "Kitco RSS", status: "UNAVAILABLE", count: 0 });
   }
   const xToken = String(env.X_BEARER_TOKEN || "").trim();
   if (xToken) {
@@ -200,7 +225,7 @@ export async function getGoldNewsIntelligence(env, { forceRefresh = false } = {}
       : "Aucune actualité exploitable récupérée.",
     aiSynthesis,
     errors,
-    methodology: "Agrégation de titres GDELT DOC 2.0 et Google News RSS, X API v2 si configurée ; classement lexical multi-thèmes et dédoublonnage. Pas de lecture complète des articles ni de causalité directionnelle automatique."
+    methodology: "Agrégation de titres GDELT DOC 2.0, Google News RSS et Kitco RSS, X API v2 si configurée ; classement lexical multi-thèmes et dédoublonnage. Pas de lecture complète des articles ni de causalité directionnelle automatique."
   };
   localNewsCache = result;
   if (env.TP_STATE) {
