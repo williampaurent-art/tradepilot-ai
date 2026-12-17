@@ -84,3 +84,14 @@ test("fails closed for unsupported timeframe and insufficient history",()=>{
  assert.equal(inspectMarketDataQuality(series({count:10,now}),"M1",now).ok,false);
  assert.equal(inspectMarketDataQuality(series({now}),"M2",now).ok,false);
 });
+
+test("preserves source anomalies detected before normalization",()=>{
+ const now=Date.parse("2026-12-17T12:00:00Z");
+ const bars=series({now});
+ bars.sourceIntegrity={invalidCount:1,duplicateCount:2,outOfOrderCount:1,sourceRows:44};
+ const result=inspectMarketDataQuality(bars,"M1",now);
+ assert.equal(result.invalidCount,1);
+ assert.equal(result.duplicateCount,2);
+ assert.equal(result.outOfOrderCount,1);
+ assert.equal(result.ok,false);
+});
