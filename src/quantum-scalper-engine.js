@@ -21,7 +21,7 @@ const DEFAULTS = Object.freeze({
   minimumStopAtrMultiple: 0.75,
   maximumStopAtrMultiple: 1.8,
   alertCooldownMinutes: 6,
-  requiredTimeframes: ["M1", "M5", "M15"]
+  requiredTimeframes: ["M1", "M5", "M15", "H1"]
 });
 
 function getFrame(results, timeframe) {
@@ -199,7 +199,10 @@ export function buildQuantumScalpingSignal({
   const frames = Object.fromEntries(["M1", "M5", "M15", "H1"].map(tf => [tf, getFrame(results, tf)]));
   const missing = config.requiredTimeframes.filter(tf => !frames[tf]);
   const guard = quoteGuard(quote, marketOpen, frames.M5, config);
-  const eventBlocked = calendar?.stale !== true && ["FENETRE_ANNONCE", "HIGH", "CRITICAL"].includes(String(calendar?.riskLevel || "").toUpperCase());
+  const calendarRisk = String(calendar?.riskLevel || "").toUpperCase();
+  const calendarConfigured = calendar?.configured === true;
+  const eventBlocked = ["FENETRE_ANNONCE", "HIGH", "CRITICAL"].includes(calendarRisk) ||
+    (calendarConfigured && (calendar?.stale === true || calendar?.safeToTrade !== true));
   const blockers = [...missing.map(tf => "Timeframe " + tf + " absent, invalide ou incomplet."), ...guard.reasons];
   if (eventBlocked) blockers.push("Fenêtre de risque macro : nouvelle entrée suspendue.");
   if (blockers.length) return {
@@ -223,6 +226,13 @@ export function buildQuantumScalpingSignal({
   if (direction === "NEUTRAL") reasons.push("Pas de direction dominante entre les familles indépendantes.");
   if (aligned < 2) reasons.push("Moins de deux familles indépendantes ne confirment la direction.");
   if (setupScore < config.minimumSetupScore) reasons.push("Confluence insuffisante : score inférieur au seuil.");
+  const directionValue = direction === "BUY" ? 1 : direction === "SELL" ? -1 : 0;
+  if (directionValue && frameDirection(frames.H1) !== directionValue) {
+    reasons.push("Contexte H1 opposé ou non aligné : entrée interdite.");
+  }
+  if (directionValue && frameDirection(frames.M15) !== directionValue) {
+    reasons.push("Structure M15 opposée ou non alignée : entrée interdite.");
+  }
   const tradePlan = direction !== "NEUTRAL" && !reasons.length
     ? adaptiveTradePlan({ direction, quote, frames, setupScore, options: config })
     : null;
