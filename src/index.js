@@ -8,6 +8,7 @@ import { buildLiquidityMap } from "./liquidity-engine.js";
 import { buildOracleFutureRadar } from "./oracle-future-radar.js";
 import { buildOracleIntelligence } from "./oracle-intelligence.js";
 import { buildQuantumScalpingSignal } from "./quantum-scalper-engine.js";
+import { getGoldNewsIntelligence, getFallbackGoldCalendar } from "./gold-intelligence.js";
 
 const CONFIG = {
   SERVICE: "TradePilot AI",
@@ -2519,14 +2520,9 @@ async function getEconomicContext(env) {
   const apiKey = String(env.FINANCE_CALENDAR_API_KEY || "").trim();
 
   if (!apiKey) {
-    return {
-      configured: false,
-      status: "API_KEY_MISSING",
-      source: "Finance Calendar",
-      blackout: false,
-      safeToTrade: false,
-      message: "Secret FINANCE_CALENDAR_API_KEY absent."
-    };
+    const fallback = await getFallbackGoldCalendar(env);
+    return { ...fallback, primaryProvider: "Finance Calendar", primaryStatus: "API_KEY_MISSING", fallbackUsed: true,
+      message: fallback.status === "OK" ? "Calendrier secondaire chargé ; Finance Calendar non configuré." : "Finance Calendar non configuré et calendrier secondaire indisponible." };
   }
 
   const cachedRaw = await readKV(env, ECONOMIC_CALENDAR.CACHE_KEY);
@@ -4723,6 +4719,9 @@ async function handleDashboardData(env) {
   } catch (error) {
     calendar = { configured: false, status: "UNAVAILABLE", message: error.message, events: [] };
   }
+  let goldNewsIntelligence;
+  try { goldNewsIntelligence = await getGoldNewsIntelligence(env); }
+  catch (error) { goldNewsIntelligence = { ok: false, status: "ERROR", articles: [], errors: [error.message] }; }
   let macroCrossAsset;
   try { macroCrossAsset = await fetchGoldMacroContext(); }
   catch (error) { macroCrossAsset = {status:"INDISPONIBLE",bias:"NON_EVALUE",explanation:"Analyse macro indisponible.",errors:[error.message]}; }
@@ -4848,6 +4847,7 @@ async function handleDashboardData(env) {
     liquidityMap,
     forecastMemory: { available: forecastMemory.available, recorded: forecastMemory.recorded === true, evaluated: forecastMemory.evaluated || 0, reason: forecastMemory.reason || null },
     economicCalendar: calendar,
+    goldNewsIntelligence,
     macroCrossAsset,
     execution: "AUCUN ORDRE REEL",
     note: "Analyse technique descriptive. Un score technique n'est pas une probabilité."
@@ -6901,6 +6901,11 @@ async function handleWorkerRequest(request, env) {
 
       if (path === "/calendar") {
         return json(await getEconomicContext(env));
+      }
+
+      if (path === "/gold-intelligence") {
+        const [calendar, news] = await Promise.all([getEconomicContext(env), getGoldNewsIntelligence(env, { forceRefresh: url.searchParams.get("refresh") === "1" })]);
+        return json({ ok: news.ok || calendar.status === "OK", instrument: "XAUUSD", generatedAt: new Date().toISOString(), economicCalendar: calendar, news, execution: "AUCUN ORDRE REEL" });
       }
 
       if (path === "/calendar-key-check") {
