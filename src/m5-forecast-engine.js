@@ -60,6 +60,31 @@ export function forecastNextM5({ results=[], quote=null, marketOpen=null, calend
         else if (compression) breakout={...breakout,state:"COMPRESSION",direction:"NEUTRE"};
       }
     }
+    // Retest diagnostics: observed on completed M1 candles only.
+    // These checks describe follow-through; they do not upgrade a breakout score.
+    if (breakout.state==="CONFIRMEE") {
+      const m1Bars=m1?.candles||[];
+      const recentM1=m1Bars.slice(-3);
+      const validM1=bar=>[bar?.open,bar?.high,bar?.low,bar?.close].every(finite)&&bar.high>=Math.max(bar.open,bar.close)&&bar.low<=Math.min(bar.open,bar.close)&&bar.high>=bar.low;
+      const level=breakout.direction==="HAUSSIER"?breakout.priorHigh:breakout.priorLow;
+      const tolerance=finite(atr)&&atr>0?atr*0.12:0;
+      const closesHold=recentM1.length>=2&&recentM1.slice(-2).every(validM1)&&recentM1.slice(-2).every(bar=>breakout.direction==="HAUSSIER"?bar.close>level:bar.close<level);
+      const touched=recentM1.some(validM1)&&recentM1.filter(validM1).some(bar=>breakout.direction==="HAUSSIER"
+        ? bar.low<=level+tolerance&&bar.close>level
+        : bar.high>=level-tolerance&&bar.close<level);
+      const failed=recentM1.length>0&&recentM1.slice(-2).filter(validM1).length>=1&&recentM1.slice(-2).some(bar=>breakout.direction==="HAUSSIER"?bar.close<level-tolerance:bar.close>level+tolerance);
+      const m15Alignment=m15?.trend?.direction===breakout.direction;
+      breakout={...breakout,retest:{
+        level:Number(level.toFixed(5)),
+        status:failed?"ECHOUE":touched&&closesHold?"CONFIRME":"NON_OBSERVE",
+        m1CandlesChecked:recentM1.filter(validM1).length,
+        m1HoldsLevel:closesHold,
+        m15Alignment:m15?m15Alignment:null,
+        interpretation:failed?"Le prix a réintégré le niveau de cassure sur M1."
+          :touched&&closesHold?"Retest observé et niveau tenu sur les clôtures M1."
+          :"Retest M1 non confirmé; ne pas supposer que la cassure tient."
+      }};
+    }
     const score=breakout.state==="CONFIRMEE"?(breakout.direction==="HAUSSIER"?24:-24)
       :breakout.state==="FAUSSE_CASSURE"?(breakout.direction==="HAUSSIER"?16:-16):0;
     const evidence=breakout.state==="CONFIRMEE"
