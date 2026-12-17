@@ -1,0 +1,78 @@
+/**
+ * Shared fail-closed market-data integrity checks.
+ * Candle timestamps represent UTC candle-open times.
+ */
+const TIMEFRAME_MS = Object.freeze({
+  M1:60_000, M5:300_000, M15:900_000, M30:1_800_000,
+  H1:3_600_000, H4:14_400_000, D1:86_400_000
+});
+const finite = value => typeof value === "number" && Number.isFinite(value);
+
+export function inspectMarketDataQuality(bars, timeframe, now=Date.now(), options={}) {
+  const intervalMs=TIMEFRAME_MS[timeframe];
+  const minCandles=Number.isInteger(options.minCandles)?options.minCandles:30;
+  const graceMs=Number.isFinite(options.graceMs)?options.graceMs:60_000;
+  const lookbackMs=Number.isFinite(options.lookbackMs)?options.lookbackMs:Math.max(2*60*60_000,intervalMs||0);
+  const gapToleranceMs=Number.isFinite(options.gapToleranceMs)?options.gapToleranceMs:30_000;
+  const rows=Array.isArray(bars)?bars:[];
+  const issues=[];
+  const gaps=[];
+  let invalidCount=0, duplicateCount=0, outOfOrderCount=0, misalignedCount=0;
+  if (!intervalMs) issues.push("Unité de temps non prise en charge.");
+  if (rows.length<minCandles) issues.push("Historique insuffisant : "+rows.length+" bougies, "+minCandles+" requises.");
+
+  let previous=null;
+  for (const bar of rows) {
+    const valid=bar && finite(bar.time) && finite(bar.open) && finite(bar.high) &&
+      finite(bar.low) && finite(bar.close) && bar.open>0 && bar.high>0 &&
+      bar.low>0 && bar.close>0 && bar.high>=Math.max(bar.open,bar.close) &&
+      bar.low<=Math.min(bar.open,bar.close) && bar.high>=bar.low;
+    if (!valid) { invalidCount++; continue; }
+    if (previous) {
+      if (bar.time===previous.time) duplicateCount++;
+      else if (bar.time<previous.time) outOfOrderCount++;
+    }
+    if (intervalMs && Math.abs(bar.time%intervalMs)>1000 &&
+        Math.abs(bar.time%intervalMs-intervalMs)>1000) misalignedCount++;
+    previous=bar;
+  }
+  if (invalidCount) issues.push("Une ou plusieurs bougies OHLC sont invalides.");
+  if (duplicateCount) issues.push("Horodatages de bougies dupliqués.");
+  if (outOfOrderCount) issues.push("Chronologie des bougies non strictement croissante.");
+  if (misalignedCount) issues.push("Horodatages de bougies non alignés sur leur unité de temps.");
+
+  const last=rows.length?rows[rows.length-1]:null;
+  const lastValid=last && finite(last.time) && finite(last.open) && finite(last.high) &&
+    finite(last.low) && finite(last.close) && last.high>=Math.max(last.open,last.close) &&
+    last.low<=Math.min(last.open,last.close) && last.high>=last.low;
+  const ageMs=intervalMs&&lastValid?now-(last.time+intervalMs):null;
+  const maxAgeMs=intervalMs?intervalMs*2+graceMs:null;
+  const fresh=ageMs!==null&&ageMs>=0&&ageMs<=maxAgeMs;
+  if (!fresh) issues.push("Dernière bougie clôturée trop ancienne ou horodatée dans le futur.");
+
+  if (intervalMs && lastValid) {
+    const recent=rows.filter(bar=>finite(bar?.time)&&bar.time>=last.time-lookbackMs);
+    for(let i=1;i<recent.length;i++) {
+      const delta=recent[i].time-recent[i-1].time;
+      if(delta>intervalMs+gapToleranceMs) {
+        gaps.push({
+          from:Number.isFinite(recent[i-1].time)?new Date(recent[i-1].time).toISOString():null,
+          to:Number.isFinite(recent[i].time)?new Date(recent[i].time).toISOString():null,
+          gapMs:delta,
+          missingIntervals:Math.max(1,Math.floor(delta/intervalMs)-1)
+        });
+      }
+    }
+  }
+  if(gaps.length) issues.push("Interruption détectée dans l'historique récent.");
+
+  return {
+    ok:issues.length===0,
+    fresh,ageMs,maxAgeMs,
+    checkedCandles:rows.length,
+    invalidCount,duplicateCount,outOfOrderCount,misalignedCount,
+    gapCount:gaps.length,gaps,
+    issues,
+    status:issues.length===0?"QUALITE_VALIDEE":"QUALITE_INSUFFISANTE"
+  };
+}
