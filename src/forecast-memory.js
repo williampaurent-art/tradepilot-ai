@@ -9,6 +9,26 @@ const TF_MS = 5 * 60 * 1000;
 const H1_MS = 60 * 60 * 1000;
 const MIN_PROVISIONAL_SAMPLE = 30;
 const MIN_VALIDATED_SAMPLE = 100;
+
+const FORECAST_EXPIRATIONS_TABLE_SQL = `
+  CREATE TABLE IF NOT EXISTS market_vision_forecast_expirations (
+    id TEXT PRIMARY KEY,
+    forecast_id TEXT NOT NULL REFERENCES market_vision_forecasts(forecast_id) ON DELETE CASCADE,
+    horizon_minutes INTEGER NOT NULL CHECK (horizon_minutes IN (15,60,240,1440)),
+    reason TEXT NOT NULL CHECK (reason IN ('OBSERVATION_WINDOW_MISSED')),
+    expired_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+    UNIQUE(forecast_id, horizon_minutes)
+  )
+`;
+async function ensureForecastExpirationSchema(db) {
+  // Idempotent runtime bootstrap protects deployments where the D1 migration
+  // has not yet been applied. Existing rows and forecast history are untouched.
+  await db.prepare(FORECAST_EXPIRATIONS_TABLE_SQL).bind().run();
+  await db.prepare(`
+    CREATE INDEX IF NOT EXISTS idx_market_vision_forecast_expirations_lookup
+    ON market_vision_forecast_expirations(forecast_id, horizon_minutes)
+  `).bind().run();
+}
 function reliabilityLevel(sample) {
   if (sample >= MIN_VALIDATED_SAMPLE) return "VALIDATION_STATISTIQUE";
   if (sample >= MIN_PROVISIONAL_SAMPLE) return "TENDANCE_PROVISOIRE";
@@ -199,6 +219,7 @@ async function evaluateMaturedForecasts(db, results, instrument="XAUUSD") {
 export async function updateForecastMemory(env, vision, results, instrument="XAUUSD", m5Forecast=null) {
   if (!env?.DB) return { available:false, reason:"D1_BINDING_UNAVAILABLE", recorded:false, evaluated:0 };
   try {
+    await ensureForecastExpirationSchema(env.DB);
     const evaluated=await evaluateMaturedForecasts(env.DB,results,instrument);
     const recorded=await recordForecast(env.DB,vision,results,instrument,m5Forecast);
     return { available:true, ...recorded, evaluated:evaluated.evaluated, expired:evaluated.expired || 0 };
@@ -302,7 +323,7 @@ export async function readForecastPerformance(env, instrument="XAUUSD") {
     };
   } catch (error) {
     return { ok:false,available:false,instrument,reason:"FORECAST_MEMORY_SCHEMA_OR_QUERY_ERROR",
-      detail:String(error?.message||error),migrationRequired:"migrations/0010_oracle_24h_horizon.sql" };
+      detail:String(error?.message||error),migrationRequired:"migrations/0011_forecast_expiration_lifecycle.sql" };
   }
 }
 
