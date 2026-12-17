@@ -69,7 +69,7 @@ test("news collection survives KV write quota and reuses isolate memory cache", 
 test("official calendar remains available when KV writes are quota-limited", async () => {
   const originalFetch = globalThis.fetch;
   const future = utcIcsDate(new Date(Date.now() + 45 * 60_000));
-  const ics = ["BEGIN:VCALENDAR", "BEGIN:VEVENT", "SUMMARY:Consumer Price Index", "DTSTART:" + future, "END:VEVENT", "END:VCALENDAR"].join("\\r\\n");
+  const ics = ["BEGIN:VCALENDAR", "BEGIN:VEVENT", "SUMMARY:Consumer Price Index", "DTSTART:" + future, "END:VEVENT", "END:VCALENDAR"].join("\r\n");
   globalThis.fetch = async () => new Response(ics, { status: 200, headers: { "content-type": "text/calendar" } });
   const env = { TP_STATE: { get: async () => null, put: async () => { throw new Error("KV put() limit exceeded for the day."); } } };
   try {
