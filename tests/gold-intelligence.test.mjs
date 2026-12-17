@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { getFallbackGoldCalendar, getGoldNewsIntelligence, parseBeaSchedule, parseFomcSchedule } from "../src/gold-intelligence.js";
+import { getFallbackGoldCalendar, getGoldNewsIntelligence, parseBlsSchedule, parseBeaSchedule, parseFomcSchedule } from "../src/gold-intelligence.js";
 
 function fakeKV() {
   const values = new Map();
@@ -97,6 +97,17 @@ test("official calendar remains available when KV writes are quota-limited", asy
   } finally { globalThis.fetch = originalFetch; }
 });
 
+
+test("BLS official monthly schedule parser covers CPI and Employment Situation", () => {
+  const html = '<table><tr><td>Friday, December 18, 2026</td><td>08:30 AM</td><td><strong>Employment Situation</strong> for November 2026</td></tr><tr><td>Friday, December 25, 2026</td><td></td><td>Christmas Day</td></tr></table>';
+  const now = Date.UTC(2026, 11, 1);
+  const events = parseBlsSchedule(html, 2026, now);
+  assert.equal(events.length, 1);
+  assert.equal(events[0].name, "Employment Situation for November 2026");
+  assert.equal(events[0].releaseAt, "2026-12-18T13:30:00.000Z");
+  assert.equal(events[0].impact, "HIGH");
+  assert.equal(events[0].timeConfidence, "OFFICIAL_PUBLISHED_TIME");
+});
 
 test("BEA official schedule parser converts published Eastern release times to UTC", () => {
   const html = '<table><tr><td>December 18</td><td>8:30 AM</td><td>News</td><td>Personal Income and Outlays, November 2026</td></tr></table>';
