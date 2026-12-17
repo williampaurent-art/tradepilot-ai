@@ -481,3 +481,10 @@ test("scheduled cron persists early momentum state even when no alert qualifies"
   assert.equal(block.split('await writeKV(env, "last_signal"').length - 1, 1);
   assert.ok(block.lastIndexOf('await writeKV(env, "last_signal"') > block.indexOf('if (earlyMomentum.level !== "NONE")'));
 });
+
+test("health exposes a runtime fingerprint for the live quote impulse detector", () => {
+  const health = workerSource.slice(workerSource.indexOf("async function handleHealth"), workerSource.indexOf("// Diagnostic des bougies"));
+  assert.match(health, /id: "live-impulse-radar-v1"/);
+  assert.match(health, /liveQuoteImpulse: true/);
+  assert.match(health, /realOrderExecution: false/);
+});
