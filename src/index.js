@@ -9,6 +9,7 @@ import { buildOracleFutureRadar } from "./oracle-future-radar.js";
 import { buildOracleIntelligence } from "./oracle-intelligence.js";
 import { buildQuantumScalpingSignal } from "./quantum-scalper-engine.js";
 import { getGoldNewsIntelligence, getFallbackGoldCalendar } from "./gold-intelligence.js";
+import { fetchXausMarketReference } from "./xaus-market-data.js";
 
 const CONFIG = {
   SERVICE: "TradePilot AI",
@@ -6779,11 +6780,11 @@ async function handleWorkerRequest(request, env) {
 
     const upstreamRoutes = new Set([
       "/api/bot-market", "/gold", "/calendar", "/calendar-key-check",
-      "/analyze", "/scalp"
+      "/analyze", "/scalp", "/api/market-reference"
     ]);
     const publicApiRoutes = new Set([
       "/api/public-config", "/signal-history", "/x10",
-      "/dashboard-data", "/api/oracle/market", "/edge-stats", "/sniper-stats", "/api/market-vision/performance", "/api/oracle/latest"
+      "/dashboard-data", "/api/oracle/market", "/edge-stats", "/sniper-stats", "/api/market-vision/performance" , "/api/oracle/latest"
     ]);
     if (request.method === "GET" && upstreamRoutes.has(path)) {
       const limited = await enforcePublicRateLimit(request, env, path, "upstream");
@@ -6889,6 +6890,12 @@ async function handleWorkerRequest(request, env) {
 
       if (path === "/api/oracle/market" && request.method === "GET") {
         return await handleOracleMarket(request, env);
+      }
+
+      if (path === "/api/market-reference" && request.method === "GET") {
+        const symbol = String(url.searchParams.get("symbol") || "XAUUSD").toUpperCase().replace("/", "");
+        if (symbol !== "XAUUSD") return json({ ok: false, error: "Source XAUS disponible uniquement pour XAU/USD.", supported: ["XAUUSD"] }, 400);
+        return json(await fetchXausMarketReference());
       }
 
       if (path === "/api/market-vision/performance" && request.method === "GET") {
