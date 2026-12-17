@@ -14,15 +14,25 @@ export function inspectSourceCandleSequence(bars) {
     bar.open>0&&bar.high>0&&bar.low>0&&bar.close>0&&
     bar.high>=Math.max(bar.open,bar.close)&&bar.low<=Math.min(bar.open,bar.close)&&bar.high>=bar.low;
   const seen=new Set();
-  let invalidCount=0,duplicateCount=0,outOfOrderCount=0,previousTime=null;
+  let invalidCount=0,duplicateCount=0,outOfOrderCount=0,previousTime=null,direction=0;
   for(const bar of rows) {
     if(!valid(bar)){invalidCount++;continue;}
     if(seen.has(bar.time)) duplicateCount++;
     seen.add(bar.time);
-    if(previousTime!==null&&bar.time<previousTime) outOfOrderCount++;
+    if(previousTime!==null) {
+      const delta=bar.time-previousTime;
+      if(delta!==0) {
+        const observedDirection=delta>0?1:-1;
+        if(direction===0) direction=observedDirection;
+        else if(observedDirection!==direction) outOfOrderCount++;
+      }
+    }
     previousTime=bar.time;
   }
-  return {invalidCount,duplicateCount,outOfOrderCount,sourceRows:rows.length};
+  return {
+    invalidCount,duplicateCount,outOfOrderCount,sourceRows:rows.length,
+    sourceOrder:direction===1?"ASCENDING":direction===-1?"DESCENDING":"UNDETERMINED"
+  };
 }
 
 function validOhlc(bar) {
