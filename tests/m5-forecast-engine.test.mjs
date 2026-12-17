@@ -6,7 +6,7 @@ test("forecast remains observation-only when frames or live quote are missing", 
   const result = forecastNextM5();
   assert.equal(result.status, "OBSERVATION_SEULEMENT");
   assert.equal(result.direction, "NEUTRE");
-  assert.equal(result.agents.length, 12);
+  assert.equal(result.agents.length, 13);
   assert.match(result.disclaimer, /pas des probabilités calibrées/i);
 });
 
@@ -143,4 +143,24 @@ test("directional consensus counts independent evidence families, while coherenc
   assert.equal(result.directionalConsensus,67);
   assert.equal(result.directionalCoherence,Math.round(Math.abs(result.familyConsensus.families.reduce((sum,f)=>sum+f.score,0))/result.familyConsensus.families.reduce((sum,f)=>sum+Math.abs(f.score),0)*100));
   assert.equal(result.directionalEdge,result.directionalCoherence);
+});
+
+
+test("M5 breakout intelligence requires a confirmed close outside the prior range", () => {
+  const makeFrames = current => ["M1","M5","M15","H1","H4","D1"].map(timeframe => {
+    const candles = timeframe === "M5"
+      ? [...Array.from({length:21},(_,i)=>({time:Date.parse("2026-11-30T10:00:00Z")+i*300000,open:100,high:101,low:99,close:100})),current]
+      : [{time:Date.parse("2026-11-30T12:00:00Z"),open:100,high:101,low:99,close:100}];
+    return {timeframe,ok:true,analysis:{dataQuality:{ok:true},trend:{direction:"NEUTRE"},structure:{},liquidity:{},reversalSignals:{},volatility:{status:"NORMAL"},indicators:{rsi14:50,macd:{histogram:0,previousHistogram:0},plusDI:10,minusDI:10,price:100,bollinger:{lower:90,upper:110},stochastic:{k:50},atr14:1},candles}};
+  });
+  const base=Date.parse("2026-11-30T10:00:00Z")+21*300000;
+  const confirmed=forecastNextM5({results:makeFrames({time:base,open:100,high:102,low:99.5,close:101.5}),quote:{mid:101.5,bid:101.4,ask:101.6,quoteAgeSeconds:1},marketOpen:true,calendar:{riskLevel:"FAIBLE",stale:false},now:base+60000});
+  assert.equal(confirmed.breakout.state,"CONFIRMEE");
+  assert.equal(confirmed.breakout.direction,"HAUSSIER");
+  assert.equal(confirmed.agents.find(a=>a.name==="Breakout & fausses cassures").score,24);
+
+  const fakeout=forecastNextM5({results:makeFrames({time:base,open:100,high:102,low:99,close:100.5}),quote:{mid:100.5,bid:100.4,ask:100.6,quoteAgeSeconds:1},marketOpen:true,calendar:{riskLevel:"FAIBLE",stale:false},now:base+60000});
+  assert.equal(fakeout.breakout.state,"FAUSSE_CASSURE");
+  assert.equal(fakeout.breakout.direction,"BAISSIER");
+  assert.equal(fakeout.agents.find(a=>a.name==="Breakout & fausses cassures").score,-16);
 });
