@@ -46,7 +46,6 @@ run_worker_first = [
   "/scalp",
   "/gold*",
   "/calendar",
-  "/gold-intelligence",
   "/calendar-key-check",
   "/sniper-stats",
   "/edge-stats",
