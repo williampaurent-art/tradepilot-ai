@@ -8,6 +8,23 @@ const TIMEFRAME_MS = Object.freeze({
 });
 const finite = value => typeof value === "number" && Number.isFinite(value);
 
+export function inspectSourceCandleSequence(bars) {
+  const rows=Array.isArray(bars)?bars:[];
+  const valid=bar=>bar && finite(bar.time)&&finite(bar.open)&&finite(bar.high)&&finite(bar.low)&&finite(bar.close)&&
+    bar.open>0&&bar.high>0&&bar.low>0&&bar.close>0&&
+    bar.high>=Math.max(bar.open,bar.close)&&bar.low<=Math.min(bar.open,bar.close)&&bar.high>=bar.low;
+  const seen=new Set();
+  let invalidCount=0,duplicateCount=0,outOfOrderCount=0,previousTime=null;
+  for(const bar of rows) {
+    if(!valid(bar)){invalidCount++;continue;}
+    if(seen.has(bar.time)) duplicateCount++;
+    seen.add(bar.time);
+    if(previousTime!==null&&bar.time<previousTime) outOfOrderCount++;
+    previousTime=bar.time;
+  }
+  return {invalidCount,duplicateCount,outOfOrderCount,sourceRows:rows.length};
+}
+
 function validOhlc(bar) {
   return Boolean(bar && finite(bar.time) && finite(bar.open) && finite(bar.high) &&
     finite(bar.low) && finite(bar.close) && bar.open > 0 && bar.high > 0 &&
