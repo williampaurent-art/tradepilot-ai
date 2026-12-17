@@ -13,6 +13,7 @@ import { readFile } from "node:fs/promises";
 const workerSource = await readFile(new URL("../src/index.js", import.meta.url), "utf8");
 const factorySource = workerSource
   .replace('import { runMultiAgentAnalysis } from "./multi-agent-engine.js";', "")
+  .replace('import { evaluateEconomicCalendarGate } from "./economic-calendar-gate.js";', "")
   .replace('import { forecastNextM5 } from "./m5-forecast-engine.js";', "")
   .replace('import { buildDailyMarketVision } from "./daily-market-vision.js";', "")
   .replace('import { updateForecastMemory, readForecastPerformance, readForecastLearningProfile } from "./forecast-memory.js";', "")
