@@ -117,6 +117,19 @@ export async function getGoldNewsIntelligence(env, { forceRefresh = false } = {}
   const ranked = [...unique.values()].sort((a, b) =>
     b.relevanceScore - a.relevanceScore || (b.publishedAt || 0) - (a.publishedAt || 0)
   ).slice(0, 30);
+  let aiSynthesis = null;
+  if (ranked.length && env.AI?.run) {
+    try {
+      const evidence = ranked.slice(0, 12).map((item, index) => ({ id: index + 1, title: item.title, source: item.source, publishedAt: item.publishedAt ? new Date(item.publishedAt).toISOString() : null, url: item.url, topics: item.topics }));
+      const generated = await env.AI.run("@cf/meta/llama-3.1-8b-instruct", { messages: [
+        { role: "system", content: "Tu es un analyste de veille macro XAUUSD. Analyse uniquement les titres et métadonnées fournis. Réponds en français, en 4 à 6 phrases maximum. Distingue faits rapportés, mécanismes possibles et incertitudes. N’invente aucun fait, chiffre, événement ou source. Ne prédis pas une hausse/baisse et ne donne aucun signal d’entrée. Si les titres sont insuffisants, dis-le. Termine par les identifiants des articles utilisés." },
+        { role: "user", content: JSON.stringify(evidence) }
+      ] });
+      aiSynthesis = { status: "OK", model: "@cf/meta/llama-3.1-8b-instruct", text: clean(generated?.response || "", 1800), evidence };
+    } catch (error) { aiSynthesis = { status: "UNAVAILABLE", reason: clean(error.message, 240) }; }
+  } else {
+    aiSynthesis = { status: "NOT_CONFIGURED", reason: "Cloudflare Workers AI indisponible." };
+  }
   const result = {
     ok: sources.some(source => source.status === "OK"),
     status: sources.some(source => source.status === "OK") ? "OK" : "UNAVAILABLE",
@@ -127,6 +140,7 @@ export async function getGoldNewsIntelligence(env, { forceRefresh = false } = {}
     summary: ranked.length
       ? "Veille automatisée : " + ranked.filter(item => item.priority === "HIGH").length + " actualités à forte pertinence thématique. Le biais directionnel reste non déterminé."
       : "Aucune actualité exploitable récupérée.",
+    aiSynthesis,
     errors,
     methodology: "Classement lexical multi-thèmes et dédoublonnage. Pas de lecture complète des articles ni de causalité directionnelle automatique."
   };
