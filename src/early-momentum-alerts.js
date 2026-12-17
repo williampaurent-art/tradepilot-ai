@@ -51,9 +51,13 @@ export function detectEarlyMomentum(signal, options = {}) {
       score += 10;
       reasons.push("Contexte M15 " + direction.toLowerCase());
     }
+    // False or invalidated breakouts are not valid directional breaks.
+    const phaseIsFalseBreak = phase.includes("FAUSSE") || phase.includes("INVALID");
+    const phaseBreakUp = !phaseIsFalseBreak && phase.includes("HAUSSIERE");
+    const phaseBreakDown = !phaseIsFalseBreak && phase.includes("BAISSIERE");
     const breakDirection = bullish
-      ? breakout.brokeUp === true || phase.includes("HAUSSIERE")
-      : breakout.brokeDown === true || phase.includes("BAISSIERE");
+      ? breakout.brokeUp === true || phaseBreakUp
+      : breakout.brokeDown === true || phaseBreakDown;
     if (breakDirection) {
       score += 30;
       reasons.push("Cassure ou phase directionnelle détectée");
@@ -101,7 +105,9 @@ export function detectEarlyMomentum(signal, options = {}) {
     if (finite(rsi) && (bullish ? rsi <= 48 : rsi >= 52)) penalty(8, "RSI orienté dans le sens contraire");
     if (finite(adx) && adx >= 18 && finite(plusDI) && finite(minusDI) &&
         (bullish ? minusDI > plusDI : plusDI > minusDI)) penalty(15, "pression DMI opposée");
-    if (anticipationDirection && anticipationDirection !== direction) penalty(12, "anticipation multi-indices opposée");
+    if (["HAUSSIER", "BAISSIER"].includes(anticipationDirection) && anticipationDirection !== direction) {
+      penalty(12, "anticipation multi-indices opposée");
+    }
     const higherBias = String(signal?.advancedIntelligence?.alignment?.higherTimeframeBias || "");
     if (higherBias && higherBias !== direction && higherBias !== "NEUTRE") penalty(10, "biais des unités supérieures opposé");
     const opposingPhase = bullish ? phase.includes("BAISSIERE") : phase.includes("HAUSSIERE");
