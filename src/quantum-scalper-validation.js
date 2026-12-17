@@ -17,6 +17,9 @@ export function evaluateQuantumTradeOutcome({
 } = {}) {
   const plan = signal?.tradePlan;
   const direction = signal?.direction;
+  if (!Array.isArray(candles)) {
+    return { status: "INVALID", reason: "Future candles must be an array." };
+  }
   if (!plan || !["BUY", "SELL"].includes(direction) ||
       !finite(plan.entry) || !finite(plan.stopLoss) || !finite(plan.takeProfit) ||
       !finite(roundTripCost) || roundTripCost < 0 ||
@@ -37,8 +40,10 @@ export function evaluateQuantumTradeOutcome({
   const observed = candles.slice(0, maxBars);
   for (let i = 0; i < observed.length; i++) {
     const bar = observed[i];
-    if (!finite(bar?.high) || !finite(bar?.low) || bar.high < bar.low) {
-      return { status: "INVALID", reason: "Future candle data is invalid.", barsObserved: i };
+    if (!finite(bar?.high) || !finite(bar?.low) || !finite(bar?.close) ||
+        bar.high < bar.low || bar.high < bar.close || bar.low > bar.close ||
+        (bar.open !== undefined && (!finite(bar.open) || bar.high < bar.open || bar.low > bar.open))) {
+      return { status: "INVALID", reason: "Future candle OHLC data is invalid.", barsObserved: i };
     }
     const stopHit = direction === "BUY" ? bar.low <= plan.stopLoss : bar.high >= plan.stopLoss;
     const targetHit = direction === "BUY" ? bar.high >= plan.takeProfit : bar.low <= plan.takeProfit;
