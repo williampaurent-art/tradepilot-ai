@@ -4749,6 +4749,20 @@ async function handleDashboardData(env) {
     item.analysis?.dataQuality?.ok === true &&
     ["HAUSSIER", "BAISSIER"].includes(item.analysis?.trend?.direction)
   );
+  const multiAgentM5 = results.find(item => item.timeframe === "M5" && item.ok)?.analysis;
+  const multiAgentSpread = quote && Number.isFinite(Number(quote.ask)) && Number.isFinite(Number(quote.bid))
+    ? Number(quote.ask) - Number(quote.bid) : null;
+  const multiAgentAtr = Number(multiAgentM5?.indicators?.atr14);
+  const multiAgentSpreadToAtr = Number.isFinite(multiAgentSpread) && Number.isFinite(multiAgentAtr) && multiAgentAtr > 0
+    ? multiAgentSpread / multiAgentAtr : null;
+  const multiAgentDirection = ["HAUSSIER", "BAISSIER"].includes(marketAnticipation.direction)
+    ? marketAnticipation.direction : "NEUTRE";
+  const multiAgentSetupScore = multiAgentDirection === "HAUSSIER"
+    ? setupConfluence.bullish?.score : multiAgentDirection === "BAISSIER"
+      ? setupConfluence.bearish?.score : null;
+  const multiAgentStructurallyConfirmed =
+    marketAnticipation.phase === "CONFIRMATION_STRUCTURELLE" &&
+    Number.isFinite(marketAnticipation.trigger);
   const multiAgentAnalysis = runMultiAgentAnalysis({
     symbol: CONFIG.SYMBOL,
     timeframes: Object.fromEntries(results.map(item => [item.timeframe, {
@@ -4757,22 +4771,28 @@ async function handleDashboardData(env) {
     }])),
     liveQuote: {
       quoteAgeSeconds: quote?.quoteAgeSeconds,
-      spread: quote && Number.isFinite(Number(quote.ask)) && Number.isFinite(Number(quote.bid))
-        ? Number(quote.ask) - Number(quote.bid) : null
+      spread: multiAgentSpread
     },
     analysis: {
-      direction: "NEUTRAL",
-      score: null,
-      alertLevel: "NOT_CONFIRMED",
-      alignedHigherTimeframes: null,
-      evidence: []
+      direction: multiAgentDirection,
+      score: Number.isFinite(multiAgentSetupScore) ? multiAgentSetupScore : marketAnticipation.confluenceIndex,
+      alertLevel: multiAgentStructurallyConfirmed &&
+        setupConfluence.status === "CONFLUENCE_FORTE_A_VALIDER" &&
+        multiTimeframeConfluence.status === "FORTE_CONFLUENCE"
+          ? "CONFIRMED" : "EARLY",
+      alignedHigherTimeframes: marketAnticipation.alignedHigherTimeframes,
+      atr: Number.isFinite(multiAgentAtr) ? multiAgentAtr : null,
+      evidence: marketAnticipation.leadingEvidence || []
     },
     riskChecks: {
-      spreadOK: false,
-      entryTriggerConfirmed: false,
-      structuralPlanConfirmed: false,
-      spreadToATR: null
+      spreadOK: Number.isFinite(multiAgentSpreadToAtr) && multiAgentSpreadToAtr <= 0.30,
+      entryTriggerConfirmed: multiAgentStructurallyConfirmed,
+      structuralPlanConfirmed: setupConfluence.status === "CONFLUENCE_FORTE_A_VALIDER" &&
+        Number.isFinite(marketAnticipation.invalidation),
+      spreadToATR: multiAgentSpreadToAtr
     },
+    // The cockpit currently has no independently validated SL/TP plan.
+    // Keep this false so the agents can explain the setup but cannot emit an entry.
     tradePlan: { confirmed: false },
     liveTrading: false
   }, {
@@ -4781,6 +4801,8 @@ async function handleDashboardData(env) {
     maxSpreadToAtrRatio: 0.30
   });
   multiAgentAnalysis.context = {
+    mode: "DIAGNOSTIC_ONLY",
+    entryBlockedUntilValidatedTradePlan: true,
     availableTimeframes: results.filter(item => item.ok && item.analysis?.dataQuality?.ok === true).map(item => item.timeframe),
     higherTimeframeDirections: higherTrendFrames.map(item => ({
       timeframe: item.timeframe,
