@@ -111,3 +111,15 @@ test("point-in-time replay rejects future quotes and malformed chronology", asyn
     getQuote: () => null, analyzeFrame: () => null
   }), /strictly chronological/);
 });
+
+
+test("point-in-time replay rejects overlapping timeframe candles", async () => {
+  const { replayQuantumScalperPointInTime } = await import("../src/quantum-scalper-replay.js");
+  const bar = (openTime, closeTime) => ({
+    openTime, closeTime, open: 100, high: 101, low: 99, close: 100
+  });
+  await assert.rejects(() => replayQuantumScalperPointInTime({
+    barsByTimeframe: { M1: [bar(0, 60_000), bar(30_000, 90_000)] },
+    decisionTimes: [90_000], getQuote: () => null, analyzeFrame: () => null
+  }), /non-overlapping/);
+});
