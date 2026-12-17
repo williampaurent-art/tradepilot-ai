@@ -1,4 +1,5 @@
 import { runMultiAgentAnalysis } from "./multi-agent-engine.js";
+import { evaluateEconomicCalendarGate } from "./economic-calendar-gate.js";
 import { forecastNextM5 } from "./m5-forecast-engine.js";
 import { buildDailyMarketVision } from "./daily-market-vision.js";
 import { updateForecastMemory, readForecastPerformance, readForecastLearningProfile } from "./forecast-memory.js";
@@ -6,6 +7,7 @@ import { buildOracleForecast, recordOracleSnapshot, readLatestOracleForecast } f
 import { buildLiquidityMap } from "./liquidity-engine.js";
 import { buildOracleFutureRadar } from "./oracle-future-radar.js";
 import { buildOracleIntelligence } from "./oracle-intelligence.js";
+import { buildQuantumScalpingSignal } from "./quantum-scalper-engine.js";
 
 const CONFIG = {
   SERVICE: "TradePilot AI",
@@ -1987,24 +1989,33 @@ async function getSignal(settings, env, recordStatistics = false) {
   const result = analyzeSetup(m1,m5,m15,settings,liveQuote);
   result.dataQuality = quality;
 
-  // Le moteur Telegram réutilise désormais les mêmes diagnostics avancés
-  // que le tableau de bord : H1/H4/D1, structure, retournements, ranges,
-  // liquidité et anticipation multi-unités.
-  // Lancer les contextes externes en parallèle des unités supérieures :
-  // aucune validation supplémentaire n'est ajoutée au parcours du signal.
-  // Le calendrier n'est plus interrogé pendant le cycle de signal :
-  // il ne peut donc ni retarder ni bloquer une alerte XAUUSD.
-  // La route /calendar reste disponible pour une consultation manuelle.
-  const economicContextPromise = Promise.resolve({
-    configured: false,
-    status: "DISABLED_FOR_SIGNAL_ENGINE",
-    source: "Finance Calendar",
-    blackout: false,
-    safeToTrade: false,
-    activeEvent: null,
-    recentSurprises: [],
-    message: "Calendrier exclu du déclenchement des alertes."
-  });
+  // Le moteur de signal réutilise les diagnostics avancés H1/H4/D1.
+  // Par défaut, le calendrier reste consultatif pour préserver le parcours.
+  // Un environnement qui active REQUIRE_ECONOMIC_CALENDAR_FOR_ALERTS
+  // exige un calendrier vérifié et bloque les alertes confirmées en cas
+  // d'annonce active, de clé absente, d'erreur API ou de cache périmé.
+  const requireEconomicCalendar = env.REQUIRE_ECONOMIC_CALENDAR_FOR_ALERTS === "true";
+  const economicContextPromise = requireEconomicCalendar
+    ? getEconomicContext(env).catch(error => ({
+        configured: false,
+        status: "API_ERROR",
+        source: "Finance Calendar",
+        blackout: false,
+        safeToTrade: false,
+        activeEvent: null,
+        recentSurprises: [],
+        message: String(error?.message || error)
+      }))
+    : Promise.resolve({
+        configured: false,
+        status: "DISABLED_FOR_SIGNAL_ENGINE",
+        source: "Finance Calendar",
+        blackout: false,
+        safeToTrade: false,
+        activeEvent: null,
+        recentSurprises: [],
+        message: "Calendrier exclu du déclenchement des alertes."
+      });
   const macroContextPromise = (async () => {
     try {
       const macroCachedRaw = await readKV(env,"gold_macro_context_cache");
@@ -2186,11 +2197,13 @@ async function getSignal(settings, env, recordStatistics = false) {
     activeEvent:economicContext.activeEvent?.name||null,
     nextEvent:economicContext.nextEvent||null,
     recentSurprises:economicContext.recentSurprises||[],
-    policy:"Contexte économique informatif uniquement ; aucune annonce ne bloque ou ne modifie les alertes techniques.", 
-    canBlockAlert:false
+    policy:requireEconomicCalendar
+      ? "Garde obligatoire : calendrier indisponible ou fenêtre d'annonce active bloque les alertes confirmées."
+      : "Contexte économique informatif uniquement ; aucune annonce ne bloque les alertes techniques.",
+    canBlockAlert:requireEconomicCalendar
   };
 
-  const filtered=applyEconomicFilter(result,economicContext);
+  const filtered=applyEconomicFilter(result,economicContext,{required:requireEconomicCalendar});
 
   // Optional shadow evaluation: disabled by default and never changes the
   // production signal, Telegram decision, or order-execution behavior.
@@ -2620,30 +2633,44 @@ async function getEconomicContext(env) {
   }
 }
 
-function applyEconomicFilter(signal, context) {
-  // Le calendrier économique est désormais informatif uniquement :
-  // aucune annonce USD/EUR, fenêtre de blackout ou panne API ne bloque,
-  // ne rétrograde ou ne retarde un signal technique confirmé.
+function applyEconomicFilter(signal, context, options = {}) {
+  const gate = evaluateEconomicCalendarGate(context, options.required === true);
   signal.economicCalendar = {
-    configured: context.configured,
-    status: context.status,
+    configured: context.configured === true,
+    status: context.status || "UNAVAILABLE",
     paymentRequired: context.paymentRequired === true ||
       context.status === "PAYMENT_REQUIRED" ||
       context.status === "PAYMENT_REQUIRED_USING_STALE_CACHE",
     blackout: context.blackout === true,
-    safeToTrade: context.safeToTrade,
+    safeToTrade: context.safeToTrade === true,
     activeEvent: context.activeEvent || null,
     source: context.source || "Finance Calendar",
     sourceUrl: context.sourceUrl || "https://www.financecalendar.com",
-    role: "INFORMATION_ONLY",
-    canBlockAlert: false
+    role: gate.required ? "REQUIRED_ALERT_GUARD" : "INFORMATION_ONLY",
+    canBlockAlert: gate.required,
+    gateStatus: gate.status,
+    gateReason: gate.reason
   };
-  signal.blockedByEconomicCalendar = false;
-  signal.economicCalendarWarning = context.activeEvent
-    ? "Annonce économique en cours ou proche : vigilance sur la volatilité, sans blocage du signal technique."
-    : context.safeToTrade
-      ? null
-      : "Calendrier économique indisponible/non vérifié : les alertes techniques restent actives.";
+  signal.blockedByEconomicCalendar = gate.blocked;
+  signal.economicCalendarWarning = gate.blocked
+    ? gate.reason
+    : context.activeEvent
+      ? "Annonce économique proche : vigilance renforcée."
+      : context.safeToTrade === true
+        ? null
+        : "Calendrier économique indisponible/non vérifié : mode informatif uniquement.";
+
+  if (gate.blocked) {
+    if (signal.alertLevel === "CONFIRMED") signal.alertLevel = "EARLY";
+    signal.confirmationBlockers = [
+      ...(Array.isArray(signal.confirmationBlockers) ? signal.confirmationBlockers : []),
+      gate.reason
+    ];
+    signal.reasons = [
+      ...(Array.isArray(signal.reasons) ? signal.reasons : []),
+      gate.reason
+    ];
+  }
   return signal;
 }
 
@@ -4703,6 +4730,10 @@ async function handleDashboardData(env) {
   const m1 = available.find(x => x.timeframe === "M1")?.analysis;
   const marketOpen = quote ? true :
     (quoteError && /marché XAUUSD fermé/i.test(quoteError) ? false : null);
+  const quantumScalpingSignal = buildQuantumScalpingSignal({
+    instrument: CONFIG.SYMBOL, results, quote, marketOpen, calendar, now: Date.now(),
+    options: { minimumSetupScore: 62, maxQuoteAgeSeconds: CONFIG.LIVE_QUOTE_MAX_AGE_SECONDS, alertCooldownMinutes: 6 }
+  });
   const multiTimeframeConfluence = analyzeMultiTimeframeConfluence(results, marketOpen);
   const setupConfluence = analyzeSetupConfluence(results, marketOpen);
   const reversalMultiTimeframe = analyzeReversalMultiTimeframe(results, marketOpen);
@@ -4723,6 +4754,20 @@ async function handleDashboardData(env) {
     item.analysis?.dataQuality?.ok === true &&
     ["HAUSSIER", "BAISSIER"].includes(item.analysis?.trend?.direction)
   );
+  const multiAgentM5 = results.find(item => item.timeframe === "M5" && item.ok)?.analysis;
+  const multiAgentSpread = quote && Number.isFinite(Number(quote.ask)) && Number.isFinite(Number(quote.bid))
+    ? Number(quote.ask) - Number(quote.bid) : null;
+  const multiAgentAtr = Number(multiAgentM5?.indicators?.atr14);
+  const multiAgentSpreadToAtr = Number.isFinite(multiAgentSpread) && Number.isFinite(multiAgentAtr) && multiAgentAtr > 0
+    ? multiAgentSpread / multiAgentAtr : null;
+  const multiAgentDirection = ["HAUSSIER", "BAISSIER"].includes(marketAnticipation.direction)
+    ? marketAnticipation.direction : "NEUTRE";
+  const multiAgentSetupScore = multiAgentDirection === "HAUSSIER"
+    ? setupConfluence.bullish?.score : multiAgentDirection === "BAISSIER"
+      ? setupConfluence.bearish?.score : null;
+  const multiAgentStructurallyConfirmed =
+    marketAnticipation.phase === "CONFIRMATION_STRUCTURELLE" &&
+    Number.isFinite(marketAnticipation.trigger);
   const multiAgentAnalysis = runMultiAgentAnalysis({
     symbol: CONFIG.SYMBOL,
     timeframes: Object.fromEntries(results.map(item => [item.timeframe, {
@@ -4731,22 +4776,28 @@ async function handleDashboardData(env) {
     }])),
     liveQuote: {
       quoteAgeSeconds: quote?.quoteAgeSeconds,
-      spread: quote && Number.isFinite(Number(quote.ask)) && Number.isFinite(Number(quote.bid))
-        ? Number(quote.ask) - Number(quote.bid) : null
+      spread: multiAgentSpread
     },
     analysis: {
-      direction: "NEUTRAL",
-      score: null,
-      alertLevel: "NOT_CONFIRMED",
-      alignedHigherTimeframes: null,
-      evidence: []
+      direction: multiAgentDirection,
+      score: Number.isFinite(multiAgentSetupScore) ? multiAgentSetupScore : marketAnticipation.confluenceIndex,
+      alertLevel: multiAgentStructurallyConfirmed &&
+        setupConfluence.status === "CONFLUENCE_FORTE_A_VALIDER" &&
+        multiTimeframeConfluence.status === "FORTE_CONFLUENCE"
+          ? "CONFIRMED" : "EARLY",
+      alignedHigherTimeframes: marketAnticipation.alignedHigherTimeframes,
+      atr: Number.isFinite(multiAgentAtr) ? multiAgentAtr : null,
+      evidence: marketAnticipation.leadingEvidence || []
     },
     riskChecks: {
-      spreadOK: false,
-      entryTriggerConfirmed: false,
-      structuralPlanConfirmed: false,
-      spreadToATR: null
+      spreadOK: Number.isFinite(multiAgentSpreadToAtr) && multiAgentSpreadToAtr <= 0.30,
+      entryTriggerConfirmed: multiAgentStructurallyConfirmed,
+      structuralPlanConfirmed: setupConfluence.status === "CONFLUENCE_FORTE_A_VALIDER" &&
+        Number.isFinite(marketAnticipation.invalidation),
+      spreadToATR: multiAgentSpreadToAtr
     },
+    // The cockpit currently has no independently validated SL/TP plan.
+    // Keep this false so the agents can explain the setup but cannot emit an entry.
     tradePlan: { confirmed: false },
     liveTrading: false
   }, {
@@ -4755,6 +4806,8 @@ async function handleDashboardData(env) {
     maxSpreadToAtrRatio: 0.30
   });
   multiAgentAnalysis.context = {
+    mode: "DIAGNOSTIC_ONLY",
+    entryBlockedUntilValidatedTradePlan: true,
     availableTimeframes: results.filter(item => item.ok && item.analysis?.dataQuality?.ok === true).map(item => item.timeframe),
     higherTimeframeDirections: higherTrendFrames.map(item => ({
       timeframe: item.timeframe,
@@ -4780,6 +4833,7 @@ async function handleDashboardData(env) {
     },
     source: CONFIG.SOURCE_URL,
     timeframes: results,
+    quantumScalpingSignal,
     multiAgentAnalysis,
     multiTimeframeConfluence,
     setupConfluence,

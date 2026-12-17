@@ -8,6 +8,10 @@ workers_dev = true
 binding = "TP_STATE"
 id = "c6ebb2469afe4e8ebe236097ccb97d63"
 
+[[previews.kv_namespaces]]
+binding = "TP_STATE"
+id = "0ea04b0da5be4534b504583b4d41b485"
+
 [[d1_databases]]
 binding = "DB"
 database_name = "tradepilot-ai-db"
@@ -67,3 +71,10 @@ period = 60
 
 [ai]
 binding = "AI"
+
+[previews.ai]
+binding = "AI"
+
+[previews.vars]
+SUPABASE_URL = "https://hehalxaotajtjntfvygr.supabase.co"
+SUPABASE_PUBLISHABLE_KEY = "sb_publishable_rwuU5o_iBgwkiocRXBn69g_W3VX4W3y"

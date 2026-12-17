@@ -1,4 +1,5 @@
 import { runMultiAgentAnalysis } from "../src/multi-agent-engine.js";
+import { evaluateEconomicCalendarGate } from "../src/economic-calendar-gate.js";
 import { forecastNextM5 } from "../src/m5-forecast-engine.js";
 import { buildDailyMarketVision } from "../src/daily-market-vision.js";
 import { updateForecastMemory, readForecastPerformance, readForecastLearningProfile } from "../src/forecast-memory.js";
@@ -6,6 +7,7 @@ import { buildOracleForecast, recordOracleSnapshot, readLatestOracleForecast } f
 import { buildLiquidityMap } from "../src/liquidity-engine.js";
 import { buildOracleFutureRadar } from "../src/oracle-future-radar.js";
 import { buildOracleIntelligence } from "../src/oracle-intelligence.js";
+import { buildQuantumScalpingSignal } from "../src/quantum-scalper-engine.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
@@ -13,6 +15,7 @@ import { readFile } from "node:fs/promises";
 const workerSource = await readFile(new URL("../src/index.js", import.meta.url), "utf8");
 const factorySource = workerSource
   .replace('import { runMultiAgentAnalysis } from "./multi-agent-engine.js";', "")
+  .replace('import { evaluateEconomicCalendarGate } from "./economic-calendar-gate.js";', "")
   .replace('import { forecastNextM5 } from "./m5-forecast-engine.js";', "")
   .replace('import { buildDailyMarketVision } from "./daily-market-vision.js";', "")
   .replace('import { updateForecastMemory, readForecastPerformance, readForecastLearningProfile } from "./forecast-memory.js";', "")
@@ -20,8 +23,9 @@ const factorySource = workerSource
   .replace('import { buildLiquidityMap } from "./liquidity-engine.js";', "")
   .replace('import { buildOracleFutureRadar } from "./oracle-future-radar.js";', "")
   .replace('import { buildOracleIntelligence } from "./oracle-intelligence.js";', "")
+  .replace('import { buildQuantumScalpingSignal } from "./quantum-scalper-engine.js";', "")
   .replace("export default {", "const __worker = {");
-const engine = new Function("runMultiAgentAnalysis", "buildDailyMarketVision", "updateForecastMemory", "readForecastPerformance", "readForecastLearningProfile", "buildOracleForecast", "recordOracleSnapshot", "readLatestOracleForecast", "buildLiquidityMap", "buildOracleFutureRadar", "buildOracleIntelligence", factorySource + "; return { evaluateConfiguredBot, validateBotConfig };")(runMultiAgentAnalysis, buildDailyMarketVision, updateForecastMemory, readForecastPerformance, readForecastLearningProfile, buildOracleForecast, recordOracleSnapshot, readLatestOracleForecast, buildLiquidityMap, buildOracleFutureRadar, buildOracleIntelligence);
+const engine = new Function("runMultiAgentAnalysis", "evaluateEconomicCalendarGate", "forecastNextM5", "buildDailyMarketVision", "updateForecastMemory", "readForecastPerformance", "readForecastLearningProfile", "buildOracleForecast", "recordOracleSnapshot", "readLatestOracleForecast", "buildLiquidityMap", "buildOracleFutureRadar", "buildOracleIntelligence", "buildQuantumScalpingSignal", factorySource + "; return { evaluateConfiguredBot, validateBotConfig };")(runMultiAgentAnalysis, evaluateEconomicCalendarGate, forecastNextM5, buildDailyMarketVision, updateForecastMemory, readForecastPerformance, readForecastLearningProfile, buildOracleForecast, recordOracleSnapshot, readLatestOracleForecast, buildLiquidityMap, buildOracleFutureRadar, buildOracleIntelligence, buildQuantumScalpingSignal);
 
 function config(overrides = {}) {
   return engine.validateBotConfig({
