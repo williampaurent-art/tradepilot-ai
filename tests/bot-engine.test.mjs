@@ -90,6 +90,12 @@ const quote = {
   source: "test"
 };
 
+test("cron records its configured confirmation threshold after a Telegram alert", () => {
+  const cron = workerSource.slice(workerSource.indexOf("async function scheduledCheck"), workerSource.indexOf("function findSwingPoints"));
+  assert.match(cron, /adaptiveMinScore:\\s*settings\\.minScore/);
+  assert.doesNotMatch(cron, /^\\s*adaptiveMinScore\\s*,/m);
+});
+
 test("rejects a strategy with fewer than two directional indicators", () => {
   assert.throws(() => config({ indicators: ["EMA 9/21", "ATR 14"] }), /deux indicateurs directionnels/);
 });
