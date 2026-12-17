@@ -232,7 +232,8 @@ export async function replayQuantumScalperPointInTime({
     }
     const signal = await signalBuilder({
       instrument, results, quote, marketOpen: marketOpenAtDecision,
-      calendar: calendarAtDecision, now: decisionTime
+      calendar: calendarAtDecision, now: decisionTime,
+      options: { maxQuoteAgeSeconds }
     });
     const futureM1 = m1.filter(bar => bar.openTime >= decisionTime)
       .map(bar => ({ high: bar.high, low: bar.low, close: bar.close }));

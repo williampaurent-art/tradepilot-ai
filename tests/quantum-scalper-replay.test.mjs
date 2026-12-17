@@ -206,3 +206,21 @@ test("point-in-time replay rejects invalid dynamic execution costs", async () =>
     getRoundTripCost: () => -1
   }), /finite non-negative/);
 });
+
+
+test("point-in-time replay forwards its quote freshness limit to the signal engine", async () => {
+  const { replayQuantumScalperPointInTime } = await import("../src/quantum-scalper-replay.js");
+  let receivedOptions;
+  await replayQuantumScalperPointInTime({
+    barsByTimeframe: { M1: [] },
+    decisionTimes: [60_000],
+    getQuote: () => ({ timestamp: 59_000, bid: 99, ask: 100 }),
+    analyzeFrame: () => null,
+    maxQuoteAgeSeconds: 20,
+    buildSignal: input => {
+      receivedOptions = input.options;
+      return { status: "WAIT" };
+    }
+  });
+  assert.equal(receivedOptions.maxQuoteAgeSeconds, 20);
+});
