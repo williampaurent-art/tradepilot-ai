@@ -6309,6 +6309,7 @@ async function handleHealth(env) {
     status: "online",
     instrument: CONFIG.SYMBOL,
     kvConfigured: Boolean(env.TP_STATE),
+    d1Configured: Boolean(env.DB),
     telegramConfigured: telegramConfigured(env),
     telegramGroupConfigured: Boolean(env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_GROUP_CHAT_ID),
     aiConfigured: Boolean(env.AI && typeof env.AI.run === "function"),
