@@ -73,7 +73,12 @@ export function forecastNextM5({ results=[], quote=null, marketOpen=null, calend
       const touched=recentM1.some(validM1)&&recentM1.filter(validM1).some(bar=>breakout.direction==="HAUSSIER"
         ? bar.low<=level+tolerance&&bar.close>level
         : bar.high>=level-tolerance&&bar.close<level);
-      const failed=recentM1.length>0&&recentM1.slice(-2).filter(validM1).length>=1&&recentM1.slice(-2).some(bar=>breakout.direction==="HAUSSIER"?bar.close<level-tolerance:bar.close>level+tolerance);
+      // Only the latest completed M1 candle can classify the retest as failed.
+      // An earlier adverse close followed by recovery is not a current failure.
+      const latestM1=recentM1.at(-1);
+      const failed=!!latestM1&&validM1(latestM1)&&(
+        breakout.direction==="HAUSSIER"?latestM1.close<level-tolerance:latestM1.close>level+tolerance
+      );
       const m15Alignment=m15?.trend?.direction===breakout.direction;
       breakout={...breakout,retest:{
         level:Number(level.toFixed(5)),
