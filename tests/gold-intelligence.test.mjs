@@ -6,23 +6,27 @@ function fakeKV() {
   const values = new Map();
   return { get: async key => values.get(key) || null, put: async (key, value) => values.set(key, value) };
 }
+function utcIcsDate(date) {
+  return date.toISOString().replace(/[-:]/g, "").replace(/\\.\\d{3}Z$/, "Z");
+}
 
-test("fallback calendar keeps only high-impact USD and EUR events and marks fresh source", async () => {
+test("official BLS ICS fallback parses relevant releases and remains explicitly partial", async () => {
   const originalFetch = globalThis.fetch;
-  const future = new Date(Date.now() + 45 * 60_000).toISOString();
-  globalThis.fetch = async () => new Response(JSON.stringify([
-    { title: "US CPI", country: "USD", date: future, impact: "High", forecast: "2.5%" },
-    { title: "ECB Rate Decision", country: "EUR", date: future, impact: "High" },
-    { title: "Japan CPI", country: "JPY", date: future, impact: "High" },
-    { title: "US Housing", country: "USD", date: future, impact: "Low" }
-  ]), { status: 200, headers: { "content-type": "application/json" } });
+  const future = utcIcsDate(new Date(Date.now() + 45 * 60_000));
+  const ics = [
+    "BEGIN:VCALENDAR", "BEGIN:VEVENT", "SUMMARY:Consumer Price Index",
+    "DTSTART:" + future, "END:VEVENT", "BEGIN:VEVENT",
+    "SUMMARY:College Enrollment", "DTSTART:" + future, "END:VEVENT", "END:VCALENDAR"
+  ].join("\\r\\n");
+  globalThis.fetch = async () => new Response(ics, { status: 200, headers: { "content-type": "text/calendar" } });
   try {
     const result = await getFallbackGoldCalendar({ TP_STATE: fakeKV() });
-    assert.equal(result.status, "OK");
-    assert.equal(result.safeToTrade, true);
-    assert.equal(result.events.length, 2);
-    assert.equal(result.nextEvent.name, "US CPI");
-    assert.equal(result.riskLevel, "ELEVE");
+    assert.equal(result.status, "PARTIAL_OK");
+    assert.equal(result.configured, false);
+    assert.equal(result.safeToTrade, false);
+    assert.equal(result.events.length, 1);
+    assert.equal(result.nextEvent.name, "Consumer Price Index");
+    assert.equal(result.coverage, "PARTIAL_OFFICIAL_US_RELEASES");
   } finally { globalThis.fetch = originalFetch; }
 });
 
