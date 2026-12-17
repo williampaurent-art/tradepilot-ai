@@ -152,8 +152,9 @@ export async function replayQuantumScalperPointInTime({
         finite(bar.low) && finite(bar.close) &&
         bar.high >= Math.max(bar.open, bar.close, bar.low) &&
         bar.low <= Math.min(bar.open, bar.close, bar.high);
-      if (!valid || bar.openTime <= previousOpen || bar.closeTime <= previousClose) {
-        throw new TypeError(timeframe + " bars must be valid and strictly chronological.");
+      if (!valid || bar.openTime <= previousOpen || bar.closeTime <= previousClose ||
+          bar.openTime < previousClose) {
+        throw new TypeError(timeframe + " bars must be valid, non-overlapping and strictly chronological.");
       }
       previousOpen = bar.openTime;
       previousClose = bar.closeTime;
