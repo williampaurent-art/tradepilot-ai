@@ -144,7 +144,20 @@ async function evaluateMaturedForecasts(db, results, instrument="XAUUSD") {
     const observedTime = observed.time + observationFrame.intervalMs;
     const observationDelayMs = observedTime - targetTime;
     if (!finite(observationDelayMs) || observationDelayMs < 0 ||
-        observationDelayMs > observationFrame.intervalMs) continue;
+        observationDelayMs > observationFrame.intervalMs) {
+      if (observationFrame.closeTime > targetTime + observationFrame.intervalMs) {
+        await db.prepare(`
+          INSERT OR IGNORE INTO market_vision_forecast_expirations
+            (id,forecast_id,horizon_minutes,reason)
+          VALUES (?,?,?,?)
+        `).bind(
+          row.forecast_id+":"+row.horizon_minutes, row.forecast_id,
+          horizonMinutes, "OBSERVATION_WINDOW_MISSED"
+        ).run();
+        expired++;
+      }
+      continue;
+    }
     const delta=observed.close-Number(row.anchor_price);
     const actual=actualDirection(delta,Number(row.neutral_threshold)||0.15);
     let scenarios=[];
