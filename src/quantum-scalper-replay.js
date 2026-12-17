@@ -191,7 +191,9 @@ export async function replayQuantumScalperPointInTime({
     const quote = rawQuote && finite(rawQuote.timestamp) && rawQuote.timestamp <= decisionTime
       ? { ...rawQuote, quoteAgeSeconds: (decisionTime - rawQuote.timestamp) / 1000 }
       : rawQuote ? { ...rawQuote, quoteAgeSeconds: Infinity } : null;
-    if (quote && quote.quoteAgeSeconds > maxQuoteAgeSeconds) {
+    // Preserve Infinity for future-dated/invalid quote timestamps so the
+    // caller and tests can distinguish them from merely stale observations.
+    if (quote && finite(quote.quoteAgeSeconds) && quote.quoteAgeSeconds > maxQuoteAgeSeconds) {
       quote.quoteAgeSeconds = maxQuoteAgeSeconds + 1;
     }
 
