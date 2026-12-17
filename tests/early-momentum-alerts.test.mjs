@@ -46,3 +46,49 @@ test("early message explicitly forbids treating it as an entry signal", () => {
   assert.match(message, /PRÉ-ALERTE/);
   assert.match(message, /PAS un signal d'entrée/);
 });
+
+test("uses production anticipation schema and detects a bullish impulse", () => {
+  const market = {
+    atrM1: 1.9081, trendM1: "HAUSSIER", trendM5: "HAUSSIER", trendM15: "HAUSSIER",
+    rsiM1: 65.64, macdM1: { histogram: -0.316 },
+    adxM1: { adx: 53.64, plusDI: 26.48, minusDI: 9.03 },
+    volatility: "NORMALE", marketPhase: "CASSURE_HAUSSIERE",
+    breakoutRetest: { brokeUp: false, brokeDown: false }
+  };
+  const anticipation = {
+    direction: "HAUSSIER", confluenceIndex: 64,
+    leadingEvidence: ["M1 pressure", "M5 pressure", "M15 momentum"],
+    volatility: { compression: true, pressure: true, impulse: true }
+  };
+  const result = detectEarlyMomentum({
+    ok: true, instrument: "XAUUSD",
+    liveQuote: { mid: 3713.53, spread: 0.14, quoteAgeSeconds: 0 },
+    market, advancedIntelligence: { anticipation }
+  });
+  assert.equal(result.level, "IMPULSION");
+  assert.equal(result.direction, "ACHAT");
+  assert.equal(result.entryAllowed, false);
+});
+
+test("raises a pre-alert from compression and leading pressure before a breakout", () => {
+  const market = {
+    atrM1: 1, trendM1: "HAUSSIER", trendM5: "NEUTRE", trendM15: "NEUTRE",
+    rsiM1: 56, macdM1: { histogram: -0.1 },
+    adxM1: { adx: 16, plusDI: 20, minusDI: 12 },
+    volatility: "NORMALE", marketPhase: "COMPRESSION",
+    breakoutRetest: {}
+  };
+  const anticipation = {
+    direction: "HAUSSIER", confluenceIndex: 60,
+    leadingEvidence: ["EMA pressure", "DI pressure", "liquidity pressure"],
+    volatility: { compression: true, pressure: true, impulse: false }
+  };
+  const result = detectEarlyMomentum({
+    ok: true, instrument: "XAUUSD",
+    liveQuote: { mid: 3700, spread: 0.1, quoteAgeSeconds: 1 },
+    market, advancedIntelligence: { anticipation }
+  });
+  assert.equal(result.level, "PRE_ALERTE");
+  assert.equal(result.direction, "ACHAT");
+  assert.equal(result.entryAllowed, false);
+});
