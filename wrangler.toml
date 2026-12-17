@@ -71,3 +71,6 @@ period = 60
 
 [ai]
 binding = "AI"
+
+[previews.ai]
+binding = "AI"
