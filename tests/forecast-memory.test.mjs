@@ -146,6 +146,17 @@ test("performance reports neutral counts and four-hour sample",async()=>{
   assert.match(result.methodology,/première clôture H1/);
 });
 
+test("bootstraps the forecast-expiration D1 table before pending outcome queries",async()=>{
+  const DB=fakeDb();
+  const result=await updateForecastMemory({DB},vision,results(),"BTCUSD");
+  assert.equal(result.available,true);
+  const createIndex=DB.calls.findIndex(x=>x.sql.includes("CREATE TABLE IF NOT EXISTS market_vision_forecast_expirations"));
+  const pendingQuery=DB.calls.findIndex(x=>x.sql.includes("LEFT JOIN market_vision_forecast_expirations"));
+  assert.ok(createIndex>=0,"expiration table must be created idempotently");
+  assert.ok(DB.calls.some(x=>x.sql.includes("CREATE INDEX IF NOT EXISTS idx_market_vision_forecast_expirations_lookup")));
+  assert.ok(pendingQuery>createIndex,"schema must exist before pending forecast query");
+});
+
 test("missing D1 binding fails closed without throwing",async()=>{
   const result=await updateForecastMemory({},vision,results());
   assert.equal(result.available,false);
