@@ -165,3 +165,44 @@ test("historical replay deducts instrument-specific modeled execution friction",
   assert.equal(result.trades[0].executionCost.totalPriceUnits, 0.5);
   assert.equal(result.trades[0].outcome.netMove, 9.5);
 });
+
+
+test("point-in-time replay reports net performance and resolves historical context per decision", async () => {
+  const { replayQuantumScalperPointInTime } = await import("../src/quantum-scalper-replay.js");
+  const bar = (openTime, closeTime, close = 100) => ({
+    openTime, closeTime, open: close, high: close + 1, low: close - 1, close
+  });
+  const calendarTimes = [], marketTimes = [], costTimes = [];
+  const result = await replayQuantumScalperPointInTime({
+    barsByTimeframe: { M1: [bar(0, 60_000), bar(60_000, 120_000), bar(120_000, 180_000, 111)] },
+    decisionTimes: [120_000],
+    getQuote: () => ({ timestamp: 119_000, bid: 99, ask: 100 }),
+    analyzeFrame: ({ candles }) => ({ candles, dataQuality: { ok: true } }),
+    getCalendar: ({ decisionTime }) => { calendarTimes.push(decisionTime); return { status: "HISTORICAL_FIXTURE" }; },
+    getMarketOpen: ({ decisionTime }) => { marketTimes.push(decisionTime); return true; },
+    getRoundTripCost: ({ decisionTime }) => { costTimes.push(decisionTime); return 1; },
+    buildSignal: input => {
+      assert.equal(input.calendar.status, "HISTORICAL_FIXTURE");
+      assert.equal(input.marketOpen, true);
+      return { status: "CONFIRMED", direction: "BUY", tradePlan: { entry: 100, stopLoss: 90, takeProfit: 110 } };
+    }
+  });
+  assert.deepEqual(calendarTimes, [120_000]);
+  assert.deepEqual(marketTimes, [120_000]);
+  assert.deepEqual(costTimes, [120_000]);
+  assert.equal(result.outcomes, 1);
+  assert.equal(result.performance.sampleSize, 1);
+  assert.equal(result.performance.netR, 0.9);
+  assert.equal(result.records[0].calendarStatus, "HISTORICAL_FIXTURE");
+  assert.equal(result.records[0].roundTripCost, 1);
+  assert.equal(result.liveTrading, false);
+});
+
+test("point-in-time replay rejects invalid dynamic execution costs", async () => {
+  const { replayQuantumScalperPointInTime } = await import("../src/quantum-scalper-replay.js");
+  await assert.rejects(() => replayQuantumScalperPointInTime({
+    barsByTimeframe: { M1: [] }, decisionTimes: [60_000],
+    getQuote: () => null, analyzeFrame: () => null,
+    getRoundTripCost: () => -1
+  }), /finite non-negative/);
+});
