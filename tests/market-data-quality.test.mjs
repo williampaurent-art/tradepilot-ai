@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { inspectMarketDataQuality } from "../src/market-data-quality.js";
+import { inspectMarketDataQuality, inspectSourceCandleSequence } from "../src/market-data-quality.js";
 
 const interval=60_000;
 function series({count=40,now=Date.parse("2026-12-17T12:00:00Z"),gapAt=-1,misalignAt=-1}={}) {
@@ -94,4 +94,29 @@ test("preserves source anomalies detected before normalization",()=>{
  assert.equal(result.duplicateCount,2);
  assert.equal(result.outOfOrderCount,1);
  assert.equal(result.ok,false);
+});
+
+test("accepts a consistently reverse-chronological source feed",()=>{
+ const now=Date.parse("2026-12-17T12:00:00Z");
+ const descending=series({now}).reverse();
+ const integrity=inspectSourceCandleSequence(descending);
+ assert.equal(integrity.sourceOrder,"DESCENDING");
+ assert.equal(integrity.outOfOrderCount,0);
+ assert.equal(integrity.invalidCount,0);
+});
+
+test("accepts a consistently ascending source feed",()=>{
+ const now=Date.parse("2026-12-17T12:00:00Z");
+ const integrity=inspectSourceCandleSequence(series({now}));
+ assert.equal(integrity.sourceOrder,"ASCENDING");
+ assert.equal(integrity.outOfOrderCount,0);
+});
+
+test("rejects mixed source ordering while keeping duplicates separate",()=>{
+ const now=Date.parse("2026-12-17T12:00:00Z");
+ const mixed=series({now});
+ mixed[10]={...mixed[10],time:mixed[8].time};
+ const integrity=inspectSourceCandleSequence(mixed);
+ assert.ok(integrity.outOfOrderCount>0);
+ assert.equal(integrity.duplicateCount,1);
 });
