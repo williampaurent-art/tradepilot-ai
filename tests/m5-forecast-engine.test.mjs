@@ -206,3 +206,29 @@ test("M1 retest is not marked failed when the latest candle has recovered the br
   assert.equal(result.breakout.retest.m1HoldsLevel,false);
   assert.match(result.breakout.retest.interpretation,/ne pas supposer/i);
 });
+
+
+test("M5 regime transition detects expansion after a compressed range without changing signal score", () => {
+  const base=Date.parse("2026-11-30T10:00:00Z");
+  const candles=Array.from({length:17},(_,i)=>({time:base+i*300000,open:100,high:100.5,low:99.5,close:100}));
+  candles.push(...Array.from({length:3},(_,i)=>({time:base+(17+i)*300000,open:100,high:100.2,low:99.8,close:100})));
+  candles.push({time:base+20*300000,open:100,high:102,low:99.9,close:101.8});
+  const frames=["M1","M5","M15","H1","H4","D1"].map(timeframe=>({
+    timeframe,ok:true,analysis:{dataQuality:{ok:true},trend:{direction:"NEUTRE"},structure:{},liquidity:{},reversalSignals:{},volatility:{status:"NORMAL"},
+      indicators:{rsi14:50,macd:{histogram:0,previousHistogram:0},plusDI:10,minusDI:10,price:101.8,bollinger:{lower:90,upper:110},stochastic:{k:50},atr14:1},
+      candles:timeframe==="M5"?candles:[{time:base,open:100,high:101,low:99,close:100}]}
+  }));
+  const result=forecastNextM5({results:frames,quote:{mid:101.8,bid:101.7,ask:101.9,quoteAgeSeconds:1},marketOpen:true,calendar:{riskLevel:"FAIBLE",stale:false},now:base+21*300000});
+  assert.equal(result.regimeTransition.state,"EXPANSION_HAUSSIERE_APRES_COMPRESSION");
+  assert.equal(result.regimeTransition.direction,"HAUSSIER");
+  assert.ok(result.regimeTransition.compressionRatio<=0.72);
+  assert.ok(result.regimeTransition.expansionRatio>=1.35);
+  assert.equal(result.agents.find(agent=>agent.name==="Breakout & fausses cassures").score,24);
+});
+
+test("M5 regime transition fails closed when completed-candle history is insufficient", () => {
+  const result=forecastNextM5();
+  assert.equal(result.regimeTransition.state,"INDETERMINE");
+  assert.equal(result.regimeTransition.direction,"NEUTRE");
+  assert.equal(result.regimeTransition.expansionRatio,null);
+});
