@@ -12,11 +12,53 @@ function vote(name, score, evidence, available=true) {
     available, evidence: evidence.slice(0, 4) };
 }
 
+
+function detectM5RegimeTransition(analysis) {
+  const bars=analysis?.candles||[];
+  const valid=bar=>[bar?.open,bar?.high,bar?.low,bar?.close].every(finite)&&
+    bar.high>=Math.max(bar.open,bar.close)&&bar.low<=Math.min(bar.open,bar.close)&&bar.high>=bar.low;
+  if (bars.length<21 || !bars.slice(-21).every(valid)) {
+    return {state:"INDETERMINE",direction:"NEUTRE",compressionRatio:null,expansionRatio:null,
+      interpretation:"Historique M5 insuffisant ou bougies invalides pour détecter une transition."};
+  }
+  const sample=bars.slice(-21);
+  const baseline=sample.slice(0,17);
+  const recent=sample.slice(17,20);
+  const current=sample[20];
+  const averageRange=items=>items.reduce((sum,bar)=>sum+(bar.high-bar.low),0)/items.length;
+  const baselineRange=averageRange(baseline);
+  const recentRange=averageRange(recent);
+  if (!(baselineRange>0)) return {state:"INDETERMINE",direction:"NEUTRE",compressionRatio:null,expansionRatio:null,
+    interpretation:"Amplitude de référence M5 invalide."};
+  const compressionRatio=recentRange/baselineRange;
+  const expansionRatio=(current.high-current.low)/baselineRange;
+  const closePosition=(current.close-current.low)/Math.max(current.high-current.low,1e-9);
+  const bodyRatio=Math.abs(current.close-current.open)/Math.max(current.high-current.low,1e-9);
+  const compressed=compressionRatio<=0.72;
+  const expanded=expansionRatio>=1.35&&bodyRatio>=0.45;
+  let state="RANGE",direction="NEUTRE",interpretation="Pas de transition range-expansion suffisamment nette.";
+  if (compressed && expanded && closePosition>=0.75 && current.close>current.open) {
+    state="EXPANSION_HAUSSIERE_APRES_COMPRESSION"; direction="HAUSSIER";
+    interpretation="Compression M5 récente suivie d'une bougie d'expansion haussière clôturée.";
+  } else if (compressed && expanded && closePosition<=0.25 && current.close<current.open) {
+    state="EXPANSION_BAISSIERE_APRES_COMPRESSION"; direction="BAISSIER";
+    interpretation="Compression M5 récente suivie d'une bougie d'expansion baissière clôturée.";
+  } else if (compressed) {
+    state="COMPRESSION"; interpretation="Compression M5 détectée : attendre une clôture d'expansion confirmée.";
+  } else if (expanded) {
+    state="EXPANSION_NON_QUALIFIEE"; interpretation="Expansion M5 détectée, mais sans compression préalable suffisamment nette.";
+  }
+  return {state,direction,compressionRatio:Number(compressionRatio.toFixed(3)),
+    expansionRatio:Number(expansionRatio.toFixed(3)),baselineCandles:17,compressionCandles:3,
+    interpretation,methodology:"Comparaison des amplitudes OHLC de 3 bougies M5 récentes à 17 bougies précédentes; expansion directionnelle exige corps >=45% de l'amplitude et clôture dans le quart extrême. Descriptif uniquement, sans pondération du signal."};
+}
+
 export function forecastNextM5({ results=[], quote=null, marketOpen=null, calendar=null, now=Date.now(), learningProfile=null }={}) {
   const byTf = Object.fromEntries(results.map(x => [x.timeframe, x]));
   const frame = tf => byTf[tf]?.ok && byTf[tf]?.analysis?.dataQuality?.ok ? byTf[tf].analysis : null;
   const m1=frame("M1"), m5=frame("M5"), m15=frame("M15"), h1=frame("H1"), h4=frame("H4"), d1=frame("D1");
   const frames=[m1,m5,m15,h1,h4,d1].filter(Boolean);
+  const regimeTransition=detectM5RegimeTransition(m5);
   const agents=[];
   const add=(name,score,evidence,available=true)=>agents.push(vote(name,score,evidence,available));
   const ind=a=>a?.indicators||{};
@@ -197,7 +239,7 @@ export function forecastNextM5({ results=[], quote=null, marketOpen=null, calend
     targetCandle:{timeframe:"M5",openTime:targetOpenMs,closeTime:targetCloseMs,currentOpenTime:currentOpenMs,currentCloseTime:currentCloseMs,lastClosedOpenTime:lastOpenMs,lastClosedCloseTime:lastOpenMs===null?null:lastOpenMs+intervalMs,alignmentOffsetMs,status:targetOpenMs!==null?"PROCHAINE_BOUGIE_HORODATEE":"HORAIRE_INDISPONIBLE",basis:"Fenêtres alignées sur l’horodatage des bougies de la source, et non sur une supposition de fuseau horaire."},
     targetPrice:{direction:targetDirection,price:finite(targetPrice)?Number(targetPrice.toFixed(5)):null,range:targetBand?{low:Number(targetBand.low.toFixed(5)),high:Number(targetBand.high.toFixed(5))}:null,unavailableReason:projectionUnavailableReason,basis:"Projection centrale pondérée par le score directionnel des agents, amplitude plafonnée à ±0,5 × ATR(14) depuis le spot live validé ; fourchette ±0,25 × ATR. La dernière clôture M5 reste affichée comme référence historique. Si le biais est faible, la projection reste neutre. Ce n'est pas une prédiction calibrée ni une cible de liquidité."},
     learning:{status:appliedLearning.length?"ADAPTATION_ACTIVE":learningProfile?.available?"COLLECTE_INSUFFISANTE":"MEMOIRE_INDISPONIBLE",instrument:learningProfile?.instrument||null,method:"Pondération bornée des votes M5 selon la précision directionnelle historique à 15 min, uniquement après 30 évaluations par agent et par actif.",adjustments:appliedLearning},
-    breakout,agents,blockers:[...(!m1?["M1 indisponible"]:[]),...(!m5?["M5 indisponible"]:[]),...(!m15?["M15 indisponible"]:[]),...(marketOpen!==true?["Marché/cotation live non confirmé"]:[]),...(!guard?.available?["Contrôle spread/fraîcheur/annonce non validé"]:[])],
+    breakout,regimeTransition,agents,blockers:[...(!m1?["M1 indisponible"]:[]),...(!m5?["M5 indisponible"]:[]),...(!m15?["M15 indisponible"]:[]),...(marketOpen!==true?["Marché/cotation live non confirmé"]:[]),...(!guard?.available?["Contrôle spread/fraîcheur/annonce non validé"]:[])],
     disclaimer:"Scores heuristiques, pas des probabilités calibrées. Prévision observationnelle sur bougies clôturées. Aucun ordre réel."
   };
 }
