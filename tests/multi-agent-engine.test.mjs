@@ -29,7 +29,7 @@ test("scanner blocks missing or stale market data", () => {
   assert.equal(scannerAgent(null).approved, false);
   const stale = snapshot({ liveQuote: { quoteAgeSeconds: 180, spread: 0.2 } });
   assert.equal(scannerAgent(stale).approved, false);
-  const missing = snapshot({ timeframes: { M1: { ok: true }, M5: { ok: false }, M15: { ok: true } } });
+  const missing = snapshot({ timeframes: { M1: { ok: true, dataQuality: { ok: true } }, M5: { ok: false, dataQuality: { ok: false } }, M15: { ok: true, dataQuality: { ok: true } } } });
   assert.deepEqual(scannerAgent(missing).missingTimeframes, ["M5"]);
 });
 
