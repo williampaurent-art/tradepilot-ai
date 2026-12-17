@@ -111,3 +111,26 @@ test("blocks entries when a configured economic calendar is stale or unverified"
   assert.equal(result.status, "WAIT");
   assert.ok(result.blockers.some(reason => reason.includes("macro")));
 });
+
+
+test("blocks a verified high-risk event window within the next hour", () => {
+  const result = buildQuantumScalpingSignal({
+    instrument: "XAUUSD", results: bullishResults, marketOpen: true,
+    quote: { bid: 3678.9, ask: 3679.1, mid: 3679, quoteAgeSeconds: 2, marketState: "open" },
+    calendar: { configured: false, stale: false, safeToTrade: false, riskLevel: "ELEVE",
+      nextEvent: { name: "US inflation release", minutesUntil: 42 } }
+  });
+  assert.equal(result.status, "WAIT");
+  assert.ok(result.blockers.some(reason => reason.includes("macro")));
+});
+
+test("blocks a stale partial official calendar even when it is not configured as complete", () => {
+  const result = buildQuantumScalpingSignal({
+    instrument: "XAUUSD", results: bullishResults, marketOpen: true,
+    quote: { bid: 3678.9, ask: 3679.1, mid: 3679, quoteAgeSeconds: 2, marketState: "open" },
+    calendar: { configured: false, coverage: "PARTIAL_OFFICIAL_US_RELEASES", stale: true,
+      safeToTrade: false, riskLevel: "NORMAL" }
+  });
+  assert.equal(result.status, "WAIT");
+  assert.ok(result.blockers.some(reason => reason.includes("macro")));
+});
