@@ -127,8 +127,8 @@ test("point-in-time replay rejects overlapping timeframe candles", async () => {
 
 test("outcome candles are clipped at chronological split boundaries", () => {
   const signals = Array.from({ length: 10 }, (_, i) => snap("split-" + i, (i + 1) * 1000));
-  const candles = Array.from({ length: 30 }, (_, i) => ({
-    time: (i + 1) * 1000 + 1, high: 111, low: 99, close: 110
+  const candles = Array.from({ length: 15 }, (_, i) => ({
+    time: (i * 2 + 1) * 1000 + 1, high: 111, low: 99, close: 110
   }));
   const result = runQuantumHistoricalReplay({
     signalSnapshots: signals,
