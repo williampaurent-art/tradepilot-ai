@@ -125,3 +125,23 @@ test("downgrades an impulse when execution-timeframe evidence conflicts", () => 
   assert.ok(result.reasons.some(reason => reason.includes("pression DMI opposée")));
   assert.equal(result.entryAllowed, false);
 });
+
+test("does not treat a false bullish breakout phase as a real breakout", () => {
+  const market = {
+    ...sample().market,
+    trendM1: "HAUSSIER", trendM5: "HAUSSIER", trendM15: "NEUTRE",
+    rsiM1: 50, macdM1: { histogram: 0 },
+    adxM1: { adx: 10, plusDI: 10, minusDI: 10 },
+    volatility: "NORMALE", marketPhase: "FAUSSE_CASSURE_HAUSSIERE",
+    breakoutRetest: { brokeUp: false, brokeDown: false }
+  };
+  const result = detectEarlyMomentum(sample({ market }));
+  assert.equal(result.level, "NONE");
+});
+
+test("does not penalize indeterminate anticipation as an opposing bias", () => {
+  const signal = sample({ advancedIntelligence: { anticipation: { direction: "INDETERMINE", confluenceIndex: 49, leadingEvidence: [] } } });
+  const result = detectEarlyMomentum(signal);
+  assert.equal(result.direction, "ACHAT");
+  assert.ok(!result.reasons.some(reason => reason.includes("anticipation multi-indices opposée")));
+});
