@@ -32,6 +32,29 @@ test("Oracle builds three conditional scenarios with no probability claims",()=>
   assert.equal(result.liquidityContext.reversalDirection,"HAUSSIER");
 });
 
+
+test("Oracle reports transparent per-timeframe quality scores and reasons",()=>{
+  const result=buildOracleForecast({results,quote,marketOpen:true,calendar:{stale:true},m5Forecast,dailyVision,now:1800000000000});
+  assert.equal(result.dataQuality.status,"FIABLE");
+  assert.equal(result.dataQuality.score,100);
+  assert.equal(result.dataQuality.timeframes.length,6);
+  assert.ok(result.dataQuality.timeframes.every(frame=>frame.status==="FIABLE"&&frame.score===100));
+  assert.match(result.dataQuality.methodology,/ne mesure ni la direction/);
+});
+
+test("Oracle marks malformed candles and unordered timestamps as insufficient quality",()=>{
+  const damaged=results.map(row=>row.timeframe==="M5"?{...row,analysis:{...row.analysis,candles:[
+    candle(1800000000000,2000),candle(1800000000000,2001),{...candle(1800000300000,2002),high:1900}
+  ]}}:row);
+  const result=buildOracleForecast({results:damaged,quote,marketOpen:true,calendar:{stale:true},m5Forecast,dailyVision,now:1800000000000});
+  const m5Quality=result.dataQuality.timeframes.find(frame=>frame.timeframe==="M5");
+  assert.equal(m5Quality.status,"INSUFFISANT");
+  assert.equal(m5Quality.checks.validOhlc,false);
+  assert.equal(m5Quality.checks.orderedTimestamps,false);
+  assert.ok(m5Quality.reasons.length>=2);
+  assert.equal(result.liveTrading,false);
+});
+
 test("Oracle fails closed when live data is missing",()=>{
   const result=buildOracleForecast({results,marketOpen:false,m5Forecast,dailyVision});
   assert.equal(result.status,"OBSERVATION_SEULEMENT");
