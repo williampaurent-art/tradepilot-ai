@@ -92,6 +92,16 @@ test("requires H1 and M15 to align with the proposed direction", () => {
   assert.ok(missingResult.blockers.some(reason => reason.includes("H1 absent")));
 });
 
+test("explains payment-required calendar blocks without implying a confirmed event", () => {
+  const result = buildQuantumScalpingSignal({
+    instrument: "XAUUSD", results: bullishResults, marketOpen: true,
+    quote: { bid: 3678.9, ask: 3679.1, mid: 3679, quoteAgeSeconds: 2, marketState: "open" },
+    calendar: { configured: true, paymentRequired: true, status: "PAYMENT_REQUIRED", safeToTrade: false }
+  });
+  assert.equal(result.status, "WAIT");
+  assert.ok(result.blockers.some(reason => reason.includes("accès API payant")));
+});
+
 test("blocks entries when a configured economic calendar is stale or unverified", () => {
   const result = buildQuantumScalpingSignal({
     instrument: "XAUUSD", results: bullishResults, marketOpen: true,

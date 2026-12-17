@@ -204,7 +204,13 @@ export function buildQuantumScalpingSignal({
   const eventBlocked = ["FENETRE_ANNONCE", "HIGH", "CRITICAL"].includes(calendarRisk) ||
     (calendarConfigured && (calendar?.stale === true || calendar?.safeToTrade !== true));
   const blockers = [...missing.map(tf => "Timeframe " + tf + " absent, invalide ou incomplet."), ...guard.reasons];
-  if (eventBlocked) blockers.push("Fenêtre de risque macro : nouvelle entrée suspendue.");
+  const calendarBlockReason = calendar?.paymentRequired === true ||
+    String(calendar?.status || "").startsWith("PAYMENT_REQUIRED")
+    ? "Calendrier macro indisponible (accès API payant) : nouvelle entrée suspendue par prudence."
+    : calendarConfigured && (calendar?.stale === true || calendar?.safeToTrade !== true)
+      ? "Calendrier macro non vérifié : nouvelle entrée suspendue par prudence."
+      : "Fenêtre de risque macro : nouvelle entrée suspendue.";
+  if (eventBlocked) blockers.push(calendarBlockReason);
   if (blockers.length) return {
     ok: true, status: "WAIT", instrument: symbol, direction: "NEUTRAL",
     setupScore: 0, familyVotes: [], blockers, tradePlan: null,
