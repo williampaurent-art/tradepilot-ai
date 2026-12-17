@@ -11,6 +11,16 @@ export function evaluateEconomicCalendarGate(context, required = false) {
     return { required: false, blocked: false, status: "ADVISORY_ONLY", reason: null };
   }
 
+  if (context?.blackout === true) {
+    return {
+      required: true,
+      blocked: true,
+      status: "ECONOMIC_BLACKOUT",
+      providerStatus: context.status || "BLACKOUT",
+      reason: "Fenêtre d'annonce économique active : alerte suspendue."
+    };
+  }
+
   if (!context || context.safeToTrade !== true) {
     const status = typeof context?.status === "string" ? context.status : "UNAVAILABLE";
     return {
@@ -19,16 +29,6 @@ export function evaluateEconomicCalendarGate(context, required = false) {
       status: "CALENDAR_NOT_VERIFIED",
       providerStatus: status,
       reason: "Calendrier économique obligatoire indisponible ou non vérifié."
-    };
-  }
-
-  if (context.blackout === true) {
-    return {
-      required: true,
-      blocked: true,
-      status: "ECONOMIC_BLACKOUT",
-      providerStatus: context.status || "BLACKOUT",
-      reason: "Fenêtre d'annonce économique active : alerte suspendue."
     };
   }
 
