@@ -236,7 +236,15 @@ export async function replayQuantumScalperPointInTime({
       options: { maxQuoteAgeSeconds }
     });
     const futureM1 = m1.filter(bar => bar.openTime >= decisionTime)
-      .map(bar => ({ high: bar.high, low: bar.low, close: bar.close }));
+      .map(bar => {
+        // With bid/ask OHLC history, a BUY is opened at ask and closed at bid;
+        // a SELL is opened at bid and closed at ask. Mid prices are only a
+        // fallback for legacy fixtures without side-specific candles.
+        const executable = signal?.direction === "BUY" ? bar.bid
+          : signal?.direction === "SELL" ? bar.ask : null;
+        const prices = executable || bar;
+        return { high: prices.high, low: prices.low, close: prices.close };
+      });
     const outcome = signal?.status === "CONFIRMED"
       ? evaluateQuantumTradeOutcome({
           signal, candles: futureM1.slice(0, maxOutcomeBars),
