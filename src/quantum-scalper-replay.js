@@ -108,3 +108,122 @@ export function runQuantumHistoricalReplay({
     liveTrading: false
   };
 }
+
+
+/**
+ * Generate signals in a strict point-in-time replay, rather than replaying
+ * precomputed snapshots. All timestamps are Unix milliseconds.
+ *
+ * barsByTimeframe values use { openTime, closeTime, open, high, low, close }.
+ * analyzeFrame receives only candles whose closeTime <= decisionTime.
+ * getQuote must return { timestamp, bid, ask, ... } at/before decisionTime.
+ * Future M1 candles are isolated and used only by the outcome evaluator.
+ */
+export async function replayQuantumScalperPointInTime({
+  instrument = "XAUUSD",
+  barsByTimeframe = {},
+  decisionTimes = [],
+  getQuote,
+  analyzeFrame,
+  buildSignal,
+  marketOpen = true,
+  calendar = null,
+  maxQuoteAgeSeconds = 60,
+  maxOutcomeBars = 60,
+  roundTripCost = 0
+} = {}) {
+  const { buildQuantumScalpingSignal } = await import("./quantum-scalper-engine.js");
+  const signalBuilder = buildSignal || buildQuantumScalpingSignal;
+  if (!barsByTimeframe || typeof barsByTimeframe !== "object" ||
+      !Array.isArray(decisionTimes) || typeof getQuote !== "function" ||
+      typeof analyzeFrame !== "function" || typeof signalBuilder !== "function" ||
+      !finite(maxQuoteAgeSeconds) || maxQuoteAgeSeconds < 0 ||
+      !Number.isInteger(maxOutcomeBars) || maxOutcomeBars < 1 ||
+      !finite(roundTripCost) || roundTripCost < 0) {
+    throw new TypeError("Point-in-time replay configuration is invalid.");
+  }
+
+  for (const [timeframe, bars] of Object.entries(barsByTimeframe)) {
+    if (!Array.isArray(bars)) throw new TypeError(timeframe + " bars must be an array.");
+    let previousOpen = -Infinity, previousClose = -Infinity;
+    for (const bar of bars) {
+      const valid = finite(bar?.openTime) && finite(bar?.closeTime) &&
+        bar.openTime < bar.closeTime && finite(bar.open) && finite(bar.high) &&
+        finite(bar.low) && finite(bar.close) &&
+        bar.high >= Math.max(bar.open, bar.close, bar.low) &&
+        bar.low <= Math.min(bar.open, bar.close, bar.high);
+      if (!valid || bar.openTime <= previousOpen || bar.closeTime <= previousClose) {
+        throw new TypeError(timeframe + " bars must be valid and strictly chronological.");
+      }
+      previousOpen = bar.openTime;
+      previousClose = bar.closeTime;
+    }
+  }
+
+  let previousDecision = -Infinity;
+  for (const time of decisionTimes) {
+    if (!finite(time) || time <= previousDecision) {
+      throw new TypeError("Decision times must be finite and strictly increasing.");
+    }
+    previousDecision = time;
+  }
+
+  const m1 = barsByTimeframe.M1 || [];
+  const records = [];
+  for (const decisionTime of decisionTimes) {
+    const results = [];
+    for (const [timeframe, bars] of Object.entries(barsByTimeframe)) {
+      const available = bars.filter(bar => bar.closeTime <= decisionTime)
+        .map(bar => Object.freeze({ ...bar }));
+      if (!available.length) {
+        results.push({ timeframe, ok: false, reason: "NO_CLOSED_BARS" });
+        continue;
+      }
+      const analysis = await analyzeFrame({
+        timeframe, decisionTime, candles: Object.freeze(available)
+      });
+      results.push(analysis
+        ? { timeframe, ok: true, analysis }
+        : { timeframe, ok: false, reason: "ANALYSIS_UNAVAILABLE" });
+    }
+
+    const rawQuote = await getQuote({ decisionTime });
+    const quote = rawQuote && finite(rawQuote.timestamp) && rawQuote.timestamp <= decisionTime
+      ? { ...rawQuote, quoteAgeSeconds: (decisionTime - rawQuote.timestamp) / 1000 }
+      : rawQuote ? { ...rawQuote, quoteAgeSeconds: Infinity } : null;
+    if (quote && quote.quoteAgeSeconds > maxQuoteAgeSeconds) {
+      quote.quoteAgeSeconds = maxQuoteAgeSeconds + 1;
+    }
+
+    const signal = await signalBuilder({
+      instrument, results, quote, marketOpen, calendar, now: decisionTime
+    });
+    const futureM1 = m1.filter(bar => bar.openTime >= decisionTime)
+      .map(bar => ({ high: bar.high, low: bar.low, close: bar.close }));
+    const outcome = signal?.status === "CONFIRMED"
+      ? evaluateQuantumTradeOutcome({
+          signal, candles: futureM1.slice(0, maxOutcomeBars),
+          maxBars: maxOutcomeBars, roundTripCost
+        })
+      : null;
+
+    records.push({
+      decisionTime,
+      availableBars: Object.fromEntries(results.map(row => [
+        row.timeframe, row.ok ? row.analysis.candles?.length ?? 0 : 0
+      ])),
+      quoteTimestamp: quote?.timestamp ?? null,
+      signal,
+      outcome
+    });
+  }
+
+  return {
+    instrument: String(instrument).toUpperCase().replace("/", ""),
+    decisions: records.length,
+    records,
+    execution: "RESEARCH_ONLY",
+    liveTrading: false,
+    note: "Analyse limitée aux données disponibles à l'instant de décision ; bougies futures réservées à l'évaluation."
+  };
+}
