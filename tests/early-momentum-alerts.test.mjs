@@ -73,7 +73,7 @@ test("uses production anticipation schema and detects a bullish impulse", () => 
 test("raises a pre-alert from compression and leading pressure before a breakout", () => {
   const market = {
     atrM1: 1, trendM1: "HAUSSIER", trendM5: "NEUTRE", trendM15: "NEUTRE",
-    rsiM1: 56, macdM1: { histogram: 0.1 },
+    rsiM1: 56, macdM1: { histogram: -0.1 },
     adxM1: { adx: 16, plusDI: 20, minusDI: 12 },
     volatility: "NORMALE", marketPhase: "COMPRESSION",
     breakoutRetest: {}
