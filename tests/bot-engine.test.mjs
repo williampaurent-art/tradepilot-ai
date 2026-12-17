@@ -92,7 +92,7 @@ const quote = {
 
 test("health exposes D1 binding availability separately from KV", () => {
   const health = workerSource.slice(workerSource.indexOf("async function handleHealth"), workerSource.indexOf("// Diagnostic des bougies"));
-  assert.match(health, /d1Configured:\\s*Boolean\\(env\\.DB\\)/);
+  assert.match(health, /d1Configured:\s*Boolean\(env\.DB\)/);
 });
 
 test("cron records its configured confirmation threshold after a Telegram alert", () => {
