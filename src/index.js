@@ -4751,7 +4751,7 @@ async function handleDashboardData(env) {
   const learningProfile = await readForecastLearningProfile(env, CONFIG.SYMBOL);
   const oracleNow = Date.now();
   const nextM5Forecast = forecastNextM5({ results, quote, marketOpen, calendar, learningProfile, now: oracleNow });
-  const regimeTransitionMemory = await updateRegimeTransitionMemory(env, results, "BTCUSD", nextM5Forecast.regimeTransition);
+  const regimeTransitionMemory = await updateRegimeTransitionMemory(env, results, CONFIG.SYMBOL, nextM5Forecast.regimeTransition);
   const liquidityMap = buildLiquidityMap({ results, quote, marketOpen, instrument: CONFIG.SYMBOL });
   const dailyMarketVision = buildDailyMarketVision({ results, quote, marketOpen, calendar, liquidityMap });
   const forecastMemory = await updateForecastMemory(env, dailyMarketVision, results, CONFIG.SYMBOL, nextM5Forecast);
