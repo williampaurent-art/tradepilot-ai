@@ -106,6 +106,24 @@ async function fetchGoogleNews() {
   }).filter(item => item.title && item.url && item.relevanceScore >= 3);
 }
 
+async function fetchKitcoNews() {
+  const response = await fetch("https://www.kitco.com/news/category/commodities/rss", {
+    headers: { accept: "application/rss+xml,application/xml,text/xml" },
+    signal: AbortSignal.timeout(12000)
+  });
+  if (!response.ok) throw new Error("Kitco RSS HTTP " + response.status);
+  const xml = await response.text();
+  if (!/<rss\b|<feed\b/i.test(xml)) throw new Error("Flux RSS Kitco invalide.");
+  const items = xml.match(/<item\b[\s\S]*?<\/item>/gi) || [];
+  return items.map(item => scoreArticle({
+    title: xmlField(item, "title"),
+    url: xmlField(item, "link"),
+    domain: "Kitco",
+    seendate: xmlField(item, "pubDate"),
+    language: "en"
+  })).filter(item => item.title && item.url && item.relevanceScore >= 3);
+}
+
 async function fetchXNews(token) {
   const url = new URL("https://api.x.com/2/tweets/search/recent");
   url.searchParams.set("query", '(gold OR XAUUSD OR "Federal Reserve" OR FOMC OR inflation OR "US yields" OR geopolitics) -is:retweet lang:en');
@@ -137,8 +155,8 @@ export async function getGoldNewsIntelligence(env, { forceRefresh = false } = {}
   }
   const sources = [], errors = [];
   let articles = [];
-  const [gdeltResult, googleResult] = await Promise.allSettled([
-    fetchGdeltNews(), fetchGoogleNews()
+  const [gdeltResult, googleResult, kitcoResult] = await Promise.allSettled([
+    fetchGdeltNews(), fetchGoogleNews(), fetchKitcoNews()
   ]);
   if (gdeltResult.status === "fulfilled") {
     articles.push(...gdeltResult.value);
@@ -153,6 +171,13 @@ export async function getGoldNewsIntelligence(env, { forceRefresh = false } = {}
   } else {
     errors.push("Google News RSS: " + googleResult.reason?.message);
     sources.push({ name: "Google News RSS", status: "UNAVAILABLE", count: 0 });
+  }
+  if (kitcoResult.status === "fulfilled") {
+    articles.push(...kitcoResult.value);
+    sources.push({ name: "Kitco RSS", status: "OK", count: kitcoResult.value.length, url: "https://www.kitco.com/news/category/commodities/rss" });
+  } else {
+    errors.push("Kitco RSS: " + kitcoResult.reason?.message);
+    sources.push({ name: "Kitco RSS", status: "UNAVAILABLE", count: 0 });
   }
   const xToken = String(env.X_BEARER_TOKEN || "").trim();
   if (xToken) {
@@ -200,7 +225,7 @@ export async function getGoldNewsIntelligence(env, { forceRefresh = false } = {}
       : "Aucune actualité exploitable récupérée.",
     aiSynthesis,
     errors,
-    methodology: "Agrégation de titres GDELT DOC 2.0 et Google News RSS, X API v2 si configurée ; classement lexical multi-thèmes et dédoublonnage. Pas de lecture complète des articles ni de causalité directionnelle automatique."
+    methodology: "Agrégation de titres GDELT DOC 2.0, Google News RSS et Kitco RSS, X API v2 si configurée ; classement lexical multi-thèmes et dédoublonnage. Pas de lecture complète des articles ni de causalité directionnelle automatique."
   };
   localNewsCache = result;
   if (env.TP_STATE) {
@@ -270,6 +295,38 @@ function htmlText(value) {
 }
 const MONTHS = { january:0, february:1, march:2, april:3, may:4, june:5,
   july:6, august:7, september:8, october:9, november:10, december:11 };
+
+export function parseBlsSchedule(html, year, now = Date.now()) {
+  const rows = String(html || "").match(/<tr\b[^>]*>[\s\S]*?<\/tr>/gi) || [];
+  const events = [];
+  for (const row of rows) {
+    const cells = [...row.matchAll(/<t[dh]\b[^>]*>([\s\S]*?)<\/t[dh]>/gi)]
+      .map(match => htmlText(match[1])).filter(Boolean);
+    const joined = cells.join(" ");
+    const dateMatch = joined.match(/\b(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday),?\s+(January|February|March|April|May|June|July|August|September|October|November|December)\s+(\d{1,2}),?\s+(\d{4})\b/i);
+    const timeMatch = joined.match(/\b(\d{1,2}):(\d{2})\s*(AM|PM)\b/i);
+    if (!dateMatch || !timeMatch) continue;
+    const title = cells.find(cell => /(Consumer Price Index|Producer Price Index|Employment Situation|Job Openings and Labor Turnover|Employment Cost Index|Productivity and Costs|Real Earnings)/i.test(cell));
+    if (!title) continue;
+    const eventYear = Number(dateMatch[3]) || year;
+    let hour = Number(timeMatch[1]) % 12;
+    if (timeMatch[3].toUpperCase() === "PM") hour += 12;
+    const releaseMs = zonedLocalToUtc(eventYear, MONTHS[dateMatch[1].toLowerCase()] + 1,
+      Number(dateMatch[2]), hour, Number(timeMatch[2]), "America/New_York");
+    if (releaseMs < now - 24 * 60 * 60 * 1000) continue;
+    events.push({
+      id: "BLS:" + releaseMs + ":" + title.slice(0, 40),
+      name: title, country: "US", impact: "HIGH",
+      category: "economic-indicators", goldImpact: "CRITIQUE",
+      releaseAt: new Date(releaseMs).toISOString(),
+      minutesUntil: Math.round((releaseMs - now) / 60000),
+      source: "Bureau of Labor Statistics",
+      sourceUrl: "https://data.bls.gov/schedule/",
+      timeConfidence: "OFFICIAL_PUBLISHED_TIME"
+    });
+  }
+  return events;
+}
 
 export function parseBeaSchedule(html, year, now = Date.now()) {
   const rows = String(html || "").match(/<tr\b[^>]*>[\s\S]*?<\/tr>/gi) || [];
@@ -361,22 +418,34 @@ export async function getFallbackGoldCalendar(env, { forceRefresh = false } = {}
   try {
     const currentYear = new Date().getUTCFullYear();
     const nextYear = currentYear + 1;
-    const [blsResult, beaCurrentResult, beaNextResult, fedResult] = await Promise.allSettled([
+    const currentMonth = String(new Date().getUTCMonth() + 1).padStart(2, "0");
+    const nextDate = new Date(Date.UTC(currentYear, new Date().getUTCMonth() + 1, 1));
+    const nextMonth = String(nextDate.getUTCMonth() + 1).padStart(2, "0");
+    const blsCurrentUrl = "https://data.bls.gov/schedule/" + currentYear + "/" + currentMonth + "_sched_list.htm";
+    const blsNextUrl = "https://data.bls.gov/schedule/" + nextDate.getUTCFullYear() + "/" + nextMonth + "_sched_list.htm";
+    const [blsResult, blsCurrentResult, blsNextResult, beaCurrentResult, beaNextResult, fedResult] = await Promise.allSettled([
       fetchOfficialText(BLS_ICS_URL, "text/calendar,text/plain"),
+      fetchOfficialText(blsCurrentUrl, "text/html"),
+      fetchOfficialText(blsNextUrl, "text/html"),
       fetchOfficialText(BEA_SCHEDULE_URL, "text/html"),
       fetchOfficialText(BEA_NEXT_YEAR_URL, "text/html"),
       fetchOfficialText(FOMC_SCHEDULE_URL, "text/html")
     ]);
     const sources = [], events = [], errors = [];
+    const blsEvents = [];
     if (blsResult.status === "fulfilled" && blsResult.value.includes("BEGIN:VCALENDAR")) {
-      const parsed = parseBlsIcs(blsResult.value);
-      events.push(...parsed);
-      sources.push({ name: "BLS official ICS", status: "OK", count: parsed.length, url: "https://www.bls.gov/schedule/news_release/" });
+      blsEvents.push(...parseBlsIcs(blsResult.value));
     } else {
       const reason = blsResult.status === "rejected" ? blsResult.reason?.message : "ICS invalide";
-      errors.push("BLS: " + reason);
-      sources.push({ name: "BLS official ICS", status: "UNAVAILABLE", count: 0 });
+      errors.push("BLS ICS: " + reason);
     }
+    if (blsCurrentResult.status === "fulfilled") blsEvents.push(...parseBlsSchedule(blsCurrentResult.value, currentYear));
+    else errors.push("BLS calendrier courant: " + blsCurrentResult.reason?.message);
+    if (blsNextResult.status === "fulfilled") blsEvents.push(...parseBlsSchedule(blsNextResult.value, nextDate.getUTCFullYear()));
+    else errors.push("BLS calendrier suivant: " + blsNextResult.reason?.message);
+    events.push(...blsEvents);
+    const blsAvailable = blsResult.status === "fulfilled" || blsCurrentResult.status === "fulfilled" || blsNextResult.status === "fulfilled";
+    sources.push({ name: "BLS official calendar + ICS", status: blsAvailable ? "OK" : "UNAVAILABLE", count: blsEvents.length, url: "https://www.bls.gov/schedule/" });
     const beaEvents = [];
     if (beaCurrentResult.status === "fulfilled") beaEvents.push(...parseBeaSchedule(beaCurrentResult.value, currentYear));
     if (beaNextResult.status === "fulfilled") beaEvents.push(...parseBeaSchedule(beaNextResult.value, nextYear));
