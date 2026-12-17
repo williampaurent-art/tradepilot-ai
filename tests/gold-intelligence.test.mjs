@@ -100,3 +100,23 @@ test("Fed FOMC parser marks the conventional 14:00 ET decision time as estimated
   assert.equal(events[0].timeConfidence, "ESTIMATED_STANDARD_RELEASE");
   assert.equal(events[0].status, "TENTATIVE");
 });
+
+
+test("gold news intelligence aggregates keyless Google News RSS with GDELT", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async input => {
+    const url = String(input);
+    if (url.includes("news.google.com")) {
+      return new Response('<?xml version="1.0"?><rss><channel><item><title>Gold prices rise as US Treasury yields fall</title><link>https://example.com/gold-yields</link><pubDate>Thu, 17 Dec 2026 12:00:00 GMT</pubDate><source>Reuters</source></item></channel></rss>', { status: 200 });
+    }
+    return new Response(JSON.stringify({ articles: [
+      { title: "Federal Reserve interest rate decision", url: "https://example.com/fed-rates", domain: "example.com", seendate: "20261217T120000Z" }
+    ] }), { status: 200, headers: { "content-type": "application/json" } });
+  };
+  try {
+    const result = await getGoldNewsIntelligence({ TP_STATE: fakeKV() }, { forceRefresh: true });
+    assert.equal(result.ok, true);
+    assert.ok(result.sources.some(source => source.name === "Google News RSS" && source.status === "OK"));
+    assert.ok(result.articles.some(article => article.url === "https://example.com/gold-yields" && article.source === "Reuters"));
+  } finally { globalThis.fetch = originalFetch; }
+});
