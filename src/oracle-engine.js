@@ -27,8 +27,6 @@ function recentRange(analysis, count=20) {
 
 
 
-const QUALITY_INTERVALS = { M1:60_000, M5:300_000, M15:900_000, H1:3_600_000, H4:14_400_000, D1:86_400_000 };
-
 /**
  * Transparent diagnostic score for source-frame integrity.
  * It measures structural data quality, not market confidence or signal probability.
