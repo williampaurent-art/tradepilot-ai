@@ -24,7 +24,11 @@ export function inspectMarketDataQuality(bars, timeframe, now=Date.now(), option
   const rows=Array.isArray(bars)?bars:[];
   const issues=[];
   const gaps=[];
-  let invalidCount=0, duplicateCount=0, outOfOrderCount=0, misalignedCount=0;
+  const sourceIntegrity=bars?.sourceIntegrity||{};
+  let invalidCount=Number(sourceIntegrity.invalidCount)||0;
+  let duplicateCount=Number(sourceIntegrity.duplicateCount)||0;
+  let outOfOrderCount=Number(sourceIntegrity.outOfOrderCount)||0;
+  let misalignedCount=0;
   if (!intervalMs) issues.push("Unité de temps non prise en charge.");
   if (rows.length<minCandles) issues.push("Historique insuffisant : "+rows.length+" bougies, "+minCandles+" requises.");
 
