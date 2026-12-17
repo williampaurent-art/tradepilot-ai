@@ -62,10 +62,20 @@ export function runQuantumHistoricalReplay({
   }
   if (errors.length) return { status: "INVALID_INPUT", errors, trades: [], splits: null };
 
-  const trades = sortedSignals.map(snapshot => {
+
+  const trainEnd = Math.floor(sortedSignals.length * trainRatio);
+  const validationEnd = trainEnd + Math.floor(sortedSignals.length * validationRatio);
+  const trainBoundary = sortedSignals[trainEnd]?.timestamp ?? Infinity;
+  const testBoundary = sortedSignals[validationEnd]?.timestamp ?? Infinity;
+
+  // Isolate each split's outcome horizon to prevent cross-split leakage.
+  const trades = sortedSignals.map((snapshot, index) => {
     const history = preparedCandles[snapshot.instrument] || [];
-    // Strictly later timestamps prevent the signal candle from entering its own outcome.
-    const future = history.filter(bar => bar.time > snapshot.timestamp);
+    const splitEndExclusive = index < trainEnd ? trainBoundary
+      : index < validationEnd ? testBoundary : Infinity;
+    const future = history.filter(bar =>
+      bar.time > snapshot.timestamp && bar.time < splitEndExclusive
+    );
     const cost = roundTripCostByInstrument[snapshot.instrument] ?? 0;
     const outcome = evaluateQuantumTradeOutcome({
       signal: snapshot.signal,
@@ -77,23 +87,24 @@ export function runQuantumHistoricalReplay({
       id: snapshot.id,
       instrument: snapshot.instrument,
       signalTimestamp: snapshot.timestamp,
+      split: index < trainEnd ? "train" : index < validationEnd ? "validation" : "test",
+      outcomeCutoffExclusive: finite(splitEndExclusive) ? splitEndExclusive : null,
       firstOutcomeBarTimestamp: future[0]?.time ?? null,
+      lastOutcomeBarTimestamp: future[Math.min(future.length, maxBars) - 1]?.time ?? null,
       outcome
     };
   });
 
-  const trainEnd = Math.floor(trades.length * trainRatio);
-  const validationEnd = trainEnd + Math.floor(trades.length * validationRatio);
-  const train = trades.slice(0, trainEnd);
-  const validation = trades.slice(trainEnd, validationEnd);
-  const test = trades.slice(validationEnd);
+  const train = trades.filter(row => row.split === "train");
+  const validation = trades.filter(row => row.split === "validation");
+  const test = trades.filter(row => row.split === "test");
   const summarize = rows => buildQuantumPerformanceReport(rows.map(row => row.outcome));
   return {
     status: "OK",
     methodology: {
       ordering: "Chronological by signal timestamp.",
       lookAheadProtection: "Only candles with timestamp strictly greater than the signal timestamp are evaluated.",
-      split: "Chronological train / validation / untouched final test; no random shuffling.",
+      split: "Chronological train / validation / untouched final test; no random shuffling. Outcome candles are clipped at each split boundary to prevent cross-split leakage.",
       ambiguity: "If TP and SL are touched in one OHLC candle, stop is assumed first.",
       costs: "Per-instrument round-trip cost deducted in instrument price units.",
       warning: "This replay evaluates frozen signal snapshots; it does not prove that the signal-generation pipeline itself was free of look-ahead bias."
