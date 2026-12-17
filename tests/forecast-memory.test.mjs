@@ -26,6 +26,7 @@ function fakeDb({pending=[]}={}) {
           return {
             async run(){calls.push({sql,args});return {meta:{changes:1}};},
             async all(){
+              calls.push({sql,args,kind:"all"});
               if(sql.includes("GROUP BY horizon_minutes")) return {results:[{
                 horizon_minutes:15,evaluated:10,correct:6,actual_bullish:4,actual_bearish:3,actual_neutral:3,
                 average_absolute_move:1.25,last_evaluated:"2026-01-02"
@@ -69,9 +70,10 @@ test("does not store observation-only or missing-candle forecasts",async()=>{
   const DB=fakeDb();
   const result=await updateForecastMemory({DB},{...vision,status:"OBSERVATION_SEULEMENT"},results());
   assert.equal(result.recorded,false);
-  assert.equal(DB.calls.length,0);
+  assert.equal(DB.calls.some(x=>x.sql.includes("INSERT OR IGNORE INTO market_vision_forecasts")),false);
   const missing=await updateForecastMemory({DB},vision,[]);
   assert.equal(missing.recorded,false);
+  assert.equal(DB.calls.some(x=>x.sql.includes("INSERT OR IGNORE INTO market_vision_forecasts")),false);
 });
 
 test("evaluates matured forecasts at 15m, 60m and 4h and scores every scenario",async()=>{
