@@ -45,3 +45,36 @@ test("news intelligence ranks gold-sensitive headlines and reports X as unconfig
     assert.equal(result.sources.find(source => source.name === "X API v2").status, "NOT_CONFIGURED");
   } finally { globalThis.fetch = originalFetch; }
 });
+
+test("news collection survives KV write quota and reuses isolate memory cache", async () => {
+  const originalFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => {
+    calls++;
+    return new Response(JSON.stringify({ articles: [
+      { title: "Gold and Federal Reserve rate decision", url: "https://example.com/gold-fed", domain: "example.com", seendate: "20261217T120000Z" }
+    ] }), { status: 200, headers: { "content-type": "application/json" } });
+  };
+  const env = { TP_STATE: { get: async () => null, put: async () => { throw new Error("KV put() limit exceeded for the day."); } } };
+  try {
+    const first = await getGoldNewsIntelligence(env, { forceRefresh: true });
+    assert.equal(first.ok, true);
+    assert.match(first.cacheWriteWarning, /KV put/);
+    const second = await getGoldNewsIntelligence(env);
+    assert.equal(second.cache, "MEMORY");
+    assert.equal(calls, 1);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("official calendar remains available when KV writes are quota-limited", async () => {
+  const originalFetch = globalThis.fetch;
+  const future = utcIcsDate(new Date(Date.now() + 45 * 60_000));
+  const ics = ["BEGIN:VCALENDAR", "BEGIN:VEVENT", "SUMMARY:Consumer Price Index", "DTSTART:" + future, "END:VEVENT", "END:VCALENDAR"].join("\\r\\n");
+  globalThis.fetch = async () => new Response(ics, { status: 200, headers: { "content-type": "text/calendar" } });
+  const env = { TP_STATE: { get: async () => null, put: async () => { throw new Error("KV put() limit exceeded for the day."); } } };
+  try {
+    const result = await getFallbackGoldCalendar(env, { forceRefresh: true });
+    assert.equal(result.status, "PARTIAL_OK");
+    assert.match(result.cacheWriteWarning, /KV put/);
+  } finally { globalThis.fetch = originalFetch; }
+});
