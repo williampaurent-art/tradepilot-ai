@@ -28,3 +28,7 @@ The default gate requires at least 100 closed out-of-sample trades, positive net
 7. Keep real-order execution disabled.
 
 No backtest or score can guarantee a win rate or future profitability.
+
+
+## Split isolation safeguard
+The historical snapshot replay clips each trade's outcome candles at the next chronological split boundary. Training outcomes cannot consume validation or final-test candles; validation outcomes cannot consume final-test candles. Trades that have not reached TP/SL and do not have a full evaluation horizon before the boundary remain pending and are not counted as closed results. This reduces sample size deliberately rather than contaminating the holdout.
