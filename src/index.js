@@ -502,7 +502,7 @@ async function handleCryptoOracleMarket(env) {
   const learningProfile = await readForecastLearningProfile(env, "BTCUSD");
   const oracleNow = Date.now();
   const nextM5Forecast = forecastNextM5({ results, quote, marketOpen, calendar, learningProfile, now: oracleNow });
-  const regimeTransitionMemory = await updateRegimeTransitionMemory(env, results, CONFIG.SYMBOL, nextM5Forecast.regimeTransition);
+  const regimeTransitionMemory = await updateRegimeTransitionMemory(env, results, "BTCUSD", nextM5Forecast.regimeTransition);
   const liquidityMap = buildLiquidityMap({ results, quote, marketOpen, instrument: "BTCUSD" });
   const dailyMarketVision = buildDailyMarketVision({ results, quote, marketOpen, calendar, liquidityMap });
   const oracleFutureRadar = buildOracleFutureRadar({ results, quote, marketOpen, dailyVision: dailyMarketVision, liquidityMap, instrument: "BTCUSD" });
@@ -527,7 +527,7 @@ async function handleCryptoOracleMarket(env) {
     },
     source: "Kraken Spot · XBT/USD",
     timeframes: results,
-    nextM5Forecast, dailyMarketVision, liquidityMap, oracleForecast, oracleFutureRadar, oracleIntelligence,
+    nextM5Forecast, regimeTransitionMemory, dailyMarketVision, liquidityMap, oracleForecast, oracleFutureRadar, oracleIntelligence,
     forecastMemory, oracleMemory,
     economicCalendar: calendar,
     macroCrossAsset: { status:"NON APPLICABLE", bias:"NON_EVALUE", explanation:"Le contexte macro spécifique à l’or n’est pas appliqué au BTC/USD." },
