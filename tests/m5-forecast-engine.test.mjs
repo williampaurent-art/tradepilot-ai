@@ -239,7 +239,7 @@ import { evaluateRegimeTransitionOutcome, summarizeRegimeTransitionEvents } from
 test("transition outcome measures follow-through, failure and excursions without trading PnL", () => {
   const anchor=Date.parse("2026-12-01T10:00:00Z");
   const event={anchorTime:anchor,anchorCloseTime:anchor+300000,anchorPrice:100,direction:"HAUSSIER",atr:1,neutralThreshold:0.15};
-  const candles=Array.from({length:3},(_,i)=>({time:anchor+(i+1)*300000,open:100,high:101+i*.2,low:99.8,close:100.5+i*.2}));
+  const candles=Array.from({length:2},(_,i)=>({time:anchor+(i+1)*300000,open:100,high:101+i*.2,low:99.8,close:100.5+i*.2}));
   const outcome=evaluateRegimeTransitionOutcome(event,candles,15);
   assert.equal(outcome,null); // no candle at the requested horizon yet
   const later=Array.from({length:3},(_,i)=>({time:anchor+(i+3)*300000,open:100.5,high:101.5+i*.1,low:100.2,close:101+i*.1}));
