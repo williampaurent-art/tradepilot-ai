@@ -149,3 +149,19 @@ test("outcome candles are clipped at chronological split boundaries", () => {
   assert.equal(trainTrades[5].outcome.status, "PENDING");
   assert.equal(validationTrades[1].outcome.status, "PENDING");
 });
+
+
+test("historical replay deducts instrument-specific modeled execution friction", () => {
+  const result = runQuantumHistoricalReplay({
+    signalSnapshots: [{ ...snap("friction", 1000), quote: { bid: 99.9, ask: 100.1 } }],
+    candlesByInstrument: { XAUUSD: [{ time: 2000, high: 111, low: 99, close: 110 }] },
+    executionCostModelByInstrument: {
+      XAUUSD: { slippagePerSide: 0.05, commissionRoundTripCash: 4,
+        cashValuePerPriceUnitPerLot: 20, lots: 1 }
+    },
+    maxBars: 1
+  });
+  assert.equal(result.status, "OK");
+  assert.equal(result.trades[0].executionCost.totalPriceUnits, 0.5);
+  assert.equal(result.trades[0].outcome.netMove, 9.5);
+});
