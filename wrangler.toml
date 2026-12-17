@@ -8,6 +8,10 @@ workers_dev = true
 binding = "TP_STATE"
 id = "c6ebb2469afe4e8ebe236097ccb97d63"
 
+[[previews.kv_namespaces]]
+binding = "TP_STATE"
+id = "0ea04b0da5be4534b504583b4d41b485"
+
 [[d1_databases]]
 binding = "DB"
 database_name = "tradepilot-ai-db"
