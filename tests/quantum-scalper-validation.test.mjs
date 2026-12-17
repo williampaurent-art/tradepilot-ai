@@ -30,6 +30,33 @@ test("deducts round-trip costs from realized R", () => {
   assert.equal(result.netR, 0.8);
 });
 
+test("fills a long stop at the worse opening price after a downward gap", () => {
+  const result = evaluateQuantumTradeOutcome({
+    signal: buy, candles: [{ open: 85, high: 96, low: 84, close: 92 }]
+  });
+  assert.equal(result.status, "LOSS");
+  assert.equal(result.exitReason, "STOP_LOSS");
+  assert.equal(result.exitPrice, 85);
+  assert.equal(result.netR, -1.5);
+});
+
+test("fills a short stop at the worse opening price after an upward gap", () => {
+  const result = evaluateQuantumTradeOutcome({
+    signal: sell, candles: [{ open: 115, high: 116, low: 104, close: 108 }]
+  });
+  assert.equal(result.status, "LOSS");
+  assert.equal(result.exitPrice, 115);
+  assert.equal(result.netR, -1.5);
+});
+
+test("does not worsen a stop fill when the candle opens on the safe side", () => {
+  const result = evaluateQuantumTradeOutcome({
+    signal: buy, candles: [{ open: 95, high: 96, low: 89, close: 92 }]
+  });
+  assert.equal(result.exitPrice, 90);
+  assert.equal(result.netR, -1);
+});
+
 test("marks an unresolved horizon pending and a complete horizon expired", () => {
   assert.equal(evaluateQuantumTradeOutcome({ signal: buy, candles: [{ high: 105, low: 95, close: 101 }], maxBars: 2 }).status, "PENDING");
   const result = evaluateQuantumTradeOutcome({ signal: buy, candles: [{ high: 105, low: 95, close: 101 }, { high: 106, low: 96, close: 102 }], maxBars: 2 });
@@ -47,7 +74,6 @@ test("rejects malformed plans and summarizes net outcomes", () => {
   assert.equal(summary.netR, 0);
   assert.equal(summary.pending, 1);
 });
-
 
 test("rejects a non-array future candle input without throwing", () => {
   const result = evaluateQuantumTradeOutcome({ signal: buy, candles: {} });
