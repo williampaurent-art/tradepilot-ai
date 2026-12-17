@@ -33,6 +33,20 @@ test("scanner blocks missing or stale market data", () => {
   assert.deepEqual(scannerAgent(missing).missingTimeframes, ["M5"]);
 });
 
+
+test("scanner blocks timeframes without an explicit positive data-quality verdict", () => {
+  const unknownQuality = snapshot({ timeframes: {
+    M1: { ok: true }, M5: { ok: true, dataQuality: { ok: true } }, M15: { ok: true, dataQuality: { ok: true } }
+  }});
+  const result = scannerAgent(unknownQuality);
+  assert.equal(result.approved, false);
+  assert.deepEqual(result.missingTimeframes, ["M1"]);
+  const negativeQuality = snapshot({ timeframes: {
+    M1: { ok: true, dataQuality: { ok: false } }, M5: { ok: true, dataQuality: { ok: true } }, M15: { ok: true, dataQuality: { ok: true } }
+  }});
+  assert.equal(scannerAgent(negativeQuality).approved, false);
+});
+
 test("analyst requires an explicitly confirmed setup", () => {
   const early = snapshot({ analysis: { ...snapshot().analysis, alertLevel: "EARLY" } });
   assert.equal(analystAgent(early).status, "INSUFFICIENT");
