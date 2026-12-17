@@ -6,11 +6,14 @@ export function detectEarlyMomentum(signal, options = {}) {
   const maxQuoteAgeSeconds = Number(options.maxQuoteAgeSeconds ?? 60);
   const maxSpreadToAtr = Number(options.maxSpreadToAtr ?? 0.3);
   const age = Number(quote.quoteAgeSeconds);
+  const mid = Number(quote.mid);
   const atr = Number(market.atrM1);
   const spread = Number(quote.spread);
-  if (!signal?.ok || !finite(age) || age < 0 || age > maxQuoteAgeSeconds ||
-      !finite(atr) || atr <= 0 || !finite(spread) || spread < 0 ||
-      spread / atr > maxSpreadToAtr) {
+  const quality = signal?.dataQuality || {};
+  if (!signal?.ok || quality.M1?.ok !== true || quality.M5?.ok !== true ||
+      !finite(age) || age < 0 || age > maxQuoteAgeSeconds ||
+      !finite(mid) || mid <= 0 || !finite(atr) || atr <= 0 ||
+      !finite(spread) || spread < 0 || spread / atr > maxSpreadToAtr) {
     return { level: "NONE", direction: "NEUTRE", score: 0, reasons: ["Données live trop anciennes ou spread/ATR non exploitable."] };
   }
 
