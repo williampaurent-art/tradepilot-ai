@@ -22,7 +22,12 @@ export function detectEarlyMomentum(signal, options = {}) {
   const adx = Number(market.adxM1?.adx);
   const plusDI = Number(market.adxM1?.plusDI);
   const minusDI = Number(market.adxM1?.minusDI);
-  const volatility = String(market.volatility?.status || "");
+  const volatility = typeof market.volatility === "string" ? market.volatility : String(market.volatility?.status || "");
+  const anticipation = signal?.advancedIntelligence?.anticipation || {};
+  const leadingEvidence = Array.isArray(anticipation.leadingEvidence) ? anticipation.leadingEvidence : [];
+  const anticipationDirection = String(anticipation.direction || "");
+  const anticipationScore = Number(anticipation.confluenceIndex);
+  const anticipationVolatility = anticipation.volatility || {};
   const candidates = [];
 
   for (const direction of ["HAUSSIER", "BAISSIER"]) {
@@ -63,9 +68,21 @@ export function detectEarlyMomentum(signal, options = {}) {
       score += 15;
       reasons.push("Pression directionnelle DMI avec ADX actif");
     }
-    if (volatility === "ACCELERATION" || volatility === "EXTREME") {
+    if (volatility === "ACCELERATION" || volatility === "EXTREME" || anticipationVolatility.impulse === true) {
       score += 10;
       reasons.push("Régime de volatilité en accélération");
+    }
+    if (anticipationDirection === direction && finite(anticipationScore) && anticipationScore >= 55) {
+      score += 15;
+      reasons.push("Convergence anticipative multi-indices");
+    }
+    if (anticipationVolatility.compression === true && anticipationVolatility.pressure === true) {
+      score += 10;
+      reasons.push("Compression avec pression directionnelle : expansion à surveiller");
+    }
+    if (leadingEvidence.length >= 3 && anticipationDirection === direction) {
+      score += 10;
+      reasons.push("Plusieurs indices précurseurs concordants");
     }
     if (score >= 45) candidates.push({ level: score >= 65 ? "IMPULSION" : "PRE_ALERTE", direction: side, score, reasons });
   }
