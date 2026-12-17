@@ -1,0 +1,93 @@
+const finite = value => Number.isFinite(Number(value)) && value !== null && value !== undefined;
+
+export function detectEarlyMomentum(signal, options = {}) {
+  const market = signal?.market || {};
+  const quote = signal?.liveQuote || {};
+  const maxQuoteAgeSeconds = Number(options.maxQuoteAgeSeconds ?? 60);
+  const maxSpreadToAtr = Number(options.maxSpreadToAtr ?? 0.3);
+  const age = Number(quote.quoteAgeSeconds);
+  const atr = Number(market.atrM1);
+  const spread = Number(quote.spread);
+  if (!signal?.ok || !finite(age) || age < 0 || age > maxQuoteAgeSeconds ||
+      !finite(atr) || atr <= 0 || !finite(spread) || spread < 0 ||
+      spread / atr > maxSpreadToAtr) {
+    return { level: "NONE", direction: "NEUTRE", score: 0, reasons: ["Données live trop anciennes ou spread/ATR non exploitable."] };
+  }
+
+  const phase = String(market.marketPhase || "");
+  const breakout = market.breakoutRetest || {};
+  const trends = { M1: market.trendM1, M5: market.trendM5, M15: market.trendM15 };
+  const macd = Number(market.macdM1?.histogram);
+  const rsi = Number(market.rsiM1);
+  const adx = Number(market.adxM1?.adx);
+  const plusDI = Number(market.adxM1?.plusDI);
+  const minusDI = Number(market.adxM1?.minusDI);
+  const volatility = String(market.volatility?.status || "");
+  const candidates = [];
+
+  for (const direction of ["HAUSSIER", "BAISSIER"]) {
+    const bullish = direction === "HAUSSIER";
+    const side = bullish ? "ACHAT" : "VENTE";
+    let score = 0;
+    const reasons = [];
+    const aligned = value => value === direction;
+
+    if (aligned(trends.M1) && aligned(trends.M5)) {
+      score += 25;
+      reasons.push("Tendances M1 et M5 alignées " + direction.toLowerCase());
+    } else if (aligned(trends.M1) || aligned(trends.M5)) {
+      score += 12;
+      reasons.push("Première orientation " + direction.toLowerCase() + " sur M1/M5");
+    }
+    if (aligned(trends.M15)) {
+      score += 10;
+      reasons.push("Contexte M15 " + direction.toLowerCase());
+    }
+    const breakDirection = bullish
+      ? breakout.brokeUp === true || phase.includes("HAUSSIERE")
+      : breakout.brokeDown === true || phase.includes("BAISSIERE");
+    if (breakDirection) {
+      score += 30;
+      reasons.push("Cassure ou phase directionnelle détectée");
+    }
+    if (finite(macd) && (bullish ? macd > 0 : macd < 0)) {
+      score += 10;
+      reasons.push("Histogramme MACD cohérent");
+    }
+    if (finite(rsi) && (bullish ? rsi >= 52 && rsi <= 75 : rsi <= 48 && rsi >= 25)) {
+      score += 10;
+      reasons.push("RSI confirme le momentum sans extension extrême");
+    }
+    if (finite(adx) && adx >= 18 && finite(plusDI) && finite(minusDI) &&
+        (bullish ? plusDI > minusDI : minusDI > plusDI)) {
+      score += 15;
+      reasons.push("Pression directionnelle DMI avec ADX actif");
+    }
+    if (volatility === "ACCELERATION" || volatility === "EXTREME") {
+      score += 10;
+      reasons.push("Régime de volatilité en accélération");
+    }
+    if (score >= 45) candidates.push({ level: score >= 65 ? "IMPULSION" : "PRE_ALERTE", direction: side, score, reasons });
+  }
+
+  candidates.sort((a, b) => b.score - a.score);
+  const best = candidates[0];
+  if (!best || (candidates[1] && candidates[1].score >= best.score - 8)) {
+    return { level: "NONE", direction: "NEUTRE", score: 0, reasons: ["Pas d'avantage directionnel précoce suffisamment net."] };
+  }
+  return { ...best, score: Math.min(100, best.score), quoteAgeSeconds: age, spreadToAtr: Number((spread / atr).toFixed(3)), entryAllowed: false };
+}
+
+export function buildEarlyMomentumMessage(symbol, detection, quote) {
+  const heading = detection.level === "IMPULSION" ? "⚡ IMPULSION DÉTECTÉE" : "👀 PRÉ-ALERTE MOMENTUM";
+  const direction = detection.direction === "ACHAT" ? "HAUSSE" : "BAISSE";
+  const price = Number.isFinite(Number(quote?.mid)) ? Number(quote.mid).toFixed(2) : "indisponible";
+  return [
+    "TRADEPILOT — " + (symbol || "XAUUSD"),
+    heading + " — " + direction,
+    "Score de détection : " + detection.score + "/100",
+    "Prix de référence : " + price,
+    ...(detection.reasons || []).slice(0, 4).map(reason => "• " + reason),
+    "Surveillance uniquement : ce message n'est PAS un signal d'entrée. Attendre la confirmation TradePilot/MT5."
+  ].join("\n");
+}
