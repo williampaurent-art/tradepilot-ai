@@ -2601,6 +2601,10 @@ async function getEconomicContext(env) {
         true
       );
       const paymentRequired = /HTTP 402/.test(error.message);
+      if (paymentRequired) {
+        const alternate = await getFallbackGoldCalendar(env);
+        if (alternate.status === "OK") return { ...alternate, primaryProvider: "Finance Calendar", primaryStatus: "PAYMENT_REQUIRED", fallbackUsed: true };
+      }
       return {
         ...fallback,
         status: paymentRequired ? "PAYMENT_REQUIRED_USING_STALE_CACHE" : "API_ERROR_USING_STALE_CACHE",
@@ -2613,6 +2617,10 @@ async function getEconomicContext(env) {
     }
 
     const paymentRequired = /HTTP 402/.test(error.message);
+    if (paymentRequired) {
+      const alternate = await getFallbackGoldCalendar(env);
+      if (alternate.status === "OK") return { ...alternate, primaryProvider: "Finance Calendar", primaryStatus: "PAYMENT_REQUIRED", fallbackUsed: true };
+    }
     return {
       configured: true,
       status: paymentRequired ? "PAYMENT_REQUIRED" : "API_ERROR",
