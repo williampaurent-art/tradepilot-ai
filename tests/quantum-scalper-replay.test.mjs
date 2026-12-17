@@ -123,3 +123,29 @@ test("point-in-time replay rejects overlapping timeframe candles", async () => {
     decisionTimes: [90_000], getQuote: () => null, analyzeFrame: () => null
   }), /non-overlapping/);
 });
+
+
+test("outcome candles are clipped at chronological split boundaries", () => {
+  const signals = Array.from({ length: 10 }, (_, i) => snap("split-" + i, (i + 1) * 1000));
+  const candles = Array.from({ length: 30 }, (_, i) => ({
+    time: (i + 1) * 1000 + 1, high: 111, low: 99, close: 110
+  }));
+  const result = runQuantumHistoricalReplay({
+    signalSnapshots: signals,
+    candlesByInstrument: { XAUUSD: candles },
+    maxBars: 3
+  });
+  assert.equal(result.status, "OK");
+  const trainTrades = result.trades.filter(row => row.split === "train");
+  const validationTrades = result.trades.filter(row => row.split === "validation");
+  const testTrades = result.trades.filter(row => row.split === "test");
+  assert.ok(trainTrades.every(row =>
+    row.lastOutcomeBarTimestamp === null || row.lastOutcomeBarTimestamp < 7000
+  ));
+  assert.ok(validationTrades.every(row =>
+    row.lastOutcomeBarTimestamp === null || row.lastOutcomeBarTimestamp < 9000
+  ));
+  assert.equal(testTrades.length, 2);
+  assert.equal(trainTrades[5].outcome.status, "PENDING");
+  assert.equal(validationTrades[1].outcome.status, "PENDING");
+});
