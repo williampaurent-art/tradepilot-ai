@@ -1276,10 +1276,18 @@ async function refreshOperations(){
   const early=signal.earlyMomentum||null;
   const earlyEl=$("opsEarlyMomentum");
   if(earlyEl){
-    const label=early?.level==="IMPULSION"?"IMPULSION DÉTECTÉE":early?.level==="PRE_ALERTE"?"PRÉ-ALERTE MOMENTUM":"Aucune détection précoce";
-    const side=early?.direction==="ACHAT"?"HAUSSIÈRE":early?.direction==="VENTE"?"BAISSIÈRE":"";
-    const delivery=early?.notificationSent===true?" · notification Telegram envoyée":early?.cooldownActive===true?" · délai anti-doublon actif":"";
-    earlyEl.textContent=early&&early.level!=="NONE"?label+" "+side+" · "+early.score+"/100"+delivery+" · observation uniquement, pas une entrée.":label;
+    if(!early){
+      earlyEl.textContent="État du détecteur indisponible."; 
+    }else{
+      const label=early.level==="IMPULSION"?"IMPULSION DÉTECTÉE":early.level==="PRE_ALERTE"?"PRÉ-ALERTE MOMENTUM":"Aucune détection précoce";
+      const side=early.direction==="ACHAT"?"HAUSSIÈRE":early.direction==="VENTE"?"BAISSIÈRE":"";
+      const delivery=early.notificationSent===true?" · notification Telegram envoyée":early.cooldownActive===true?" · délai anti-doublon actif":"";
+      const reasons=Array.isArray(early.reasons)?early.reasons.slice(0,2).join(" · "):"";
+      const quoteAge=Number(early.quoteAgeSeconds);
+      const freshness=Number.isFinite(quoteAge)&&quoteAge>=0?" · cotation "+quoteAge+" s":"";
+      const headline=early.level!=="NONE"?label+" "+side+" · "+early.score+"/100"+delivery+" · observation uniquement, pas une entrée.":label;
+      earlyEl.textContent=headline+(reasons?" — "+reasons:"")+freshness;
+    }
   }
   const alert=status.lastAlert||null;
   opsSet("opsLastAlert",alert?(alert.signal||"Signal"):"AUCUNE ALERTE ENREGISTRÉE",alert?"ops-good":"");
