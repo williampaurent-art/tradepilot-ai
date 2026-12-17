@@ -68,6 +68,44 @@ async function fetchGdeltNews() {
   return payload.articles.map(scoreArticle).filter(item => item.title && item.url && item.relevanceScore >= 3);
 }
 
+
+function decodeXml(value) {
+  return String(value || "").replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
+    .replace(/&amp;/gi, "&").replace(/&quot;/gi, '"')
+    .replace(/&apos;|&#39;/gi, "'").replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">").replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)));
+}
+function xmlField(item, name) {
+  const match = item.match(new RegExp("<" + name + "(?:\\s[^>]*)?>([\\s\\S]*?)</" + name + ">", "i"));
+  return match ? decodeXml(match[1].trim()) : "";
+}
+async function fetchGoogleNews() {
+  const url = new URL("https://news.google.com/rss/search");
+  url.searchParams.set("q", '(gold OR XAUUSD OR "Federal Reserve" OR FOMC OR inflation OR "US Treasury yields" OR geopolitics)');
+  url.searchParams.set("hl", "en-US");
+  url.searchParams.set("gl", "US");
+  url.searchParams.set("ceid", "US:en");
+  const response = await fetch(url.toString(), {
+    headers: { accept: "application/rss+xml,application/xml,text/xml" },
+    signal: AbortSignal.timeout(12000)
+  });
+  if (!response.ok) throw new Error("Google News RSS HTTP " + response.status);
+  const xml = await response.text();
+  if (!/<rss\b|<feed\b/i.test(xml)) throw new Error("Flux RSS Google News invalide.");
+  const items = xml.match(/<item\b[\s\S]*?<\/item>/gi) || [];
+  return items.map(item => {
+    const title = xmlField(item, "title");
+    const link = xmlField(item, "link");
+    const source = xmlField(item, "source") || "Google News";
+    const published = xmlField(item, "pubDate");
+    return scoreArticle({
+      title, url: link, domain: source,
+      seendate: published || null,
+      language: "en"
+    });
+  }).filter(item => item.title && item.url && item.relevanceScore >= 3);
+}
+
 async function fetchXNews(token) {
   const url = new URL("https://api.x.com/2/tweets/search/recent");
   url.searchParams.set("query", '(gold OR XAUUSD OR "Federal Reserve" OR FOMC OR inflation OR "US yields" OR geopolitics) -is:retweet lang:en');
@@ -99,12 +137,22 @@ export async function getGoldNewsIntelligence(env, { forceRefresh = false } = {}
   }
   const sources = [], errors = [];
   let articles = [];
-  try {
-    articles = await fetchGdeltNews();
-    sources.push({ name: "GDELT DOC 2.0", status: "OK", count: articles.length, url: "https://www.gdeltproject.org/" });
-  } catch (error) {
-    errors.push("GDELT: " + error.message);
+  const [gdeltResult, googleResult] = await Promise.allSettled([
+    fetchGdeltNews(), fetchGoogleNews()
+  ]);
+  if (gdeltResult.status === "fulfilled") {
+    articles.push(...gdeltResult.value);
+    sources.push({ name: "GDELT DOC 2.0", status: "OK", count: gdeltResult.value.length, url: "https://www.gdeltproject.org/" });
+  } else {
+    errors.push("GDELT: " + gdeltResult.reason?.message);
     sources.push({ name: "GDELT DOC 2.0", status: "UNAVAILABLE", count: 0 });
+  }
+  if (googleResult.status === "fulfilled") {
+    articles.push(...googleResult.value);
+    sources.push({ name: "Google News RSS", status: "OK", count: googleResult.value.length, url: "https://news.google.com/" });
+  } else {
+    errors.push("Google News RSS: " + googleResult.reason?.message);
+    sources.push({ name: "Google News RSS", status: "UNAVAILABLE", count: 0 });
   }
   const xToken = String(env.X_BEARER_TOKEN || "").trim();
   if (xToken) {
@@ -152,7 +200,7 @@ export async function getGoldNewsIntelligence(env, { forceRefresh = false } = {}
       : "Aucune actualité exploitable récupérée.",
     aiSynthesis,
     errors,
-    methodology: "Classement lexical multi-thèmes et dédoublonnage. Pas de lecture complète des articles ni de causalité directionnelle automatique."
+    methodology: "Agrégation de titres GDELT DOC 2.0 et Google News RSS, X API v2 si configurée ; classement lexical multi-thèmes et dédoublonnage. Pas de lecture complète des articles ni de causalité directionnelle automatique."
   };
   localNewsCache = result;
   if (env.TP_STATE) {
