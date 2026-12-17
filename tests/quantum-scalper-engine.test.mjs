@@ -72,3 +72,32 @@ test("blocks a current macro event risk window", () => {
   assert.equal(result.status, "WAIT");
   assert.ok(result.blockers.some(reason => reason.includes("macro")));
 });
+
+
+test("requires H1 and M15 to align with the proposed direction", () => {
+  const h1Opposed = bullishResults.map(row => row.timeframe === "H1" ? makeFrame("H1", "BAISSIER") : row);
+  const h1Result = buildQuantumScalpingSignal({
+    instrument: "XAUUSD", results: h1Opposed, marketOpen: true,
+    quote: { bid: 3678.9, ask: 3679.1, mid: 3679, quoteAgeSeconds: 2, marketState: "open" }
+  });
+  assert.equal(h1Result.status, "WAIT");
+  assert.ok(h1Result.blockers.some(reason => reason.includes("H1 opposé")));
+
+  const missingH1 = bullishResults.filter(row => row.timeframe !== "H1");
+  const missingResult = buildQuantumScalpingSignal({
+    instrument: "XAUUSD", results: missingH1, marketOpen: true,
+    quote: { bid: 3678.9, ask: 3679.1, mid: 3679, quoteAgeSeconds: 2, marketState: "open" }
+  });
+  assert.equal(missingResult.status, "WAIT");
+  assert.ok(missingResult.blockers.some(reason => reason.includes("H1 absent")));
+});
+
+test("blocks entries when a configured economic calendar is stale or unverified", () => {
+  const result = buildQuantumScalpingSignal({
+    instrument: "XAUUSD", results: bullishResults, marketOpen: true,
+    quote: { bid: 3678.9, ask: 3679.1, mid: 3679, quoteAgeSeconds: 2, marketState: "open" },
+    calendar: { configured: true, stale: true, safeToTrade: false, riskLevel: "UNKNOWN" }
+  });
+  assert.equal(result.status, "WAIT");
+  assert.ok(result.blockers.some(reason => reason.includes("macro")));
+});
