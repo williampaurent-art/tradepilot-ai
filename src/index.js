@@ -12,7 +12,7 @@ import { buildQuantumScalpingSignal } from "./quantum-scalper-engine.js";
 import { getGoldNewsIntelligence, getFallbackGoldCalendar } from "./gold-intelligence.js";
 import { fetchXausMarketReference } from "./xaus-market-data.js";
 import { inspectMarketDataQuality, inspectSourceCandleSequence } from "./market-data-quality.js";
-import { detectEarlyMomentum, buildEarlyMomentumMessage } from "./early-momentum-alerts.js";
+import { detectEarlyMomentum, buildEarlyMomentumMessage, measureLiveQuoteImpulse } from "./early-momentum-alerts.js";
 
 const CONFIG = {
   SERVICE: "TradePilot AI",
@@ -1961,6 +1961,7 @@ async function getSignal(settings, env, recordStatistics = false) {
 
   const result = analyzeSetup(m1,m5,m15,settings,liveQuote);
   result.dataQuality = quality;
+  result.market.liveImpulse = measureLiveQuoteImpulse(m1, liveQuote, result.market.atrM1);
 
   // Le moteur de signal réutilise les diagnostics avancés H1/H4/D1.
   // Par défaut, le calendrier reste consultatif pour préserver le parcours.

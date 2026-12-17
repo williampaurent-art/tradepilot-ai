@@ -1,5 +1,43 @@
 const finite = value => Number.isFinite(Number(value)) && value !== null && value !== undefined;
 
+/**
+ * Measures the live quote displacement from the most recent completed M1 close.
+ * This is an observation-only intrabar radar; it never replaces candle confirmation.
+ */
+export function measureLiveQuoteImpulse(candles, quote, atrM1, now = Date.now(), options = {}) {
+  const last = Array.isArray(candles) ? candles[candles.length - 1] : null;
+  const rawTime = Number(last?.time);
+  const openTime = Number.isFinite(rawTime) ? (rawTime < 1e12 ? rawTime * 1000 : rawTime) : NaN;
+  const closeTime = openTime + 60_000;
+  const anchorAgeSeconds = (now - closeTime) / 1000;
+  const maxAnchorAgeSeconds = Number(options.maxAnchorAgeSeconds ?? 120);
+  const quoteAgeSeconds = Number(quote?.quoteAgeSeconds);
+  const mid = Number(quote?.mid);
+  const anchorPrice = Number(last?.close);
+  const atr = Number(atrM1);
+  if (!last || !Number.isFinite(openTime) || !Number.isFinite(anchorAgeSeconds) ||
+      anchorAgeSeconds < 0 || anchorAgeSeconds > maxAnchorAgeSeconds ||
+      !finite(quoteAgeSeconds) || quoteAgeSeconds < 0 || quoteAgeSeconds > 60 ||
+      !finite(mid) || mid <= 0 || !finite(anchorPrice) || anchorPrice <= 0 ||
+      !finite(atr) || atr <= 0) {
+    return { available: false, direction: "NEUTRE", status: "DONNEES_INSUFFISANTES" };
+  }
+  const displacement = mid - anchorPrice;
+  const atrMultiple = Math.abs(displacement) / atr;
+  const direction = displacement > 0 ? "HAUSSIER" : displacement < 0 ? "BAISSIER" : "NEUTRE";
+  return {
+    available: true,
+    direction,
+    status: atrMultiple >= 1 ? "IMPULSION_LIVE" : atrMultiple >= 0.45 ? "PRESSION_LIVE" : "FAIBLE",
+    anchorPrice,
+    livePrice: mid,
+    displacement: Number(displacement.toFixed(5)),
+    atrMultiple: Number(atrMultiple.toFixed(3)),
+    anchorAgeSeconds: Math.round(anchorAgeSeconds),
+    quoteAgeSeconds
+  };
+}
+
 export function detectEarlyMomentum(signal, options = {}) {
   const market = signal?.market || {};
   const quote = signal?.liveQuote || {};
@@ -31,6 +69,8 @@ export function detectEarlyMomentum(signal, options = {}) {
   const anticipationDirection = String(anticipation.direction || "");
   const anticipationScore = Number(anticipation.confluenceIndex);
   const anticipationVolatility = anticipation.volatility || {};
+  const liveImpulse = market.liveImpulse || {};
+  const liveImpulseMultiple = Number(liveImpulse.atrMultiple);
   const candidates = [];
 
   for (const direction of ["HAUSSIER", "BAISSIER"]) {
@@ -91,6 +131,19 @@ export function detectEarlyMomentum(signal, options = {}) {
       score += 10;
       reasons.push("Plusieurs indices précurseurs concordants");
     }
+    // Live quote displacement catches an intrabar surge before the next M1/M5
+    // candle closes. It is an observation-only boost, never entry confirmation.
+    if (liveImpulse.available === true && liveImpulse.direction === direction && finite(liveImpulseMultiple)) {
+      const points = liveImpulseMultiple >= 1.25 ? 60
+        : liveImpulseMultiple >= 1 ? 50
+        : liveImpulseMultiple >= 0.75 ? 35
+        : liveImpulseMultiple >= 0.45 ? 20 : 0;
+      if (points > 0) {
+        score += points;
+        reasons.push("Déplacement live " + (direction === "HAUSSIER" ? "haussier" : "baissier") +
+          " de " + liveImpulseMultiple.toFixed(2) + " ATR depuis la dernière clôture M1");
+      }
+    }
 
     // Do not mistake a higher-timeframe context for an immediate impulse
     // when the execution timeframe carries strong opposing evidence.
@@ -112,6 +165,10 @@ export function detectEarlyMomentum(signal, options = {}) {
     if (higherBias && higherBias !== direction && higherBias !== "NEUTRE") penalty(10, "biais des unités supérieures opposé");
     const opposingPhase = bullish ? phase.includes("BAISSIERE") : phase.includes("HAUSSIERE");
     if (opposingPhase) penalty(20, "phase de marché opposée");
+    if (liveImpulse.available === true && liveImpulse.direction !== "NEUTRE" &&
+        liveImpulse.direction !== direction && finite(liveImpulseMultiple) && liveImpulseMultiple >= 0.45) {
+      penalty(25, "déplacement du prix live opposé");
+    }
 
     if (score >= 45) candidates.push({ level: score >= 65 ? "IMPULSION" : "PRE_ALERTE", direction: side, score: Math.min(100, score), reasons });
   }
@@ -121,7 +178,10 @@ export function detectEarlyMomentum(signal, options = {}) {
   if (!best || (candidates[1] && candidates[1].score >= best.score - 8)) {
     return { level: "NONE", direction: "NEUTRE", score: 0, reasons: ["Pas d'avantage directionnel précoce suffisamment net."] };
   }
-  return { ...best, score: Math.min(100, best.score), quoteAgeSeconds: age, spreadToAtr: Number((spread / atr).toFixed(3)), entryAllowed: false };
+  return { ...best, score: Math.min(100, best.score), quoteAgeSeconds: age,
+    spreadToAtr: Number((spread / atr).toFixed(3)),
+    liveImpulse: liveImpulse.available === true ? liveImpulse : null,
+    entryAllowed: false };
 }
 
 export function buildEarlyMomentumMessage(symbol, detection, quote) {

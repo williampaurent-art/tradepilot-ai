@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { detectEarlyMomentum, buildEarlyMomentumMessage } from "../src/early-momentum-alerts.js";
+import { detectEarlyMomentum, buildEarlyMomentumMessage, measureLiveQuoteImpulse } from "../src/early-momentum-alerts.js";
 
 function sample(overrides = {}) {
   return {
@@ -144,4 +144,45 @@ test("does not penalize indeterminate anticipation as an opposing bias", () => {
   const result = detectEarlyMomentum(signal);
   assert.equal(result.direction, "ACHAT");
   assert.ok(!result.reasons.some(reason => reason.includes("anticipation multi-indices opposée")));
+});
+
+test("measures a fresh intrabar quote displacement against the last closed M1 candle", () => {
+  const now = 1_800_000_055_000;
+  const impulse = measureLiveQuoteImpulse(
+    [{ time: now - 115_000, close: 3700 }],
+    { mid: 3701.2, quoteAgeSeconds: 1 },
+    1,
+    now
+  );
+  assert.equal(impulse.available, true);
+  assert.equal(impulse.direction, "HAUSSIER");
+  assert.equal(impulse.status, "IMPULSION_LIVE");
+  assert.equal(impulse.atrMultiple, 1.2);
+});
+
+test("rejects stale M1 anchors for live quote impulse measurement", () => {
+  const now = 1_800_000_300_000;
+  const impulse = measureLiveQuoteImpulse(
+    [{ time: now - 400_000, close: 3700 }],
+    { mid: 3702, quoteAgeSeconds: 1 },
+    1,
+    now
+  );
+  assert.equal(impulse.available, false);
+});
+
+test("detects a strong live Gold displacement even before candle indicators align", () => {
+  const market = {
+    ...sample().market,
+    trendM1: "NEUTRE", trendM5: "NEUTRE", trendM15: "NEUTRE",
+    rsiM1: 50, macdM1: { histogram: 0 },
+    adxM1: { adx: 12, plusDI: 12, minusDI: 12 },
+    volatility: "NORMALE", marketPhase: "MARCHE_MIXTE", breakoutRetest: {},
+    liveImpulse: { available: true, direction: "HAUSSIER", atrMultiple: 1.05 }
+  };
+  const result = detectEarlyMomentum(sample({ market }));
+  assert.equal(result.level, "PRE_ALERTE");
+  assert.equal(result.direction, "ACHAT");
+  assert.equal(result.entryAllowed, false);
+  assert.ok(result.reasons.some(reason => reason.includes("Déplacement live haussier")));
 });
