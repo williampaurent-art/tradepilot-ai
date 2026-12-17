@@ -2,8 +2,9 @@
  * Conservative, offline outcome evaluator for Quantum Scalper research.
  *
  * Input candles must be FUTURE candles after the signal, in chronological
- * order, using the same price basis as the signal plan. If TP and SL are both
- * touched inside one OHLC candle, the evaluator records the stop first.
+ * order, using the same executable price basis as the signal plan. If TP and
+ * SL are both touched inside one OHLC candle, it assumes the adverse stop
+ * occurred first. Stop gaps are filled at the worse opening price.
  * Costs are expressed in instrument price units per round trip.
  */
 const finite = value => typeof value === "number" && Number.isFinite(value);
@@ -33,7 +34,7 @@ export function evaluateQuantumTradeOutcome({
       (direction === "SELL" && !(plan.stopLoss > plan.entry && plan.takeProfit < plan.entry))) {
     return { status: "INVALID", reason: "Trade plan geometry is inconsistent." };
   }
-  if (!Array.isArray(candles) || candles.length === 0) {
+  if (candles.length === 0) {
     return { status: "PENDING", barsObserved: 0 };
   }
 
@@ -48,7 +49,14 @@ export function evaluateQuantumTradeOutcome({
     const stopHit = direction === "BUY" ? bar.low <= plan.stopLoss : bar.high >= plan.stopLoss;
     const targetHit = direction === "BUY" ? bar.high >= plan.takeProfit : bar.low <= plan.takeProfit;
     // OHLC cannot reveal the intrabar sequence. Choose the adverse outcome.
-    if (stopHit) return settle("STOP_LOSS", plan.stopLoss, i + 1, direction, plan.entry, risk, roundTripCost);
+    if (stopHit) {
+      // A stop-market order can fill worse than its trigger after a price gap.
+      // Never assume a fill at the stop level when the candle opens beyond it.
+      const stopFill = bar.open === undefined ? plan.stopLoss
+        : direction === "BUY" ? Math.min(plan.stopLoss, bar.open)
+          : Math.max(plan.stopLoss, bar.open);
+      return settle("STOP_LOSS", stopFill, i + 1, direction, plan.entry, risk, roundTripCost);
+    }
     if (targetHit) return settle("TAKE_PROFIT", plan.takeProfit, i + 1, direction, plan.entry, risk, roundTripCost);
   }
 
