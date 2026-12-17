@@ -67,7 +67,8 @@ export function forecastNextM5({ results=[], quote=null, marketOpen=null, calend
       const recentM1=m1Bars.slice(-3);
       const validM1=bar=>[bar?.open,bar?.high,bar?.low,bar?.close].every(finite)&&bar.high>=Math.max(bar.open,bar.close)&&bar.low<=Math.min(bar.open,bar.close)&&bar.high>=bar.low;
       const level=breakout.direction==="HAUSSIER"?breakout.priorHigh:breakout.priorLow;
-      const tolerance=finite(atr)&&atr>0?atr*0.12:0;
+      const retestAtr=ind(m5).atr14;
+      const tolerance=finite(retestAtr)&&retestAtr>0?retestAtr*0.12:0;
       const closesHold=recentM1.length>=2&&recentM1.slice(-2).every(validM1)&&recentM1.slice(-2).every(bar=>breakout.direction==="HAUSSIER"?bar.close>level:bar.close<level);
       const touched=recentM1.some(validM1)&&recentM1.filter(validM1).some(bar=>breakout.direction==="HAUSSIER"
         ? bar.low<=level+tolerance&&bar.close>level
