@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { inspectMarketDataQuality } from "../src/market-data-quality.js";
+import { inspectMarketDataQuality, inspectSourceCandleSequence } from "../src/market-data-quality.js";
 
 const interval=60_000;
 function series({count=40,now=Date.parse("2026-12-17T12:00:00Z"),gapAt=-1,misalignAt=-1}={}) {
@@ -57,4 +57,25 @@ test("fails closed for unsupported timeframe and insufficient history",()=>{
  const now=Date.parse("2026-12-17T12:00:00Z");
  assert.equal(inspectMarketDataQuality(series({count:10,now}),"M1",now).ok,false);
  assert.equal(inspectMarketDataQuality(series({now}),"M2",now).ok,false);
+});
+
+
+test("preserves source anomalies before normalization sorts and deduplicates bars",()=>{
+ const now=Date.parse("2026-12-17T12:00:00Z");
+ const bars=series({now});
+ const raw=[...bars];
+ raw[12]={...raw[12],time:raw[11].time};
+ raw[20]={...raw[20],time:raw[19].time-interval};
+ raw[25]={...raw[25],high:98};
+ const integrity=inspectSourceCandleSequence(raw);
+ assert.equal(integrity.duplicateCount,1);
+ assert.equal(integrity.outOfOrderCount,1);
+ assert.equal(integrity.invalidCount,1);
+ const normalized=[...bars];
+ normalized.sourceIntegrity=integrity;
+ const result=inspectMarketDataQuality(normalized,"M1",now);
+ assert.equal(result.ok,false);
+ assert.equal(result.duplicateCount,1);
+ assert.equal(result.outOfOrderCount,1);
+ assert.equal(result.invalidCount,1);
 });
