@@ -90,6 +90,11 @@ const quote = {
   source: "test"
 };
 
+test("health exposes D1 binding availability separately from KV", () => {
+  const health = workerSource.slice(workerSource.indexOf("async function handleHealth"), workerSource.indexOf("// Diagnostic des bougies"));
+  assert.match(health, /d1Configured:\\s*Boolean\\(env\\.DB\\)/);
+});
+
 test("cron records its configured confirmation threshold after a Telegram alert", () => {
   const cron = workerSource.slice(workerSource.indexOf("async function scheduledCheck"), workerSource.indexOf("function findSwingPoints"));
   assert.match(cron, /adaptiveMinScore:\s*settings\.minScore/);
