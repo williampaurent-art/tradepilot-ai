@@ -100,7 +100,7 @@ async function fetchGoogleNews() {
     const published = xmlField(item, "pubDate");
     return scoreArticle({
       title, url: link, domain: source,
-      seendate: published ? Date.parse(published) : null,
+      seendate: published || null,
       language: "en"
     });
   }).filter(item => item.title && item.url && item.relevanceScore >= 3);
