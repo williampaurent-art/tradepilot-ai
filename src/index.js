@@ -2603,7 +2603,7 @@ async function getEconomicContext(env) {
       const paymentRequired = /HTTP 402/.test(error.message);
       if (paymentRequired) {
         const alternate = await getFallbackGoldCalendar(env);
-        if (alternate.status === "OK") return { ...alternate, primaryProvider: "Finance Calendar", primaryStatus: "PAYMENT_REQUIRED", fallbackUsed: true };
+        if (alternate.status === "PARTIAL_OK") return { ...alternate, primaryProvider: "Finance Calendar", primaryStatus: "PAYMENT_REQUIRED", fallbackUsed: true };
       }
       return {
         ...fallback,
