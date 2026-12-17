@@ -12,6 +12,7 @@ import { buildQuantumScalpingSignal } from "./quantum-scalper-engine.js";
 import { getGoldNewsIntelligence, getFallbackGoldCalendar } from "./gold-intelligence.js";
 import { fetchXausMarketReference } from "./xaus-market-data.js";
 import { inspectMarketDataQuality, inspectSourceCandleSequence } from "./market-data-quality.js";
+import { detectEarlyMomentum, buildEarlyMomentumMessage } from "./early-momentum-alerts.js";
 
 const CONFIG = {
   SERVICE: "TradePilot AI",
@@ -3351,6 +3352,33 @@ async function scheduledCheck(env) {
 
     signal.x10Virtual = x10Virtual;
     await writeKV(env, "last_signal", signal, 7 * 86400);
+
+    // Independent observation channel: never upgrades an entry or sends orders.
+    const earlyMomentum = detectEarlyMomentum(signal);
+    signal.earlyMomentum = earlyMomentum;
+    if (earlyMomentum.level !== "NONE") {
+      const earlyKey = "early_momentum_" + earlyMomentum.level + "_" + earlyMomentum.direction;
+      let previousEarly = null;
+      try { previousEarly = JSON.parse(await readKV(env, earlyKey) || "null"); } catch {}
+      const earlyCooldownMs = earlyMomentum.level === "IMPULSION" ? 5 * 60 * 1000 : 10 * 60 * 1000;
+      const isRecent = Number.isFinite(Number(previousEarly?.time)) &&
+        Date.now() - Number(previousEarly.time) < earlyCooldownMs;
+      if (!isRecent) {
+        try {
+          await sendTelegram(env, buildEarlyMomentumMessage(signal.instrument, earlyMomentum, signal.liveQuote));
+          await writeKV(env, earlyKey, { time: Date.now(), score: earlyMomentum.score }, 86400);
+          signal.earlyMomentum.notificationSent = true;
+        } catch (earlyAlertError) {
+          signal.earlyMomentum.notificationSent = false;
+          signal.earlyMomentum.notificationError = String(earlyAlertError?.message || earlyAlertError);
+        }
+      } else {
+        signal.earlyMomentum.notificationSent = false;
+        signal.earlyMomentum.cooldownActive = true;
+      }
+      await writeKV(env, "last_signal", signal, 7 * 86400);
+    }
+
     const historyState = !signal.ok ? "DATA_ERROR" :
       signal.signal === "ATTENDRE" ? "ATTENDRE" :
       signal.alertLevel !== "CONFIRMED" ? "NON_CONFIRME" : "CONFIRME_EN_ATTENTE";
