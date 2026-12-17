@@ -5181,6 +5181,10 @@ async function handleStatus(env) {
   return json({
     ok: true,
     service: CONFIG.SERVICE,
+    build: {
+      id: "live-impulse-radar-v1",
+      features: { earlyMomentum: true, liveQuoteImpulse: true, realOrderExecution: false }
+    },
     kvConfigured: Boolean(env.TP_STATE),
     telegramConfigured: telegramConfigured(env),
     telegramGroupConfigured: Boolean(env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_GROUP_CHAT_ID),
@@ -6335,6 +6339,14 @@ async function handlePublicConfig(env) {
 
 async function handleHealth(env) {
   return json({
+    build: {
+      id: "live-impulse-radar-v1",
+      features: {
+        earlyMomentum: true,
+        liveQuoteImpulse: true,
+        realOrderExecution: false
+      }
+    },
     ok: true,
     service: CONFIG.SERVICE,
     status: "online",
