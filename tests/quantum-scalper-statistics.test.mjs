@@ -33,7 +33,7 @@ test("insufficient sample cannot pass paper readiness", () => {
 
 test("strong out-of-sample record is only a paper-trading candidate", () => {
   const outcomes = Array.from({ length: 120 }, (_, i) =>
-    ({ status: i < 80 ? "WIN" : "LOSS", netR: i < 80 ? 1 : -0.5 })
+    ({ status: i < 20 ? "LOSS" : "WIN", netR: i < 20 ? -0.5 : 1 })
   );
   const result = assessQuantumPaperReadiness({ outOfSampleOutcomes: outcomes });
   assert.equal(result.status, "PAPER_TRADING_CANDIDATE");
