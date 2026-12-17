@@ -186,3 +186,23 @@ test("M5 breakout retest is confirmed only when completed M1 candles hold the le
   // Retest diagnostics must not inflate or otherwise alter the breakout vote.
   assert.equal(result.agents.find(a=>a.name==="Breakout & fausses cassures").score,24);
 });
+
+
+test("M1 retest is not marked failed when the latest candle has recovered the breakout level", () => {
+  const base=Date.parse("2026-11-30T10:00:00Z")+21*300000;
+  const frames=["M1","M5","M15","H1","H4","D1"].map(timeframe=>{
+    let candles=[{time:base,open:100,high:101,low:99,close:100}];
+    if(timeframe==="M5") candles=[...Array.from({length:21},(_,i)=>({time:base-21*300000+i*300000,open:100,high:101,low:99,close:100})),{time:base,open:100,high:102,low:99.5,close:101.5}];
+    if(timeframe==="M1") candles=[
+      {time:base-180000,open:101.1,high:101.4,low:100.95,close:101.2},
+      {time:base-120000,open:100.9,high:101.0,low:100.7,close:100.8},
+      {time:base-60000,open:101.0,high:101.6,low:100.98,close:101.4}
+    ];
+    return {timeframe,ok:true,analysis:{dataQuality:{ok:true},trend:{direction:timeframe==="M15"?"HAUSSIER":"NEUTRE"},structure:{},liquidity:{},reversalSignals:{},volatility:{status:"NORMAL"},indicators:{rsi14:50,macd:{histogram:0,previousHistogram:0},plusDI:10,minusDI:10,price:101.4,bollinger:{lower:90,upper:110},stochastic:{k:50},atr14:1},candles}};
+  });
+  const result=forecastNextM5({results:frames,quote:{mid:101.4,bid:101.3,ask:101.5,quoteAgeSeconds:1},marketOpen:true,calendar:{riskLevel:"FAIBLE",stale:false},now:base+60000});
+  assert.equal(result.breakout.state,"CONFIRMEE");
+  assert.equal(result.breakout.retest.status,"NON_OBSERVE");
+  assert.equal(result.breakout.retest.m1HoldsLevel,false);
+  assert.match(result.breakout.retest.interpretation,/ne pas supposer/i);
+});
