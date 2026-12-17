@@ -82,3 +82,55 @@ export function parseEvHistoricalCandles(input, {
     }
   };
 }
+
+
+/**
+ * Build a deterministic M1 decision clock and a no-look-ahead quote provider
+ * from imported EV candles. Quotes are close-price proxies, not tick quotes.
+ */
+export function createEvHistoricalReplayClock(m1Bars = []) {
+  if (!Array.isArray(m1Bars) || !m1Bars.length) {
+    throw new TypeError("M1 historical bars are required.");
+  }
+  let previousClose = -Infinity;
+  for (const bar of m1Bars) {
+    if (!finite(bar?.openTime) || !finite(bar?.closeTime) ||
+        bar.openTime >= bar.closeTime || bar.closeTime <= previousClose ||
+        !finite(bar?.bid?.close) || !finite(bar?.ask?.close) ||
+        bar.bid.close <= 0 || bar.ask.close < bar.bid.close) {
+      throw new TypeError("M1 bars or bid/ask close quotes are invalid or non-chronological.");
+    }
+    previousClose = bar.closeTime;
+  }
+  const decisionTimes = m1Bars.map(bar => bar.closeTime);
+  const getQuote = ({ decisionTime } = {}) => {
+    if (!finite(decisionTime)) return null;
+    let low = 0, high = m1Bars.length - 1, found = -1;
+    while (low <= high) {
+      const mid = Math.floor((low + high) / 2);
+      if (m1Bars[mid].closeTime <= decisionTime) {
+        found = mid;
+        low = mid + 1;
+      } else high = mid - 1;
+    }
+    if (found < 0) return null;
+    const bar = m1Bars[found];
+    return {
+      timestamp: bar.closeTime,
+      bid: bar.bid.close,
+      ask: bar.ask.close,
+      source: "M1_BAR_CLOSE_PROXY",
+      quoteType: "HISTORICAL_CLOSE_PROXY"
+    };
+  };
+  return {
+    decisionTimes,
+    getQuote,
+    metadata: {
+      decisionClock: "M1_BAR_CLOSE_UTC",
+      quoteSource: "M1 bid/ask close proxy",
+      limitation: "Not tick-level execution; intrabar spread changes and quote sequencing are unavailable.",
+      liveTrading: false
+    }
+  };
+}
