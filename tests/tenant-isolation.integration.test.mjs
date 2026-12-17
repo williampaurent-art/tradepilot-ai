@@ -8,6 +8,7 @@ import { buildLiquidityMap } from "../src/liquidity-engine.js";
 import { buildOracleFutureRadar } from "../src/oracle-future-radar.js";
 import { buildOracleIntelligence } from "../src/oracle-intelligence.js";
 import { buildQuantumScalpingSignal } from "../src/quantum-scalper-engine.js";
+import { getGoldNewsIntelligence, getFallbackGoldCalendar } from "../src/gold-intelligence.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
@@ -25,8 +26,9 @@ const workerFactorySource = workerSource
   .replace('import { buildOracleFutureRadar } from "./oracle-future-radar.js";', "")
   .replace('import { buildOracleIntelligence } from "./oracle-intelligence.js";', "")
   .replace('import { buildQuantumScalpingSignal } from "./quantum-scalper-engine.js";', "")
+  .replace('import { getGoldNewsIntelligence, getFallbackGoldCalendar } from "./gold-intelligence.js";', "")
   .replace("export default {", "const __worker = {");
-const worker = new Function("runMultiAgentAnalysis", "evaluateEconomicCalendarGate", "forecastNextM5", "buildDailyMarketVision", "updateForecastMemory", "readForecastPerformance", "readForecastLearningProfile", "buildOracleForecast", "recordOracleSnapshot", "readLatestOracleForecast", "buildLiquidityMap", "buildOracleFutureRadar", "buildOracleIntelligence", "buildQuantumScalpingSignal", workerFactorySource + "; return __worker;")(runMultiAgentAnalysis, evaluateEconomicCalendarGate, forecastNextM5, buildDailyMarketVision, updateForecastMemory, readForecastPerformance, readForecastLearningProfile, buildOracleForecast, recordOracleSnapshot, readLatestOracleForecast, buildLiquidityMap, buildOracleFutureRadar, buildOracleIntelligence, buildQuantumScalpingSignal);
+const worker = new Function("runMultiAgentAnalysis", "evaluateEconomicCalendarGate", "forecastNextM5", "buildDailyMarketVision", "updateForecastMemory", "readForecastPerformance", "readForecastLearningProfile", "buildOracleForecast", "recordOracleSnapshot", "readLatestOracleForecast", "buildLiquidityMap", "buildOracleFutureRadar", "buildOracleIntelligence", "buildQuantumScalpingSignal", "getGoldNewsIntelligence", "getFallbackGoldCalendar", workerFactorySource + "; return __worker;")(runMultiAgentAnalysis, evaluateEconomicCalendarGate, forecastNextM5, buildDailyMarketVision, updateForecastMemory, readForecastPerformance, readForecastLearningProfile, buildOracleForecast, recordOracleSnapshot, readLatestOracleForecast, buildLiquidityMap, buildOracleFutureRadar, buildOracleIntelligence, buildQuantumScalpingSignal, getGoldNewsIntelligence, getFallbackGoldCalendar);
 
 function base64url(value) {
   return Buffer.from(value).toString("base64url");
