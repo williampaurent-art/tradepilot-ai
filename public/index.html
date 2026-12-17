@@ -621,7 +621,7 @@ body.btc-mode main > section:not(#fast-cockpit):not(#bot-builder-entry):not(#mar
   <div class="ops-item"><span class="ops-label">Exécution réelle</span><strong class="up">DÉSACTIVÉE</strong><small>Aucun ordre transmis au broker</small></div>
  </div>
  <div class="ops-columns">
-  <div class="ops-block"><div class="eyebrow">Dernière décision du moteur</div><div id="opsLastSignal" class="ops-main">En attente du statut serveur…</div><div id="opsSignalMeta" class="hint">Les données seront chargées depuis /status.</div></div>
+  <div class="ops-block"><div class="eyebrow">Dernière décision du moteur</div><div id="opsLastSignal" class="ops-main">En attente du statut serveur…</div><div id="opsSignalMeta" class="hint">Les données seront chargées depuis /status.</div><div id="opsEarlyMomentum" class="hint" style="margin-top:8px">Aucune pré-alerte ou impulsion détectée pour le moment.</div></div>
   <div class="ops-block"><div class="eyebrow">Dernière notification Telegram</div><div id="opsLastAlert" class="ops-main">Aucune donnée disponible</div><div id="opsAlertMeta" class="hint">Historique de notification du serveur.</div></div>
  </div>
  <div class="ops-stats"><span>Échantillons suivis <strong id="opsSamples">—</strong></span><span>En observation <strong id="opsPending">—</strong></span><span>Résultats résolus <strong id="opsResolved">—</strong></span><span>Expirés <strong id="opsTimeouts">—</strong></span></div>
@@ -1273,6 +1273,14 @@ async function refreshOperations(){
   const direction=signal.signal||"AUCUNE DÉCISION";
   opsSet("opsLastSignal",direction,direction==="ACHAT"?"ops-good":direction==="VENTE"?"ops-bad":"ops-warn");
   $("opsSignalMeta").textContent="Score "+(signal.score??"—")+"/100 · "+(signal.alertLevel||"niveau non défini")+" · "+opsDate(signal.timestamp||signal.generatedAt||cron.updatedAt);
+  const early=signal.earlyMomentum||null;
+  const earlyEl=$("opsEarlyMomentum");
+  if(earlyEl){
+    const label=early?.level==="IMPULSION"?"IMPULSION DÉTECTÉE":early?.level==="PRE_ALERTE"?"PRÉ-ALERTE MOMENTUM":"Aucune détection précoce";
+    const side=early?.direction==="ACHAT"?"HAUSSIÈRE":early?.direction==="VENTE"?"BAISSIÈRE":"";
+    const delivery=early?.notificationSent===true?" · notification Telegram envoyée":early?.cooldownActive===true?" · délai anti-doublon actif":"";
+    earlyEl.textContent=early&&early.level!=="NONE"?label+" "+side+" · "+early.score+"/100"+delivery+" · observation uniquement, pas une entrée.":label;
+  }
   const alert=status.lastAlert||null;
   opsSet("opsLastAlert",alert?(alert.signal||"Signal"):"AUCUNE ALERTE ENREGISTRÉE",alert?"ops-good":"");
   $("opsAlertMeta").textContent=alert?"Envoyée le "+opsDate(alert.time)+" · entrée "+(alert.entry??"—"):"Le serveur n'a pas encore enregistré de notification.";
