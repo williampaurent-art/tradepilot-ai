@@ -7,6 +7,7 @@ import { buildOracleForecast, recordOracleSnapshot, readLatestOracleForecast } f
 import { buildLiquidityMap } from "./liquidity-engine.js";
 import { buildOracleFutureRadar } from "./oracle-future-radar.js";
 import { buildOracleIntelligence } from "./oracle-intelligence.js";
+import { buildQuantumScalpingSignal } from "./quantum-scalper-engine.js";
 
 const CONFIG = {
   SERVICE: "TradePilot AI",
@@ -4729,6 +4730,10 @@ async function handleDashboardData(env) {
   const m1 = available.find(x => x.timeframe === "M1")?.analysis;
   const marketOpen = quote ? true :
     (quoteError && /marché XAUUSD fermé/i.test(quoteError) ? false : null);
+  const quantumScalpingSignal = buildQuantumScalpingSignal({
+    instrument: CONFIG.SYMBOL, results, quote, marketOpen, calendar, now: Date.now(),
+    options: { minimumSetupScore: 62, maxQuoteAgeSeconds: CONFIG.LIVE_QUOTE_MAX_AGE_SECONDS, alertCooldownMinutes: 6 }
+  });
   const multiTimeframeConfluence = analyzeMultiTimeframeConfluence(results, marketOpen);
   const setupConfluence = analyzeSetupConfluence(results, marketOpen);
   const reversalMultiTimeframe = analyzeReversalMultiTimeframe(results, marketOpen);
@@ -4828,6 +4833,7 @@ async function handleDashboardData(env) {
     },
     source: CONFIG.SOURCE_URL,
     timeframes: results,
+    quantumScalpingSignal,
     multiAgentAnalysis,
     multiTimeframeConfluence,
     setupConfluence,
