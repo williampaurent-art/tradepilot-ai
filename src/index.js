@@ -3428,7 +3428,7 @@ async function scheduledCheck(env) {
       alertSent: true,
       dailyAlertCount: updatedDailyState.count,
       dailyAlertTarget: "10-15 (objectif indicatif, sans plafond)",
-      adaptiveMinScore,
+      adaptiveMinScore: settings.minScore,
       message: "Alerte Telegram envoyee automatiquement."
     });
 
