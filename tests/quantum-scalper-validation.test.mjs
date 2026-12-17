@@ -47,3 +47,21 @@ test("rejects malformed plans and summarizes net outcomes", () => {
   assert.equal(summary.netR, 0);
   assert.equal(summary.pending, 1);
 });
+
+
+test("rejects a non-array future candle input without throwing", () => {
+  const result = evaluateQuantumTradeOutcome({ signal: buy, candles: {} });
+  assert.equal(result.status, "INVALID");
+});
+
+test("rejects malformed OHLC candles before scoring an outcome", () => {
+  const missingClose = evaluateQuantumTradeOutcome({
+    signal: buy, candles: [{ high: 105, low: 95 }]
+  });
+  assert.equal(missingClose.status, "INVALID");
+
+  const impossibleOpen = evaluateQuantumTradeOutcome({
+    signal: buy, candles: [{ open: 120, high: 111, low: 99, close: 105 }]
+  });
+  assert.equal(impossibleOpen.status, "INVALID");
+});
