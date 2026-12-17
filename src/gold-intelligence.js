@@ -4,6 +4,8 @@ const NEWS_CACHE_KEY = "gold_news_intelligence_v1";
 const CALENDAR_CACHE_KEY = "gold_calendar_bls_official_v1";
 const NEWS_TTL_SECONDS = 10 * 60;
 const CALENDAR_TTL_SECONDS = 15 * 60;
+let localNewsCache = null;
+let localCalendarCache = null;
 
 const clean = (value, max = 500) => String(value || "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
 const parseTime = value => {
@@ -81,11 +83,16 @@ async function fetchXNews(token) {
 }
 
 export async function getGoldNewsIntelligence(env, { forceRefresh = false } = {}) {
-  const cachedRaw = await env.TP_STATE?.get(NEWS_CACHE_KEY);
+  let cachedRaw = null;
+  try { cachedRaw = await env.TP_STATE?.get(NEWS_CACHE_KEY); } catch { cachedRaw = null; }
   let cached = null;
   try { cached = cachedRaw ? JSON.parse(cachedRaw) : null; } catch { cached = null; }
   if (!forceRefresh && cached?.fetchedAt && Date.now() - cached.fetchedAt < NEWS_TTL_SECONDS * 1000) {
+    localNewsCache = cached;
     return { ...cached, cache: "HIT" };
+  }
+  if (!forceRefresh && localNewsCache?.fetchedAt && Date.now() - localNewsCache.fetchedAt < NEWS_TTL_SECONDS * 1000) {
+    return { ...localNewsCache, cache: "MEMORY" };
   }
   const sources = [], errors = [];
   let articles = [];
@@ -144,7 +151,11 @@ export async function getGoldNewsIntelligence(env, { forceRefresh = false } = {}
     errors,
     methodology: "Classement lexical multi-thèmes et dédoublonnage. Pas de lecture complète des articles ni de causalité directionnelle automatique."
   };
-  if (env.TP_STATE) await env.TP_STATE.put(NEWS_CACHE_KEY, JSON.stringify(result), { expirationTtl: NEWS_TTL_SECONDS * 3 });
+  localNewsCache = result;
+  if (env.TP_STATE) {
+    try { await env.TP_STATE.put(NEWS_CACHE_KEY, JSON.stringify(result), { expirationTtl: NEWS_TTL_SECONDS * 3 }); }
+    catch (error) { result.cacheWriteWarning = clean(error.message, 180); }
+  }
   return result;
 }
 
@@ -198,11 +209,16 @@ function parseBlsIcs(text) {
   return relevant.sort((a, b) => Date.parse(a.releaseAt) - Date.parse(b.releaseAt));
 }
 export async function getFallbackGoldCalendar(env, { forceRefresh = false } = {}) {
-  const cachedRaw = await env.TP_STATE?.get(CALENDAR_CACHE_KEY);
+  let cachedRaw = null;
+  try { cachedRaw = await env.TP_STATE?.get(CALENDAR_CACHE_KEY); } catch { cachedRaw = null; }
   let cached = null;
   try { cached = cachedRaw ? JSON.parse(cachedRaw) : null; } catch { cached = null; }
   if (!forceRefresh && cached?.fetchedAt && Date.now() - cached.fetchedAt < CALENDAR_TTL_SECONDS * 1000) {
+    localCalendarCache = cached;
     return { ...cached, cache: "HIT" };
+  }
+  if (!forceRefresh && localCalendarCache?.fetchedAt && Date.now() - localCalendarCache.fetchedAt < CALENDAR_TTL_SECONDS * 1000) {
+    return { ...localCalendarCache, cache: "MEMORY" };
   }
   try {
     const response = await fetch(BLS_ICS_URL, { headers: { accept: "text/calendar,text/plain" }, signal: AbortSignal.timeout(12000) });
@@ -226,7 +242,11 @@ export async function getFallbackGoldCalendar(env, { forceRefresh = false } = {}
       safeToTrade: false,
       limitations: ["Calendrier officiel mais partiel : publications BLS uniquement.", "Ne remplace pas un calendrier macro mondial ni les annonces Fed, BEA ou BCE.", "Pas de consensus ni de résultat réel dans ce flux ICS."]
     };
-    if (env.TP_STATE) await env.TP_STATE.put(CALENDAR_CACHE_KEY, JSON.stringify(result), { expirationTtl: CALENDAR_TTL_SECONDS * 4 });
+    localCalendarCache = result;
+    if (env.TP_STATE) {
+      try { await env.TP_STATE.put(CALENDAR_CACHE_KEY, JSON.stringify(result), { expirationTtl: CALENDAR_TTL_SECONDS * 4 }); }
+      catch (error) { result.cacheWriteWarning = clean(error.message, 180); }
+    }
     return result;
   } catch (error) {
     if (cached?.fetchedAt) return { ...cached, status: "STALE_FALLBACK", stale: true, safeToTrade: false, error: error.message, cache: "STALE" };
