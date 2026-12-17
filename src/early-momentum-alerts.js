@@ -87,7 +87,27 @@ export function detectEarlyMomentum(signal, options = {}) {
       score += 10;
       reasons.push("Plusieurs indices précurseurs concordants");
     }
-    if (score >= 45) candidates.push({ level: score >= 65 ? "IMPULSION" : "PRE_ALERTE", direction: side, score, reasons });
+
+    // Do not mistake a higher-timeframe context for an immediate impulse
+    // when the execution timeframe carries strong opposing evidence.
+    const penalty = (points, reason) => {
+      score -= points;
+      reasons.push("Conflit : " + reason + " (-" + points + ")");
+    };
+    if (trends.M1 && trends.M1 !== "NEUTRE" && !aligned(trends.M1)) penalty(8, "tendance M1 opposée");
+    if (trends.M5 && trends.M5 !== "NEUTRE" && !aligned(trends.M5)) penalty(14, "tendance M5 opposée");
+    if (trends.M15 && trends.M15 !== "NEUTRE" && !aligned(trends.M15)) penalty(10, "contexte M15 opposé");
+    if (finite(macd) && (bullish ? macd < 0 : macd > 0)) penalty(8, "MACD opposé");
+    if (finite(rsi) && (bullish ? rsi <= 48 : rsi >= 52)) penalty(8, "RSI orienté dans le sens contraire");
+    if (finite(adx) && adx >= 18 && finite(plusDI) && finite(minusDI) &&
+        (bullish ? minusDI > plusDI : plusDI > minusDI)) penalty(15, "pression DMI opposée");
+    if (anticipationDirection && anticipationDirection !== direction) penalty(12, "anticipation multi-indices opposée");
+    const higherBias = String(signal?.advancedIntelligence?.alignment?.higherTimeframeBias || "");
+    if (higherBias && higherBias !== direction && higherBias !== "NEUTRE") penalty(10, "biais des unités supérieures opposé");
+    const opposingPhase = bullish ? phase.includes("BAISSIERE") : phase.includes("HAUSSIERE");
+    if (opposingPhase) penalty(20, "phase de marché opposée");
+
+    if (score >= 45) candidates.push({ level: score >= 65 ? "IMPULSION" : "PRE_ALERTE", direction: side, score: Math.min(100, score), reasons });
   }
 
   candidates.sort((a, b) => b.score - a.score);
