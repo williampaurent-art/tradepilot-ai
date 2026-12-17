@@ -11,7 +11,7 @@ const makeFrame = (timeframe, trend, overrides = {}) => ({
       macd: { histogram: trend === "HAUSSIER" ? 1 : -1 }, plusDI: trend === "HAUSSIER" ? 28 : 12, minusDI: trend === "HAUSSIER" ? 12 : 28 },
     structure: { bos: trend === "HAUSSIER" ? "BOS_HAUSSIER" : "BOS_BAISSIER" },
     liquidity: {}, reversalSignals: {},
-    candles: Array.from({length: 30}, (_, i) => ({ time: i, open: 100, high: 102 + i * .01, low: 98 - i * .01, close: 101 }))
+    candles: Array.from({length: 30}, (_, i) => ({ time: i, open: 100, high: 3680 + i * .01, low: 3677 - i * .01, close: 3679 }))
   , ...overrides }
 });
 const bullishResults = ["M1", "M5", "M15", "H1"].map(tf => makeFrame(tf, "HAUSSIER"));
