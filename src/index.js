@@ -11,6 +11,7 @@ import { buildOracleIntelligence } from "./oracle-intelligence.js";
 import { buildQuantumScalpingSignal } from "./quantum-scalper-engine.js";
 import { getGoldNewsIntelligence, getFallbackGoldCalendar } from "./gold-intelligence.js";
 import { fetchXausMarketReference } from "./xaus-market-data.js";
+import { inspectMarketDataQuality } from "./market-data-quality.js";
 
 const CONFIG = {
   SERVICE: "TradePilot AI",
@@ -548,63 +549,12 @@ async function handleOracleMarket(request, env) {
 // --------------------------------------------------
 
 function inspectDataQuality(bars, timeframe) {
-  const tf = TIMEFRAMES[timeframe];
-  const last = bars?.[bars.length - 1];
-
-  if (!tf || !last || bars.length < 30) {
-    return {
-      ok: false,
-      fresh: false,
-      ageMs: null,
-      maxAgeMs: null,
-      gapCount: 0,
-      gaps: [],
-      reason: "Historique insuffisant"
-    };
-  }
-
-  const ageMs = Date.now() - (last.time + tf.ms);
-  const maxAgeMs = tf.ms * 2 + CONFIG.FRESHNESS_GRACE_MS;
-
-  const recent = bars.filter(
-    bar => bar.time >= last.time - CONFIG.QUALITY_LOOKBACK_MS
-  );
-
-  const gaps = [];
-
-  for (let i = 1; i < recent.length; i++) {
-    const delta = recent[i].time - recent[i - 1].time;
-
-    if (delta > tf.ms + CONFIG.GAP_TOLERANCE_MS) {
-      gaps.push({
-        from: new Date(recent[i - 1].time).toISOString(),
-        to: new Date(recent[i].time).toISOString(),
-        gapMs: delta
-      });
-    }
-  }
-
-  const fresh = ageMs >= 0 && ageMs <= maxAgeMs;
-
-  const issues = [];
-
-  if (!fresh) {
-    issues.push("Derniere bougie trop ancienne ou timestamp futur.");
-  }
-
-  if (gaps.length) {
-    issues.push("Interruption detectee dans l'historique recent.");
-  }
-
-  return {
-    ok: fresh && gaps.length === 0,
-    fresh,
-    ageMs,
-    maxAgeMs,
-    gapCount: gaps.length,
-    gaps,
-    issues
-  };
+  return inspectMarketDataQuality(bars,timeframe,Date.now(),{
+    minCandles:30,
+    graceMs:CONFIG.FRESHNESS_GRACE_MS,
+    lookbackMs:CONFIG.QUALITY_LOOKBACK_MS,
+    gapToleranceMs:CONFIG.GAP_TOLERANCE_MS
+  });
 }
 
 // --------------------------------------------------
