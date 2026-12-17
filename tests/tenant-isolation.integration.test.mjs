@@ -10,7 +10,7 @@ import { buildOracleIntelligence } from "../src/oracle-intelligence.js";
 import { buildQuantumScalpingSignal } from "../src/quantum-scalper-engine.js";
 import { getGoldNewsIntelligence, getFallbackGoldCalendar } from "../src/gold-intelligence.js";
 import { fetchXausMarketReference } from "../src/xaus-market-data.js";
-import { inspectMarketDataQuality } from "../src/market-data-quality.js";
+import { inspectMarketDataQuality, inspectSourceCandleSequence } from "../src/market-data-quality.js";
 import { updateRegimeTransitionMemory, readRegimeTransitionPerformance } from "../src/regime-transition-memory.js";
 import test from "node:test";
 import assert from "node:assert/strict";
