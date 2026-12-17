@@ -1,4 +1,5 @@
 import { runMultiAgentAnalysis } from "./multi-agent-engine.js";
+import { evaluateEconomicCalendarGate } from "./economic-calendar-gate.js";
 import { forecastNextM5 } from "./m5-forecast-engine.js";
 import { buildDailyMarketVision } from "./daily-market-vision.js";
 import { updateForecastMemory, readForecastPerformance, readForecastLearningProfile } from "./forecast-memory.js";
@@ -1995,16 +1996,28 @@ async function getSignal(settings, env, recordStatistics = false) {
   // Le calendrier n'est plus interrogé pendant le cycle de signal :
   // il ne peut donc ni retarder ni bloquer une alerte XAUUSD.
   // La route /calendar reste disponible pour une consultation manuelle.
-  const economicContextPromise = Promise.resolve({
-    configured: false,
-    status: "DISABLED_FOR_SIGNAL_ENGINE",
-    source: "Finance Calendar",
-    blackout: false,
-    safeToTrade: false,
-    activeEvent: null,
-    recentSurprises: [],
-    message: "Calendrier exclu du déclenchement des alertes."
-  });
+  const requireEconomicCalendar = env.REQUIRE_ECONOMIC_CALENDAR_FOR_ALERTS === "true";
+  const economicContextPromise = requireEconomicCalendar
+    ? getEconomicContext(env).catch(error => ({
+        configured: false,
+        status: "API_ERROR",
+        source: "Finance Calendar",
+        blackout: false,
+        safeToTrade: false,
+        activeEvent: null,
+        recentSurprises: [],
+        message: String(error?.message || error)
+      }))
+    : Promise.resolve({
+        configured: false,
+        status: "DISABLED_FOR_SIGNAL_ENGINE",
+        source: "Finance Calendar",
+        blackout: false,
+        safeToTrade: false,
+        activeEvent: null,
+        recentSurprises: [],
+        message: "Calendrier exclu du déclenchement des alertes."
+      });
   const macroContextPromise = (async () => {
     try {
       const macroCachedRaw = await readKV(env,"gold_macro_context_cache");
@@ -2190,7 +2203,7 @@ async function getSignal(settings, env, recordStatistics = false) {
     canBlockAlert:false
   };
 
-  const filtered=applyEconomicFilter(result,economicContext);
+  const filtered=applyEconomicFilter(result,economicContext,{required:requireEconomicCalendar});
 
   // Optional shadow evaluation: disabled by default and never changes the
   // production signal, Telegram decision, or order-execution behavior.
@@ -2620,30 +2633,44 @@ async function getEconomicContext(env) {
   }
 }
 
-function applyEconomicFilter(signal, context) {
-  // Le calendrier économique est désormais informatif uniquement :
-  // aucune annonce USD/EUR, fenêtre de blackout ou panne API ne bloque,
-  // ne rétrograde ou ne retarde un signal technique confirmé.
+function applyEconomicFilter(signal, context, options = {}) {
+  const gate = evaluateEconomicCalendarGate(context, options.required === true);
   signal.economicCalendar = {
-    configured: context.configured,
-    status: context.status,
+    configured: context.configured === true,
+    status: context.status || "UNAVAILABLE",
     paymentRequired: context.paymentRequired === true ||
       context.status === "PAYMENT_REQUIRED" ||
       context.status === "PAYMENT_REQUIRED_USING_STALE_CACHE",
     blackout: context.blackout === true,
-    safeToTrade: context.safeToTrade,
+    safeToTrade: context.safeToTrade === true,
     activeEvent: context.activeEvent || null,
     source: context.source || "Finance Calendar",
     sourceUrl: context.sourceUrl || "https://www.financecalendar.com",
-    role: "INFORMATION_ONLY",
-    canBlockAlert: false
+    role: gate.required ? "REQUIRED_ALERT_GUARD" : "INFORMATION_ONLY",
+    canBlockAlert: gate.required,
+    gateStatus: gate.status,
+    gateReason: gate.reason
   };
-  signal.blockedByEconomicCalendar = false;
-  signal.economicCalendarWarning = context.activeEvent
-    ? "Annonce économique en cours ou proche : vigilance sur la volatilité, sans blocage du signal technique."
-    : context.safeToTrade
-      ? null
-      : "Calendrier économique indisponible/non vérifié : les alertes techniques restent actives.";
+  signal.blockedByEconomicCalendar = gate.blocked;
+  signal.economicCalendarWarning = gate.blocked
+    ? gate.reason
+    : context.activeEvent
+      ? "Annonce économique proche : vigilance renforcée."
+      : context.safeToTrade === true
+        ? null
+        : "Calendrier économique indisponible/non vérifié : mode informatif uniquement.";
+
+  if (gate.blocked) {
+    if (signal.alertLevel === "CONFIRMED") signal.alertLevel = "EARLY";
+    signal.confirmationBlockers = [
+      ...(Array.isArray(signal.confirmationBlockers) ? signal.confirmationBlockers : []),
+      gate.reason
+    ];
+    signal.reasons = [
+      ...(Array.isArray(signal.reasons) ? signal.reasons : []),
+      gate.reason
+    ];
+  }
   return signal;
 }
 
