@@ -134,3 +134,98 @@ export function createEvHistoricalReplayClock(m1Bars = []) {
     }
   };
 }
+
+
+/**
+ * Aggregate lower-timeframe imported bars into complete UTC-aligned candles.
+ * Incomplete bins are discarded; gaps are never silently bridged.
+ * Bid/ask OHLC remain separate so replay exits can use executable sides.
+ */
+export function resampleEvHistoricalBars(bars = [], {
+  sourceTimeframe = "M1", targetTimeframe = "M5"
+} = {}) {
+  const sourceSeconds = TIMEFRAME_SECONDS[sourceTimeframe];
+  const targetSeconds = TIMEFRAME_SECONDS[targetTimeframe];
+  const errors = [];
+  if (!Array.isArray(bars) || !bars.length) errors.push("Historique source vide.");
+  if (!sourceSeconds || !targetSeconds || targetSeconds <= sourceSeconds ||
+      targetSeconds % sourceSeconds !== 0) {
+    errors.push("Périodes source/cible incompatibles.");
+  }
+  if (errors.length) return { status: "INVALID_INPUT", errors, bars: [] };
+
+  const sourceMs = sourceSeconds * 1000;
+  const targetMs = targetSeconds * 1000;
+  let previousClose = -Infinity;
+  for (const bar of bars) {
+    if (!finite(bar?.openTime) || !finite(bar?.closeTime) ||
+        bar.closeTime - bar.openTime !== sourceMs ||
+        bar.openTime % sourceMs !== 0 ||
+        bar.closeTime <= previousClose ||
+        !validSide(bar?.bid) || !validSide(bar?.ask) ||
+        bar.ask.open < bar.bid.open || bar.ask.close < bar.bid.close) {
+      errors.push("Bougie source invalide, non alignée ou non chronologique.");
+      break;
+    }
+    previousClose = bar.closeTime;
+  }
+  if (errors.length) return { status: "INVALID_INPUT", errors, bars: [] };
+
+  const groups = new Map();
+  for (const bar of bars) {
+    const bucket = Math.floor(bar.openTime / targetMs) * targetMs;
+    if (!groups.has(bucket)) groups.set(bucket, []);
+    groups.get(bucket).push(bar);
+  }
+  const output = [];
+  const expected = targetSeconds / sourceSeconds;
+  for (const [bucket, group] of groups) {
+    if (group.length !== expected) continue;
+    let contiguous = true;
+    for (let i = 0; i < group.length; i++) {
+      if (group[i].openTime !== bucket + i * sourceMs) contiguous = false;
+    }
+    if (!contiguous) continue;
+    const aggregateSide = key => ({
+      open: group[0][key].open,
+      high: Math.max(...group.map(row => row[key].high)),
+      low: Math.min(...group.map(row => row[key].low)),
+      close: group[group.length - 1][key].close
+    });
+    const bid = aggregateSide("bid");
+    const ask = aggregateSide("ask");
+    output.push({
+      openTime: bucket,
+      closeTime: bucket + targetMs,
+      open: (bid.open + ask.open) / 2,
+      high: (bid.high + ask.high) / 2,
+      low: (bid.low + ask.low) / 2,
+      close: (bid.close + ask.close) / 2,
+      bid, ask,
+      volume: group.every(row => finite(row.volume))
+        ? group.reduce((sum, row) => sum + row.volume, 0) : null
+    });
+  }
+  return {
+    status: "OK",
+    timeframe: targetTimeframe,
+    bars: output,
+    discardedIncompleteBins: groups.size - output.length,
+    metadata: {
+      alignment: "UTC_EPOCH",
+      aggregation: "OPEN_FIRST_HIGH_MAX_LOW_MIN_CLOSE_LAST",
+      sourceTimeframe,
+      targetTimeframe,
+      incompleteBins: "DISCARDED",
+      liveTrading: false
+    },
+    errors: []
+  };
+}
+
+function validSide(side) {
+  return side && finite(side.open) && finite(side.high) &&
+    finite(side.low) && finite(side.close) &&
+    side.high >= Math.max(side.open, side.close, side.low) &&
+    side.low <= Math.min(side.open, side.close, side.high);
+}
