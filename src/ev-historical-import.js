@@ -75,7 +75,9 @@ export function parseEvHistoricalCandles(input, {
       source: "EV Trading Labs historical OHLC",
       timestampUnit: "UNIX_SECONDS",
       timestampBasis: "BAR_OPEN_UTC",
-      analysisPriceBasis: "MID",
+      analysisPriceBasis: "SYNTHETIC_MID_FROM_BID_ASK_OHLC",
+      analysisPricePrecision: "APPROXIMATE",
+      analysisPriceLimitation: "Exact midpoint high/low cannot be reconstructed from separately aggregated bid/ask OHLC extrema; midpoint OHLC is a synthetic proxy. Preserve bid/ask for execution-side outcome checks.",
       executionPriceBasis: "BID_FOR_BUY_EXIT_ASK_FOR_SELL",
       attributionRequired: true,
       liveTrading: false
@@ -216,6 +218,9 @@ export function resampleEvHistoricalBars(bars = [], {
       aggregation: "OPEN_FIRST_HIGH_MAX_LOW_MIN_CLOSE_LAST",
       sourceTimeframe,
       targetTimeframe,
+      analysisPriceBasis: "SYNTHETIC_MID_FROM_BID_ASK_OHLC",
+      analysisPricePrecision: "APPROXIMATE",
+      analysisPriceLimitation: "Aggregated bid/ask OHLC extrema do not reveal exact midpoint extrema; midpoint OHLC is a synthetic proxy.",
       incompleteBins: "DISCARDED",
       liveTrading: false
     },

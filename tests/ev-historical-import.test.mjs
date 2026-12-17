@@ -16,6 +16,8 @@ test("EV importer converts UTC seconds to M1 bars and preserves bid/ask", () => 
   assert.equal(result.bars[0].open, 2000.1);
   assert.equal(result.bars[0].bid.close, 2001);
   assert.equal(result.bars[0].ask.close, 2001.2);
+  assert.equal(result.metadata.analysisPriceBasis, "SYNTHETIC_MID_FROM_BID_ASK_OHLC");
+  assert.equal(result.metadata.analysisPricePrecision, "APPROXIMATE");
   assert.equal(result.metadata.liveTrading, false);
 });
 
