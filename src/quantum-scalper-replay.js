@@ -243,7 +243,9 @@ export async function replayQuantumScalperPointInTime({
         const executable = signal?.direction === "BUY" ? bar.bid
           : signal?.direction === "SELL" ? bar.ask : null;
         const prices = executable || bar;
-        return { high: prices.high, low: prices.low, close: prices.close };
+        // Preserve the executable-side opening price: it is required to model
+        // adverse stop-market fills when a historical bar gaps through the stop.
+        return { open: prices.open ?? bar.open, high: prices.high, low: prices.low, close: prices.close };
       });
     const outcome = signal?.status === "CONFIRMED"
       ? evaluateQuantumTradeOutcome({
