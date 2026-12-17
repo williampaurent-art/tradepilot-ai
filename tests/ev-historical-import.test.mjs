@@ -44,3 +44,27 @@ test("EV importer rejects unsupported symbols and non-finite volume", () => {
   bad.v = -1;
   assert.equal(parseEvHistoricalCandles([bad]).status, "INVALID_INPUT");
 });
+
+
+test("historical replay clock only returns quotes at or before decision time", async () => {
+  const { createEvHistoricalReplayClock } = await import("../src/ev-historical-import.js");
+  const bars = [
+    { openTime: 0, closeTime: 60_000, bid: { close: 2000 }, ask: { close: 2000.2 } },
+    { openTime: 60_000, closeTime: 120_000, bid: { close: 2001 }, ask: { close: 2001.2 } }
+  ];
+  const clock = createEvHistoricalReplayClock(bars);
+  assert.deepEqual(clock.decisionTimes, [60_000, 120_000]);
+  assert.equal(clock.getQuote({ decisionTime: 59_999 }), null);
+  assert.equal(clock.getQuote({ decisionTime: 60_000 }).bid, 2000);
+  assert.equal(clock.getQuote({ decisionTime: 60_000 }).ask, 2000.2);
+  assert.equal(clock.getQuote({ decisionTime: 60_001 }).timestamp, 60_000);
+  assert.equal(clock.getQuote({ decisionTime: 120_000 }).bid, 2001);
+  assert.equal(clock.metadata.liveTrading, false);
+});
+
+test("historical replay clock rejects malformed bid ask history", async () => {
+  const { createEvHistoricalReplayClock } = await import("../src/ev-historical-import.js");
+  assert.throws(() => createEvHistoricalReplayClock([
+    { openTime: 0, closeTime: 60_000, bid: { close: 100 }, ask: { close: 99 } }
+  ]), /invalid or non-chronological/);
+});
