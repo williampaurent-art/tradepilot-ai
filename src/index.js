@@ -1988,14 +1988,11 @@ async function getSignal(settings, env, recordStatistics = false) {
   const result = analyzeSetup(m1,m5,m15,settings,liveQuote);
   result.dataQuality = quality;
 
-  // Le moteur Telegram réutilise désormais les mêmes diagnostics avancés
-  // que le tableau de bord : H1/H4/D1, structure, retournements, ranges,
-  // liquidité et anticipation multi-unités.
-  // Lancer les contextes externes en parallèle des unités supérieures :
-  // aucune validation supplémentaire n'est ajoutée au parcours du signal.
-  // Le calendrier n'est plus interrogé pendant le cycle de signal :
-  // il ne peut donc ni retarder ni bloquer une alerte XAUUSD.
-  // La route /calendar reste disponible pour une consultation manuelle.
+  // Le moteur de signal réutilise les diagnostics avancés H1/H4/D1.
+  // Par défaut, le calendrier reste consultatif pour préserver le parcours.
+  // Un environnement qui active REQUIRE_ECONOMIC_CALENDAR_FOR_ALERTS
+  // exige un calendrier vérifié et bloque les alertes confirmées en cas
+  // d'annonce active, de clé absente, d'erreur API ou de cache périmé.
   const requireEconomicCalendar = env.REQUIRE_ECONOMIC_CALENDAR_FOR_ALERTS === "true";
   const economicContextPromise = requireEconomicCalendar
     ? getEconomicContext(env).catch(error => ({
