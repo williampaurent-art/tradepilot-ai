@@ -113,8 +113,8 @@ async function fetchKitcoNews() {
   });
   if (!response.ok) throw new Error("Kitco RSS HTTP " + response.status);
   const xml = await response.text();
-  if (!/<rss\\b|<feed\\b/i.test(xml)) throw new Error("Flux RSS Kitco invalide.");
-  const items = xml.match(/<item\\b[\\s\\S]*?<\\/item>/gi) || [];
+  if (!/<rss\b|<feed\b/i.test(xml)) throw new Error("Flux RSS Kitco invalide.");
+  const items = xml.match(/<item\b[\s\S]*?<\/item>/gi) || [];
   return items.map(item => scoreArticle({
     title: xmlField(item, "title"),
     url: xmlField(item, "link"),
