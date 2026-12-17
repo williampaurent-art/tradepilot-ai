@@ -6780,11 +6780,11 @@ async function handleWorkerRequest(request, env) {
 
     const upstreamRoutes = new Set([
       "/api/bot-market", "/gold", "/calendar", "/calendar-key-check",
-      "/analyze", "/scalp"
+      "/analyze", "/scalp", "/api/market-reference"
     ]);
     const publicApiRoutes = new Set([
       "/api/public-config", "/signal-history", "/x10",
-      "/dashboard-data", "/api/oracle/market", "/edge-stats", "/sniper-stats", "/api/market-vision/performance", "/api/oracle/latest", "/api/market-reference"
+      "/dashboard-data", "/api/oracle/market", "/edge-stats", "/sniper-stats", "/api/market-vision/performance" , "/api/oracle/latest"
     ]);
     if (request.method === "GET" && upstreamRoutes.has(path)) {
       const limited = await enforcePublicRateLimit(request, env, path, "upstream");
