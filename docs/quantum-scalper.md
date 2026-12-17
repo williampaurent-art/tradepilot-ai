@@ -32,3 +32,9 @@ No backtest or score can guarantee a win rate or future profitability.
 
 ## Split isolation safeguard
 The historical snapshot replay clips each trade's outcome candles at the next chronological split boundary. Training outcomes cannot consume validation or final-test candles; validation outcomes cannot consume final-test candles. Trades that have not reached TP/SL and do not have a full evaluation horizon before the boundary remain pending and are not counted as closed results. This reduces sample size deliberately rather than contaminating the holdout.
+
+
+## Transaction-cost scenarios
+`src/quantum-scalper-execution-costs.js` estimates round-trip friction in instrument price units from observed bid/ask (or an explicitly configured fallback spread), two-sided slippage, round-trip cash commission converted through caller-supplied contract value and lot size, an adverse latency move, and an optional stress surcharge. The historical replay can apply a separate cost model per instrument; a signal snapshot may carry its contemporaneous `quote: { bid, ask }`.
+
+Do not reuse one instrument's contract conversion for another. Populate cash value per price unit per lot, lot size, commission schedule, and spread/slippage assumptions from the actual broker's contract specification and timestamped observations. If those inputs are unknown, label the result as a scenario estimate—not a broker-accurate backtest. The latency adverse move is an explicit stress input, not a measured fill simulation.
