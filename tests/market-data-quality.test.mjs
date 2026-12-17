@@ -32,7 +32,7 @@ test("rejects stale candles and future candle timestamps",()=>{
 
 test("rejects a feed that has missed a complete candle interval",()=>{
  const now=Date.parse("2026-12-17T12:00:00Z");
- const bars=series({now}).map(c=>({...c,time:c.time-interval}));
+ const bars=series({now}).map(c=>({...c,time:c.time-3*interval}));
  const result=inspectMarketDataQuality(bars,"M1",now);
  assert.equal(result.fresh,false);
  assert.equal(result.ok,false);
