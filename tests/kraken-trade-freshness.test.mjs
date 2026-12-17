@@ -23,3 +23,19 @@ test("rejects a future trade timestamp", () => {
   const payload = { result: { XXBTZUSD: [["1", "1", (now + 1000) / 1000, "b", "m", ""]] } };
   assert.equal(getKrakenTradeFreshness(payload, now), null);
 });
+
+test("rejects a stale trade timestamp beyond the freshness window", () => {
+  const now = 1_800_000_000_000;
+  const payload = { result: { XXBTZUSD: [
+    ["90000.0", "0.01", (now - 61_000) / 1000, "b", "m", ""]
+  ], last: "cursor" } };
+  assert.equal(getKrakenTradeFreshness(payload, now, 60), null);
+});
+
+test("accepts a trade at the exact freshness boundary", () => {
+  const now = 1_800_000_000_000;
+  const payload = { result: { XXBTZUSD: [
+    ["90000.0", "0.01", (now - 60_000) / 1000, "b", "m", ""]
+  ], last: "cursor" } };
+  assert.equal(getKrakenTradeFreshness(payload, now, 60).lastTradeAgeSeconds, 60);
+});
