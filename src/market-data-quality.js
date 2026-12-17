@@ -8,22 +8,11 @@ const TIMEFRAME_MS = Object.freeze({
 });
 const finite = value => typeof value === "number" && Number.isFinite(value);
 
-
-export function inspectSourceCandleSequence(bars) {
-  const rows=Array.isArray(bars)?bars:[];
-  const valid=bar=>bar && finite(bar.time)&&finite(bar.open)&&finite(bar.high)&&finite(bar.low)&&finite(bar.close)&&
-    bar.open>0&&bar.high>0&&bar.low>0&&bar.close>0&&
-    bar.high>=Math.max(bar.open,bar.close)&&bar.low<=Math.min(bar.open,bar.close)&&bar.high>=bar.low;
-  const seen=new Set();
-  let invalidCount=0,duplicateCount=0,outOfOrderCount=0,previousTime=null;
-  for(const bar of rows) {
-    if(!valid(bar)){invalidCount++;continue;}
-    if(seen.has(bar.time)) duplicateCount++;
-    seen.add(bar.time);
-    if(previousTime!==null&&bar.time<previousTime) outOfOrderCount++;
-    previousTime=bar.time;
-  }
-  return {invalidCount,duplicateCount,outOfOrderCount,sourceRows:rows.length};
+function validOhlc(bar) {
+  return Boolean(bar && finite(bar.time) && finite(bar.open) && finite(bar.high) &&
+    finite(bar.low) && finite(bar.close) && bar.open > 0 && bar.high > 0 &&
+    bar.low > 0 && bar.close > 0 && bar.high >= Math.max(bar.open, bar.close) &&
+    bar.low <= Math.min(bar.open, bar.close) && bar.high >= bar.low);
 }
 
 export function inspectMarketDataQuality(bars, timeframe, now=Date.now(), options={}) {
@@ -35,21 +24,13 @@ export function inspectMarketDataQuality(bars, timeframe, now=Date.now(), option
   const rows=Array.isArray(bars)?bars:[];
   const issues=[];
   const gaps=[];
-  const sourceIntegrity=bars?.sourceIntegrity||{};
-  let invalidCount=Number(sourceIntegrity.invalidCount)||0;
-  let duplicateCount=Number(sourceIntegrity.duplicateCount)||0;
-  let outOfOrderCount=Number(sourceIntegrity.outOfOrderCount)||0;
-  let misalignedCount=0;
+  let invalidCount=0, duplicateCount=0, outOfOrderCount=0, misalignedCount=0;
   if (!intervalMs) issues.push("Unité de temps non prise en charge.");
   if (rows.length<minCandles) issues.push("Historique insuffisant : "+rows.length+" bougies, "+minCandles+" requises.");
 
   let previous=null;
   for (const bar of rows) {
-    const valid=bar && finite(bar.time) && finite(bar.open) && finite(bar.high) &&
-      finite(bar.low) && finite(bar.close) && bar.open>0 && bar.high>0 &&
-      bar.low>0 && bar.close>0 && bar.high>=Math.max(bar.open,bar.close) &&
-      bar.low<=Math.min(bar.open,bar.close) && bar.high>=bar.low;
-    if (!valid) { invalidCount++; continue; }
+    if (!validOhlc(bar)) { invalidCount++; continue; }
     if (previous) {
       if (bar.time===previous.time) duplicateCount++;
       else if (bar.time<previous.time) outOfOrderCount++;
@@ -64,22 +45,24 @@ export function inspectMarketDataQuality(bars, timeframe, now=Date.now(), option
   if (misalignedCount) issues.push("Horodatages de bougies non alignés sur leur unité de temps.");
 
   const last=rows.length?rows[rows.length-1]:null;
-  const lastValid=last && finite(last.time) && finite(last.open) && finite(last.high) &&
-    finite(last.low) && finite(last.close) && last.open>0 && last.high>0 && last.low>0 && last.close>0 &&
-    last.high>=Math.max(last.open,last.close) && last.low<=Math.min(last.open,last.close) && last.high>=last.low;
+  const lastValid=validOhlc(last);
+  const lastCandleOpen=last?.isOpen===true;
+  if (lastCandleOpen) issues.push("La dernière bougie est explicitement marquée comme non clôturée.");
   const ageMs=intervalMs&&lastValid?now-(last.time+intervalMs):null;
-  const maxAgeMs=intervalMs?intervalMs*2+graceMs:null;
-  const fresh=ageMs!==null&&ageMs>=0&&ageMs<=maxAgeMs;
-  if (!fresh) issues.push("Dernière bougie clôturée trop ancienne ou horodatée dans le futur.");
+  // A feed that has missed a complete interval must not remain "fresh" merely
+  // because the old two-interval allowance has not yet elapsed.
+  const maxAgeMs=intervalMs?intervalMs+graceMs:null;
+  const fresh=ageMs!==null&&ageMs>=0&&ageMs<=maxAgeMs&&!lastCandleOpen;
+  if (!fresh && !lastCandleOpen) issues.push("Dernière bougie clôturée trop ancienne ou horodatée dans le futur.");
 
   if (intervalMs && lastValid) {
-    const recent=rows.filter(bar=>finite(bar?.time)&&bar.time>=last.time-lookbackMs);
+    const recent=rows.filter(bar=>validOhlc(bar)&&bar.time>=last.time-lookbackMs);
     for(let i=1;i<recent.length;i++) {
       const delta=recent[i].time-recent[i-1].time;
       if(delta>intervalMs+gapToleranceMs) {
         gaps.push({
-          from:Number.isFinite(recent[i-1].time)?new Date(recent[i-1].time).toISOString():null,
-          to:Number.isFinite(recent[i].time)?new Date(recent[i].time).toISOString():null,
+          from:new Date(recent[i-1].time).toISOString(),
+          to:new Date(recent[i].time).toISOString(),
           gapMs:delta,
           missingIntervals:Math.max(1,Math.floor(delta/intervalMs)-1)
         });
@@ -90,7 +73,7 @@ export function inspectMarketDataQuality(bars, timeframe, now=Date.now(), option
 
   return {
     ok:issues.length===0,
-    fresh,ageMs,maxAgeMs,
+    fresh,ageMs,maxAgeMs,lastCandleOpen,
     checkedCandles:rows.length,
     invalidCount,duplicateCount,outOfOrderCount,misalignedCount,
     gapCount:gaps.length,gaps,
