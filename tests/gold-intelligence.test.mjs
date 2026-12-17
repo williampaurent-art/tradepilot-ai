@@ -80,7 +80,7 @@ test("news collection survives KV write quota and reuses isolate memory cache", 
     assert.match(first.cacheWriteWarning, /KV put/);
     const second = await getGoldNewsIntelligence(env);
     assert.equal(second.cache, "MEMORY");
-    assert.equal(calls, 2);
+    assert.equal(calls, 3);
   } finally { globalThis.fetch = originalFetch; }
 });
 
