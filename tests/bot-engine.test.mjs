@@ -92,8 +92,8 @@ const quote = {
 
 test("cron records its configured confirmation threshold after a Telegram alert", () => {
   const cron = workerSource.slice(workerSource.indexOf("async function scheduledCheck"), workerSource.indexOf("function findSwingPoints"));
-  assert.match(cron, /adaptiveMinScore:\\s*settings\\.minScore/);
-  assert.doesNotMatch(cron, /^\\s*adaptiveMinScore\\s*,/m);
+  assert.match(cron, /adaptiveMinScore:\s*settings\.minScore/);
+  assert.doesNotMatch(cron, /^\s*adaptiveMinScore\s*,/m);
 });
 
 test("rejects a strategy with fewer than two directional indicators", () => {
@@ -212,7 +212,7 @@ test("AI chat and standalone bot analysis require an authenticated workspace", (
 });
 
 test("Worker does not emit wildcard CORS", () => {
-  assert.doesNotMatch(workerSource, /access-control-allow-origin["']?\\s*:\\s*["']\\*["']/i);
+  assert.doesNotMatch(workerSource, /access-control-allow-origin["']?\s*:\s*["']\\*["']/i);
 });
 
 test("customer bot write and stored-analysis endpoints use workspace-scoped limits", () => {
