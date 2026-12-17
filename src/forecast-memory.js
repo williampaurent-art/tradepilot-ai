@@ -23,11 +23,11 @@ const FORECAST_EXPIRATIONS_TABLE_SQL = `
 async function ensureForecastExpirationSchema(db) {
   // Idempotent runtime bootstrap protects deployments where the D1 migration
   // has not yet been applied. Existing rows and forecast history are untouched.
-  await db.prepare(FORECAST_EXPIRATIONS_TABLE_SQL).run();
+  await db.prepare(FORECAST_EXPIRATIONS_TABLE_SQL).bind().run();
   await db.prepare(`
     CREATE INDEX IF NOT EXISTS idx_market_vision_forecast_expirations_lookup
     ON market_vision_forecast_expirations(forecast_id, horizon_minutes)
-  `).run();
+  `).bind().run();
 }
 function reliabilityLevel(sample) {
   if (sample >= MIN_VALIDATED_SAMPLE) return "VALIDATION_STATISTIQUE";
