@@ -117,7 +117,11 @@ test("does not score an outcome when the first available candle is too late",asy
     timeframe:"M5",ok:true,analysis:{dataQuality:{ok:true},candles:bars}
   }]);
   assert.equal(result.evaluated,0);
+  assert.equal(result.expired,1);
   assert.equal(DB.calls.some(x=>x.sql.includes("INSERT OR IGNORE INTO market_vision_horizon_outcomes")),false);
+  const expiry=DB.calls.find(x=>x.sql.includes("INSERT OR IGNORE INTO market_vision_forecast_expirations"));
+  assert.ok(expiry);
+  assert.equal(expiry.args[3],"OBSERVATION_WINDOW_MISSED");
 });
 
 test("performance reports neutral counts and four-hour sample",async()=>{
