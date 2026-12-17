@@ -65,7 +65,7 @@ test("preserves source anomalies before normalization sorts and deduplicates bar
  const bars=series({now});
  const raw=[...bars];
  raw[12]={...raw[12],time:raw[11].time};
- raw[20]={...raw[20],time:raw[19].time-interval};
+ raw[20]={...raw[20],time:raw[19].time-30_000};
  raw[25]={...raw[25],high:98};
  const integrity=inspectSourceCandleSequence(raw);
  assert.equal(integrity.duplicateCount,1);
