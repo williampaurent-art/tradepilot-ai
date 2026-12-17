@@ -249,3 +249,53 @@ test("point-in-time replay evaluates BUY exits on bid candles, not mid candles",
   assert.equal(result.records[0].outcome.exitReason, "EXPIRED");
   assert.equal(result.records[0].outcome.exitPrice, 109.9);
 });
+
+test("point-in-time replay uses bid open to model a long stop gap fill", async () => {
+  const { replayQuantumScalperPointInTime } = await import("../src/quantum-scalper-replay.js");
+  const result = await replayQuantumScalperPointInTime({
+    barsByTimeframe: {
+      M1: [{
+        openTime: 60_000, closeTime: 120_000,
+        open: 85, high: 96, low: 84, close: 92,
+        bid: { open: 85, high: 96, low: 84, close: 92 },
+        ask: { open: 85.2, high: 96.2, low: 84.2, close: 92.2 }
+      }]
+    },
+    decisionTimes: [60_000],
+    getQuote: () => ({ timestamp: 59_000, bid: 99.9, ask: 100 }),
+    analyzeFrame: () => null,
+    maxOutcomeBars: 1,
+    buildSignal: () => ({
+      status: "CONFIRMED", direction: "BUY",
+      tradePlan: { entry: 100, stopLoss: 90, takeProfit: 110 }
+    })
+  });
+  assert.equal(result.records[0].outcome.exitReason, "STOP_LOSS");
+  assert.equal(result.records[0].outcome.exitPrice, 85);
+  assert.equal(result.records[0].outcome.netR, -1.5);
+});
+
+test("point-in-time replay uses ask open to model a short stop gap fill", async () => {
+  const { replayQuantumScalperPointInTime } = await import("../src/quantum-scalper-replay.js");
+  const result = await replayQuantumScalperPointInTime({
+    barsByTimeframe: {
+      M1: [{
+        openTime: 60_000, closeTime: 120_000,
+        open: 115, high: 116, low: 104, close: 108,
+        bid: { open: 114.8, high: 115.8, low: 103.8, close: 107.8 },
+        ask: { open: 115, high: 116, low: 104, close: 108 }
+      }]
+    },
+    decisionTimes: [60_000],
+    getQuote: () => ({ timestamp: 59_000, bid: 100, ask: 100.1 }),
+    analyzeFrame: () => null,
+    maxOutcomeBars: 1,
+    buildSignal: () => ({
+      status: "CONFIRMED", direction: "SELL",
+      tradePlan: { entry: 100, stopLoss: 110, takeProfit: 90 }
+    })
+  });
+  assert.equal(result.records[0].outcome.exitReason, "STOP_LOSS");
+  assert.equal(result.records[0].outcome.exitPrice, 115);
+  assert.equal(result.records[0].outcome.netR, -1.5);
+});
