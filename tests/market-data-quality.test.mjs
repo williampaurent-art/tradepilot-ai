@@ -18,6 +18,7 @@ test("accepts a fresh, aligned and continuous M1 candle series",()=>{
  assert.equal(result.ok,true);
  assert.equal(result.status,"QUALITE_VALIDEE");
  assert.equal(result.gapCount,0);
+ assert.equal(result.lastCandleOpen,false);
 });
 
 test("rejects stale candles and future candle timestamps",()=>{
@@ -27,6 +28,31 @@ test("rejects stale candles and future candle timestamps",()=>{
  const future=series({now}).map(c=>({...c}));
  future[future.length-1].time=now+interval;
  assert.equal(inspectMarketDataQuality(future,"M1",now).fresh,false);
+});
+
+test("rejects a feed that has missed a complete candle interval",()=>{
+ const now=Date.parse("2026-12-17T12:00:00Z");
+ const bars=series({now}).map(c=>({...c,time:c.time-interval}));
+ const result=inspectMarketDataQuality(bars,"M1",now);
+ assert.equal(result.fresh,false);
+ assert.equal(result.ok,false);
+ assert.ok(result.issues.some(issue=>issue.includes("trop ancienne")));
+});
+
+test("rejects an explicitly open final candle and malformed final OHLC",()=>{
+ const now=Date.parse("2026-12-17T12:00:00Z");
+ const open=series({now}).map(c=>({...c}));
+ open[open.length-1].isOpen=true;
+ const openResult=inspectMarketDataQuality(open,"M1",now);
+ assert.equal(openResult.lastCandleOpen,true);
+ assert.equal(openResult.fresh,false);
+ assert.equal(openResult.ok,false);
+ const malformed=series({now}).map(c=>({...c}));
+ malformed[malformed.length-1].open=0;
+ const malformedResult=inspectMarketDataQuality(malformed,"M1",now);
+ assert.equal(malformedResult.invalidCount,1);
+ assert.equal(malformedResult.fresh,false);
+ assert.equal(malformedResult.ok,false);
 });
 
 test("rejects gaps, invalid OHLC, duplicate and out-of-order candles",()=>{
