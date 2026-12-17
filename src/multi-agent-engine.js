@@ -32,7 +32,7 @@ export function scannerAgent(snapshot, options = {}) {
 
   const missing = config.requiredTimeframes.filter(tf => {
     const frame = snapshot.timeframes[tf];
-    return !frame || frame.ok !== true || frame.dataQuality?.ok === false;
+    return !frame || frame.ok !== true || frame.dataQuality?.ok !== true;
   });
   if (missing.length) return blocked("Timeframes requis absents ou invalides.", { missingTimeframes: missing });
 
