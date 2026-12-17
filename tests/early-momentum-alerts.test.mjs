@@ -98,3 +98,30 @@ test("fails closed when M1/M5 candle quality is not validated", () => {
   const result = detectEarlyMomentum(sample({ dataQuality: { M1: { ok: true }, M5: { ok: false } } }));
   assert.equal(result.level, "NONE");
 });
+
+test("downgrades an impulse when execution-timeframe evidence conflicts", () => {
+  const market = {
+    atrM1: 1.9794, trendM1: "NEUTRE", trendM5: "HAUSSIER", trendM15: "HAUSSIER",
+    rsiM1: 29.8, macdM1: { histogram: -0.9907 },
+    adxM1: { adx: 43.79, plusDI: 10.7, minusDI: 36.14 },
+    volatility: "NORMALE", marketPhase: "CASSURE_HAUSSIERE",
+    breakoutRetest: { brokeUp: true, brokeDown: false }
+  };
+  const anticipation = {
+    direction: "HAUSSIER", confluenceIndex: 59,
+    leadingEvidence: ["M5 EMA", "M15 DI", "H1 pressure"],
+    volatility: { compression: false, pressure: true, impulse: true }
+  };
+  const result = detectEarlyMomentum({
+    ok: true, dataQuality: { M1: { ok: true }, M5: { ok: true } },
+    liveQuote: { mid: 3703.93, spread: 0.14, quoteAgeSeconds: 1 },
+    market, advancedIntelligence: {
+      anticipation, alignment: { higherTimeframeBias: "BAISSIER" }
+    }
+  });
+  assert.equal(result.level, "PRE_ALERTE");
+  assert.equal(result.direction, "ACHAT");
+  assert.ok(result.score < 65);
+  assert.ok(result.reasons.some(reason => reason.includes("pression DMI opposée")));
+  assert.equal(result.entryAllowed, false);
+});
