@@ -1,0 +1,49 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { evaluateQuantumTradeOutcome, summarizeQuantumOutcomes } from "../src/quantum-scalper-validation.js";
+
+const buy = { direction: "BUY", tradePlan: { entry: 100, stopLoss: 90, takeProfit: 110 } };
+const sell = { direction: "SELL", tradePlan: { entry: 100, stopLoss: 110, takeProfit: 90 } };
+
+test("records target hit as a win after the signal", () => {
+  const result = evaluateQuantumTradeOutcome({ signal: buy, candles: [{ high: 111, low: 99, close: 109 }] });
+  assert.equal(result.status, "WIN");
+  assert.equal(result.exitReason, "TAKE_PROFIT");
+  assert.equal(result.netR, 1);
+});
+
+test("records stop first when OHLC candle touches both stop and target", () => {
+  const result = evaluateQuantumTradeOutcome({ signal: buy, candles: [{ high: 111, low: 89, close: 100 }] });
+  assert.equal(result.status, "LOSS");
+  assert.equal(result.exitReason, "STOP_LOSS");
+  assert.equal(result.netR, -1);
+});
+
+test("handles short positions symmetrically", () => {
+  const result = evaluateQuantumTradeOutcome({ signal: sell, candles: [{ high: 101, low: 89, close: 91 }] });
+  assert.equal(result.status, "WIN");
+  assert.equal(result.exitReason, "TAKE_PROFIT");
+});
+
+test("deducts round-trip costs from realized R", () => {
+  const result = evaluateQuantumTradeOutcome({ signal: buy, candles: [{ high: 111, low: 99, close: 109 }], roundTripCost: 2 });
+  assert.equal(result.netR, 0.8);
+});
+
+test("marks an unresolved horizon pending and a complete horizon expired", () => {
+  assert.equal(evaluateQuantumTradeOutcome({ signal: buy, candles: [{ high: 105, low: 95, close: 101 }], maxBars: 2 }).status, "PENDING");
+  const result = evaluateQuantumTradeOutcome({ signal: buy, candles: [{ high: 105, low: 95, close: 101 }, { high: 106, low: 96, close: 102 }], maxBars: 2 });
+  assert.equal(result.status, "WIN");
+  assert.equal(result.exitReason, "EXPIRED");
+});
+
+test("rejects malformed plans and summarizes net outcomes", () => {
+  assert.equal(evaluateQuantumTradeOutcome({ signal: { direction: "BUY" }, candles: [] }).status, "INVALID");
+  const summary = summarizeQuantumOutcomes([
+    { status: "WIN", netR: 1 }, { status: "LOSS", netR: -1 }, { status: "PENDING" }
+  ]);
+  assert.equal(summary.sampleSize, 2);
+  assert.equal(summary.empiricalWinRate, 50);
+  assert.equal(summary.netR, 0);
+  assert.equal(summary.pending, 1);
+});
