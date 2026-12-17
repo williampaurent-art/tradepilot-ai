@@ -7,7 +7,9 @@ const CALENDAR_TTL_SECONDS = 15 * 60;
 
 const clean = (value, max = 500) => String(value || "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
 const parseTime = value => {
-  const ms = Date.parse(value || "");
+  const raw = String(value || "").trim();
+  const gdelt = raw.match(/^(\\d{4})(\\d{2})(\\d{2})T(\\d{2})(\\d{2})(\\d{2})Z?$/);
+  const ms = gdelt ? Date.UTC(Number(gdelt[1]), Number(gdelt[2]) - 1, Number(gdelt[3]), Number(gdelt[4]), Number(gdelt[5]), Number(gdelt[6])) : Date.parse(raw);
   return Number.isFinite(ms) ? ms : null;
 };
 const goldTopics = [
