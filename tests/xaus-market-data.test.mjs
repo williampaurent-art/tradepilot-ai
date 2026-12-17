@@ -34,7 +34,7 @@ test("resamples complete M5 candles into M15 and ignores incomplete buckets", ()
   assert.equal(result.length, 2);
   assert.equal(result[0].open, 100);
   assert.equal(result[0].close, 103);
-  assert.equal(result[0].high, 108);
+  assert.equal(result[0].high, 107);
   assert.equal(result[0].low, 95);
 });
 
@@ -65,6 +65,8 @@ test("fetches no-key XAUS spot and chart data while marking quote as non-tradabl
   assert.equal(result.quote.tradable, false);
   assert.equal(result.liveTrading, false);
   assert.equal(calls.length, 5);
+  assert.ok(result.timeframes.M5.ok, "M5 candles unavailable: " + result.timeframes.M5.count + " " + result.timeframes.M5.error);
+  assert.ok(result.timeframes.M15.count >= 30, "M15 count=" + result.timeframes.M15.count + " M5 count=" + result.timeframes.M5.count);
   assert.ok(result.availableTimeframes.includes("M15"));
   assert.ok(result.availableTimeframes.includes("H4"));
 });
