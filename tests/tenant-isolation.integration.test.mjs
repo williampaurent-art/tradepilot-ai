@@ -1,4 +1,5 @@
 import { runMultiAgentAnalysis } from "../src/multi-agent-engine.js";
+import { evaluateEconomicCalendarGate } from "../src/economic-calendar-gate.js";
 import { forecastNextM5 } from "../src/m5-forecast-engine.js";
 import { buildDailyMarketVision } from "../src/daily-market-vision.js";
 import { updateForecastMemory, readForecastPerformance, readForecastLearningProfile } from "../src/forecast-memory.js";
