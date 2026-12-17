@@ -1,5 +1,8 @@
 const GDELT_URL = "https://api.gdeltproject.org/api/v2/doc/doc";
 const BLS_ICS_URL = "https://www.bls.gov/schedule/news_release/bls.ics";
+const BEA_SCHEDULE_URL = "https://www.bea.gov/news/schedule";
+const BEA_NEXT_YEAR_URL = "https://www.bea.gov/news/schedule/next-year";
+const FOMC_SCHEDULE_URL = "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm";
 const NEWS_CACHE_KEY = "gold_news_intelligence_v1";
 const CALENDAR_CACHE_KEY = "gold_calendar_bls_official_v1";
 const NEWS_TTL_SECONDS = 10 * 60;
@@ -208,6 +211,93 @@ function parseBlsIcs(text) {
   }
   return relevant.sort((a, b) => Date.parse(a.releaseAt) - Date.parse(b.releaseAt));
 }
+
+function htmlText(value) {
+  return String(value || "").replace(/<script\b[\s\S]*?<\/script>/gi, " ")
+    .replace(/<style\b[\s\S]*?<\/style>/gi, " ").replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;|&#160;/gi, " ").replace(/&amp;/gi, "&")
+    .replace(/&quot;/gi, '"').replace(/&#39;|&apos;/gi, "'")
+    .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))
+    .replace(/\s+/g, " ").trim();
+}
+const MONTHS = { january:0, february:1, march:2, april:3, may:4, june:5,
+  july:6, august:7, september:8, october:9, november:10, december:11 };
+
+export function parseBeaSchedule(html, year, now = Date.now()) {
+  const rows = String(html || "").match(/<tr\b[^>]*>[\s\S]*?<\/tr>/gi) || [];
+  const events = [];
+  for (const row of rows) {
+    const cells = [...row.matchAll(/<t[dh]\b[^>]*>([\s\S]*?)<\/t[dh]>/gi)]
+      .map(match => htmlText(match[1])).filter(Boolean);
+    const joined = cells.join(" ");
+    const dateMatch = joined.match(/\b(January|February|March|April|May|June|July|August|September|October|November|December)\s+(\d{1,2})\b/i);
+    const timeMatch = joined.match(/\b(\d{1,2}):(\d{2})\s*(AM|PM)\b/i);
+    if (!dateMatch || !timeMatch) continue;
+    const title = cells.filter(cell => !/^(news|data|visual data|article)$/i.test(cell))
+      .filter(cell => !/\b(January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{1,2}\b/i.test(cell))
+      .pop();
+    if (!title || !/(GDP|personal income|personal outlays|PCE|consumption|corporate profits|international transactions|trade in goods|investment position)/i.test(title)) continue;
+    let hour = Number(timeMatch[1]) % 12;
+    if (timeMatch[3].toUpperCase() === "PM") hour += 12;
+    const minute = Number(timeMatch[2]);
+    const releaseMs = zonedLocalToUtc(year, MONTHS[dateMatch[1].toLowerCase()] + 1,
+      Number(dateMatch[2]), hour, minute, "America/New_York");
+    if (releaseMs < now - 24 * 60 * 60 * 1000) continue;
+    const high = /(GDP|personal income|personal outlays|PCE|consumption|corporate profits)/i.test(title);
+    events.push({
+      id: "BEA:" + year + ":" + releaseMs + ":" + title.slice(0, 40),
+      name: title, country: "US", impact: high ? "HIGH" : "MEDIUM",
+      category: "economic-indicators", goldImpact: high ? "ELEVE" : "MODERE",
+      releaseAt: new Date(releaseMs).toISOString(),
+      minutesUntil: Math.round((releaseMs - now) / 60000),
+      source: "Bureau of Economic Analysis",
+      sourceUrl: "https://www.bea.gov/news/schedule",
+      timeConfidence: "OFFICIAL_PUBLISHED_TIME"
+    });
+  }
+  return events;
+}
+
+export function parseFomcSchedule(html, year, now = Date.now()) {
+  const source = htmlText(html);
+  const marker = year + " FOMC Meetings";
+  const start = source.indexOf(marker);
+  if (start < 0) return [];
+  let end = source.indexOf("FOMC Meetings", start + marker.length);
+  const note = source.indexOf("Note: A two-day meeting", start);
+  if (end < 0 || (note >= 0 && note < end)) end = note;
+  const section = source.slice(start + marker.length, end < 0 ? undefined : end);
+  const regex = /\b(January|February|March|April|May|June|July|August|September|October|November|December)\s+(\d{1,2})\s*-\s*(\d{1,2})(\*)?/gi;
+  const events = [];
+  for (const match of section.matchAll(regex)) {
+    const month = MONTHS[match[1].toLowerCase()];
+    const decisionDay = Number(match[3]);
+    // The Fed publishes meeting dates here; 14:00 ET is the conventional
+    // statement time, so it is explicitly marked estimated, not official.
+    const releaseMs = zonedLocalToUtc(year, month + 1, decisionDay, 14, 0, "America/New_York");
+    if (releaseMs < now - 24 * 60 * 60 * 1000) continue;
+    events.push({
+      id: "FOMC:" + year + ":" + releaseMs,
+      name: "FOMC rate decision — heure indicative 14:00 ET",
+      country: "US", impact: "HIGH", category: "central-banks-monetary-policy",
+      goldImpact: "CRITIQUE", releaseAt: new Date(releaseMs).toISOString(),
+      minutesUntil: Math.round((releaseMs - now) / 60000),
+      source: "Federal Reserve",
+      sourceUrl: "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm",
+      status: year > new Date(now).getUTCFullYear() ? "TENTATIVE" : "SCHEDULED",
+      timeConfidence: "ESTIMATED_STANDARD_RELEASE",
+      note: "Date de réunion publiée par la Fed ; heure de décision indicative, à confirmer sur le calendrier officiel."
+    });
+  }
+  return events;
+}
+
+async function fetchOfficialText(url, accept) {
+  const response = await fetch(url, { headers: { accept }, signal: AbortSignal.timeout(12000) });
+  if (!response.ok) throw new Error("HTTP " + response.status);
+  return response.text();
+}
+
 export async function getFallbackGoldCalendar(env, { forceRefresh = false } = {}) {
   let cachedRaw = null;
   try { cachedRaw = await env.TP_STATE?.get(CALENDAR_CACHE_KEY); } catch { cachedRaw = null; }
@@ -221,26 +311,73 @@ export async function getFallbackGoldCalendar(env, { forceRefresh = false } = {}
     return { ...localCalendarCache, cache: "MEMORY" };
   }
   try {
-    const response = await fetch(BLS_ICS_URL, { headers: { accept: "text/calendar,text/plain" }, signal: AbortSignal.timeout(12000) });
-    if (!response.ok) throw new Error("BLS calendar HTTP " + response.status);
-    const ics = await response.text();
-    if (!ics.includes("BEGIN:VCALENDAR") || !ics.includes("BEGIN:VEVENT")) throw new Error("Format ICS officiel BLS invalide.");
+    const currentYear = new Date().getUTCFullYear();
+    const nextYear = currentYear + 1;
+    const [blsResult, beaCurrentResult, beaNextResult, fedResult] = await Promise.allSettled([
+      fetchOfficialText(BLS_ICS_URL, "text/calendar,text/plain"),
+      fetchOfficialText(BEA_SCHEDULE_URL, "text/html"),
+      fetchOfficialText(BEA_NEXT_YEAR_URL, "text/html"),
+      fetchOfficialText(FOMC_SCHEDULE_URL, "text/html")
+    ]);
+    const sources = [], events = [], errors = [];
+    if (blsResult.status === "fulfilled" && blsResult.value.includes("BEGIN:VCALENDAR")) {
+      const parsed = parseBlsIcs(blsResult.value);
+      events.push(...parsed);
+      sources.push({ name: "BLS official ICS", status: "OK", count: parsed.length, url: "https://www.bls.gov/schedule/news_release/" });
+    } else {
+      const reason = blsResult.status === "rejected" ? blsResult.reason?.message : "ICS invalide";
+      errors.push("BLS: " + reason);
+      sources.push({ name: "BLS official ICS", status: "UNAVAILABLE", count: 0 });
+    }
+    const beaEvents = [];
+    if (beaCurrentResult.status === "fulfilled") beaEvents.push(...parseBeaSchedule(beaCurrentResult.value, currentYear));
+    if (beaNextResult.status === "fulfilled") beaEvents.push(...parseBeaSchedule(beaNextResult.value, nextYear));
+    if (beaCurrentResult.status === "rejected") errors.push("BEA année courante: " + beaCurrentResult.reason?.message);
+    if (beaNextResult.status === "rejected") errors.push("BEA année suivante: " + beaNextResult.reason?.message);
+    events.push(...beaEvents);
+    sources.push({ name: "BEA official release schedule", status: beaCurrentResult.status === "fulfilled" || beaNextResult.status === "fulfilled" ? "OK" : "UNAVAILABLE", count: beaEvents.length, url: BEA_SCHEDULE_URL });
+    let fedEvents = [];
+    if (fedResult.status === "fulfilled") fedEvents = parseFomcSchedule(fedResult.value, currentYear).concat(parseFomcSchedule(fedResult.value, nextYear));
+    else errors.push("Federal Reserve: " + fedResult.reason?.message);
+    events.push(...fedEvents);
+    sources.push({ name: "Federal Reserve FOMC calendar", status: fedResult.status === "fulfilled" ? "OK" : "UNAVAILABLE", count: fedEvents.length, url: FOMC_SCHEDULE_URL });
+    if (!sources.some(source => source.status === "OK")) throw new Error("Aucun calendrier officiel américain n'est disponible. " + errors.join(" | "));
+    const unique = new Map();
+    for (const event of events) if (!unique.has(event.id)) unique.set(event.id, event);
+    const allEvents = [...unique.values()].sort((a, b) => Date.parse(a.releaseAt) - Date.parse(b.releaseAt));
     const now = Date.now();
-    const events = parseBlsIcs(ics);
-    const activeEvent = events.find(event => Math.abs(Date.parse(event.releaseAt) - now) <= 15 * 60 * 1000) || null;
-    const upcomingEvents = events.filter(event => Date.parse(event.releaseAt) > now).slice(0, 12);
+    const activeEvent = allEvents.find(event => {
+      const at = Date.parse(event.releaseAt);
+      const estimated = event.timeConfidence === "ESTIMATED_STANDARD_RELEASE";
+      return now >= at - (estimated ? 45 : 15) * 60_000 && now <= at + (estimated ? 90 : 15) * 60_000;
+    }) || null;
+    const upcomingEvents = allEvents.filter(event => Date.parse(event.releaseAt) > now).slice(0, 20)
+      .map(event => ({ ...event, minutesUntil: Math.round((Date.parse(event.releaseAt) - now) / 60_000) }));
     const result = {
-      configured: false, coverage: "PARTIAL_OFFICIAL_US_RELEASES",
-      status: "PARTIAL_OK", provider: "US Bureau of Labor Statistics official ICS",
-      source: "Bureau of Labor Statistics (BLS)",
+      configured: false,
+      coverage: sources.filter(source => source.status === "OK" && source.count > 0).length >= 2
+        ? "COMPOSITE_OFFICIAL_US_RELEASES" : "PARTIAL_OFFICIAL_US_RELEASES",
+      status: "PARTIAL_OK",
+      provider: "Composite official US agencies",
+      source: "BLS + BEA + Federal Reserve",
       sourceUrl: "https://www.bls.gov/schedule/news_release/",
-      fetchedAt: now, stale: false, cache: "MISS", eventCount: events.length,
+      fetchedAt: now, stale: false, cache: "MISS",
+      eventCount: allEvents.length,
+      sources, errors,
       blackout: Boolean(activeEvent),
-      riskLevel: activeEvent ? "FENETRE_ANNONCE" : upcomingEvents[0]?.minutesUntil <= 60 ? "ELEVE" : upcomingEvents.length ? "A_SURVEILLER" : "NORMAL",
-      activeEvent, nextEvent: upcomingEvents[0] || null, upcomingEvents,
-      events: events.slice(0, 40),
+      riskLevel: activeEvent ? "FENETRE_ANNONCE"
+        : upcomingEvents[0]?.minutesUntil <= 60 ? "ELEVE"
+          : upcomingEvents.length ? "A_SURVEILLER" : "NORMAL",
+      activeEvent, nextEvent: upcomingEvents[0] || null,
+      upcomingEvents,
+      events: allEvents.slice(0, 60),
       safeToTrade: false,
-      limitations: ["Calendrier officiel mais partiel : publications BLS uniquement.", "Ne remplace pas un calendrier macro mondial ni les annonces Fed, BEA ou BCE.", "Pas de consensus ni de résultat réel dans ce flux ICS."]
+      limitations: [
+        "Calendrier officiel américain composite : BLS, BEA et réunions FOMC ; il ne couvre pas tous les pays ni toutes les banques centrales.",
+        "Les heures BLS/BEA proviennent des publications officielles ; l'heure FOMC de 14:00 ET est une estimation conventionnelle, explicitement signalée.",
+        "Pas de consensus marché ni de valeurs réelles/écarts de surprise dans ces flux publics.",
+        "Le calendrier reste partiel : il ne doit jamais être interprété comme une garantie d'absence de risque macro."
+      ]
     };
     localCalendarCache = result;
     if (env.TP_STATE) {

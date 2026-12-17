@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { getFallbackGoldCalendar, getGoldNewsIntelligence } from "../src/gold-intelligence.js";
+import { getFallbackGoldCalendar, getGoldNewsIntelligence, parseBeaSchedule, parseFomcSchedule } from "../src/gold-intelligence.js";
 
 function fakeKV() {
   const values = new Map();
@@ -77,4 +77,26 @@ test("official calendar remains available when KV writes are quota-limited", asy
     assert.equal(result.status, "PARTIAL_OK");
     assert.match(result.cacheWriteWarning, /KV put/);
   } finally { globalThis.fetch = originalFetch; }
+});
+
+
+test("BEA official schedule parser converts published Eastern release times to UTC", () => {
+  const html = '<table><tr><td>December 18</td><td>8:30 AM</td><td>News</td><td>Personal Income and Outlays, November 2026</td></tr></table>';
+  const now = Date.UTC(2026, 11, 1);
+  const events = parseBeaSchedule(html, 2026, now);
+  assert.equal(events.length, 1);
+  assert.equal(events[0].country, "US");
+  assert.equal(events[0].impact, "HIGH");
+  assert.equal(events[0].timeConfidence, "OFFICIAL_PUBLISHED_TIME");
+  assert.equal(events[0].releaseAt, "2026-12-18T13:30:00.000Z");
+});
+
+test("Fed FOMC parser marks the conventional 14:00 ET decision time as estimated", () => {
+  const html = '<h3>2027 FOMC Meetings</h3><p>January</p><p>26-27</p><p>March</p><p>16-17*</p><p>Note: A two-day meeting is scheduled for January 25-26, 2028.</p>';
+  const events = parseFomcSchedule(html, 2027, Date.UTC(2026, 11, 17));
+  assert.equal(events.length, 2);
+  assert.equal(events[0].name, "FOMC rate decision — heure indicative 14:00 ET");
+  assert.equal(events[0].releaseAt, "2027-01-27T19:00:00.000Z");
+  assert.equal(events[0].timeConfidence, "ESTIMATED_STANDARD_RELEASE");
+  assert.equal(events[0].status, "TENTATIVE");
 });
