@@ -151,7 +151,7 @@ async function fetchXausMarketReference({ fetchImpl = fetch, now = Date.now } = 
     const timeframe = chartEntries[i][0];
     const result = chartResults[i];
     timeframes[timeframe] = result.status === "fulfilled"
-      ? result.value
+      ? result.value[1]
       : { ok: false, bars: [], count: 0, dataState: null, updatedAt: null, source: "XAUS chart · XAU/USD", error: String(result.reason?.message || result.reason) };
   }
 
