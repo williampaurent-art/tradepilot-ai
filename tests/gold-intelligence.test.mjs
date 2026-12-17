@@ -46,6 +46,24 @@ test("news intelligence ranks gold-sensitive headlines and reports X as unconfig
   } finally { globalThis.fetch = originalFetch; }
 });
 
+test("gold news intelligence aggregates keyless Kitco RSS when other feeds are unavailable", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async input => {
+    const url = String(input);
+    if (url.includes("kitco.com")) {
+      return new Response('<?xml version="1.0"?><rss><channel><item><title>Gold prices rise as Treasury yields fall</title><link>https://www.kitco.com/news/gold-yields</link><pubDate>Thu, 17 Dec 2026 12:00:00 GMT</pubDate></item></channel></rss>', { status: 200 });
+    }
+    return new Response("temporarily unavailable", { status: 503 });
+  };
+  try {
+    const result = await getGoldNewsIntelligence({ TP_STATE: fakeKV() }, { forceRefresh: true });
+    assert.equal(result.ok, true);
+    assert.ok(result.sources.some(source => source.name === "Kitco RSS" && source.status === "OK"));
+    assert.ok(result.articles.some(article => article.url === "https://www.kitco.com/news/gold-yields"));
+    assert.ok(result.sources.some(source => source.name === "X API v2" && source.status === "NOT_CONFIGURED"));
+  } finally { globalThis.fetch = originalFetch; }
+});
+
 test("news collection survives KV write quota and reuses isolate memory cache", async () => {
   const originalFetch = globalThis.fetch;
   let calls = 0;
