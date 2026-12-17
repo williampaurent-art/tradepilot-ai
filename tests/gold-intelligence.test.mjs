@@ -7,7 +7,7 @@ function fakeKV() {
   return { get: async key => values.get(key) || null, put: async (key, value) => values.set(key, value) };
 }
 function utcIcsDate(date) {
-  return date.toISOString().replace(/[-:]/g, "").replace(/\\.\\d{3}Z$/, "Z");
+  return date.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z");
 }
 
 test("official BLS ICS fallback parses relevant releases and remains explicitly partial", async () => {
@@ -17,7 +17,7 @@ test("official BLS ICS fallback parses relevant releases and remains explicitly 
     "BEGIN:VCALENDAR", "BEGIN:VEVENT", "SUMMARY:Consumer Price Index",
     "DTSTART:" + future, "END:VEVENT", "BEGIN:VEVENT",
     "SUMMARY:College Enrollment", "DTSTART:" + future, "END:VEVENT", "END:VCALENDAR"
-  ].join("\\r\\n");
+  ].join("\r\n");
   globalThis.fetch = async () => new Response(ics, { status: 200, headers: { "content-type": "text/calendar" } });
   try {
     const result = await getFallbackGoldCalendar({ TP_STATE: fakeKV() });
