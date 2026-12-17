@@ -201,8 +201,9 @@ export function buildQuantumScalpingSignal({
   const guard = quoteGuard(quote, marketOpen, frames.M5, config);
   const calendarRisk = String(calendar?.riskLevel || "").toUpperCase();
   const calendarConfigured = calendar?.configured === true;
-  const eventBlocked = ["FENETRE_ANNONCE", "HIGH", "CRITICAL"].includes(calendarRisk) ||
-    (calendarConfigured && (calendar?.stale === true || calendar?.safeToTrade !== true));
+  const eventBlocked = ["FENETRE_ANNONCE", "HIGH", "CRITICAL", "ELEVE"].includes(calendarRisk) ||
+    calendar?.stale === true ||
+    (calendarConfigured && calendar?.safeToTrade !== true);
   const blockers = [...missing.map(tf => "Timeframe " + tf + " absent, invalide ou incomplet."), ...guard.reasons];
   const calendarBlockReason = calendar?.paymentRequired === true ||
     String(calendar?.status || "").startsWith("PAYMENT_REQUIRED")
