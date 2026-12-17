@@ -1,6 +1,7 @@
 import { runMultiAgentAnalysis } from "./multi-agent-engine.js";
 import { evaluateEconomicCalendarGate } from "./economic-calendar-gate.js";
 import { forecastNextM5 } from "./m5-forecast-engine.js";
+import { updateRegimeTransitionMemory, readRegimeTransitionPerformance } from "./regime-transition-memory.js";
 import { buildDailyMarketVision } from "./daily-market-vision.js";
 import { updateForecastMemory, readForecastPerformance, readForecastLearningProfile } from "./forecast-memory.js";
 import { buildOracleForecast, recordOracleSnapshot, readLatestOracleForecast } from "./oracle-engine.js";
@@ -501,6 +502,7 @@ async function handleCryptoOracleMarket(env) {
   const learningProfile = await readForecastLearningProfile(env, "BTCUSD");
   const oracleNow = Date.now();
   const nextM5Forecast = forecastNextM5({ results, quote, marketOpen, calendar, learningProfile, now: oracleNow });
+  const regimeTransitionMemory = await updateRegimeTransitionMemory(env, results, "BTCUSD", nextM5Forecast.regimeTransition);
   const liquidityMap = buildLiquidityMap({ results, quote, marketOpen, instrument: "BTCUSD" });
   const dailyMarketVision = buildDailyMarketVision({ results, quote, marketOpen, calendar, liquidityMap });
   const oracleFutureRadar = buildOracleFutureRadar({ results, quote, marketOpen, dailyVision: dailyMarketVision, liquidityMap, instrument: "BTCUSD" });
@@ -525,7 +527,7 @@ async function handleCryptoOracleMarket(env) {
     },
     source: "Kraken Spot · XBT/USD",
     timeframes: results,
-    nextM5Forecast, dailyMarketVision, liquidityMap, oracleForecast, oracleFutureRadar, oracleIntelligence,
+    nextM5Forecast, regimeTransitionMemory, dailyMarketVision, liquidityMap, oracleForecast, oracleFutureRadar, oracleIntelligence,
     forecastMemory, oracleMemory,
     economicCalendar: calendar,
     macroCrossAsset: { status:"NON APPLICABLE", bias:"NON_EVALUE", explanation:"Le contexte macro spécifique à l’or n’est pas appliqué au BTC/USD." },
@@ -4749,6 +4751,7 @@ async function handleDashboardData(env) {
   const learningProfile = await readForecastLearningProfile(env, CONFIG.SYMBOL);
   const oracleNow = Date.now();
   const nextM5Forecast = forecastNextM5({ results, quote, marketOpen, calendar, learningProfile, now: oracleNow });
+  const regimeTransitionMemory = await updateRegimeTransitionMemory(env, results, CONFIG.SYMBOL, nextM5Forecast.regimeTransition);
   const liquidityMap = buildLiquidityMap({ results, quote, marketOpen, instrument: CONFIG.SYMBOL });
   const dailyMarketVision = buildDailyMarketVision({ results, quote, marketOpen, calendar, liquidityMap });
   const forecastMemory = await updateForecastMemory(env, dailyMarketVision, results, CONFIG.SYMBOL, nextM5Forecast);
@@ -4848,6 +4851,7 @@ async function handleDashboardData(env) {
     reversalMultiTimeframe,
     marketAnticipation,
     nextM5Forecast,
+    regimeTransitionMemory,
     dailyMarketVision,
     oracleForecast,
     oracleFutureRadar,
@@ -6784,7 +6788,7 @@ async function handleWorkerRequest(request, env) {
     ]);
     const publicApiRoutes = new Set([
       "/api/public-config", "/signal-history", "/x10",
-      "/dashboard-data", "/api/oracle/market", "/edge-stats", "/sniper-stats", "/api/market-vision/performance" , "/api/oracle/latest"
+      "/dashboard-data", "/api/oracle/market", "/edge-stats", "/sniper-stats", "/api/market-vision/performance", "/api/regime-transition/performance", "/api/oracle/latest"
     ]);
     if (request.method === "GET" && upstreamRoutes.has(path)) {
       const limited = await enforcePublicRateLimit(request, env, path, "upstream");
@@ -6896,6 +6900,12 @@ async function handleWorkerRequest(request, env) {
         const symbol = String(url.searchParams.get("symbol") || "XAUUSD").toUpperCase().replace("/", "");
         if (symbol !== "XAUUSD") return json({ ok: false, error: "Source XAUS disponible uniquement pour XAU/USD.", supported: ["XAUUSD"] }, 400);
         return json(await fetchXausMarketReference());
+      }
+
+      if (path === "/api/regime-transition/performance" && request.method === "GET") {
+        const symbol = String(url.searchParams.get("symbol") || CONFIG.SYMBOL).toUpperCase().replace("/", "");
+        if (!["XAUUSD","BTCUSD"].includes(symbol)) return json({ok:false,error:"Instrument non pris en charge.",supported:["XAUUSD","BTCUSD"]},400);
+        return json(await readRegimeTransitionPerformance(env,symbol));
       }
 
       if (path === "/api/market-vision/performance" && request.method === "GET") {

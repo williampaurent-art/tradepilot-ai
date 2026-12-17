@@ -232,3 +232,29 @@ test("M5 regime transition fails closed when completed-candle history is insuffi
   assert.equal(result.regimeTransition.direction,"NEUTRE");
   assert.equal(result.regimeTransition.expansionRatio,null);
 });
+
+
+import { evaluateRegimeTransitionOutcome, summarizeRegimeTransitionEvents } from "../src/regime-transition-memory.js";
+
+test("transition outcome measures follow-through, failure and excursions without trading PnL", () => {
+  const anchor=Date.parse("2026-12-01T10:00:00Z");
+  const event={anchorTime:anchor,anchorCloseTime:anchor+300000,anchorPrice:100,direction:"HAUSSIER",atr:1,neutralThreshold:0.15};
+  const candles=Array.from({length:2},(_,i)=>({time:anchor+(i+1)*300000,open:100,high:101+i*.2,low:99.8,close:100.5+i*.2}));
+  const outcome=evaluateRegimeTransitionOutcome(event,candles,15);
+  assert.equal(outcome,null); // no candle at the requested horizon yet
+  const later=Array.from({length:3},(_,i)=>({time:anchor+(i+3)*300000,open:100.5,high:101.5+i*.1,low:100.2,close:101+i*.1}));
+  const evaluated=evaluateRegimeTransitionOutcome(event,[...candles,...later],15);
+  assert.equal(evaluated.classification,"SUIVI");
+  assert.equal(evaluated.followThrough,true);
+  assert.ok(evaluated.favorableExcursion>0);
+  assert.ok(evaluated.adverseExcursion>0);
+});
+
+test("transition performance keeps insufficient samples explicitly unvalidated", () => {
+  const summary=summarizeRegimeTransitionEvents([
+    {outcomes:{"15":{classification:"SUIVI",favorableExcursion:1,adverseExcursion:.2,favorableAtr:1,adverseAtr:.2}}}
+  ]);
+  assert.equal(summary.outcomes["15"].evaluated,1);
+  assert.equal(summary.outcomes["15"].followThroughRate,100);
+  assert.equal(summary.reliability["15"],"ECHANTILLON_INSUFFISANT");
+});
