@@ -1,5 +1,6 @@
 import { evaluateQuantumTradeOutcome } from "./quantum-scalper-validation.js";
 import { buildQuantumPerformanceReport } from "./quantum-scalper-statistics.js";
+import { estimateQuantumExecutionCost } from "./quantum-scalper-execution-costs.js";
 
 const finite = value => typeof value === "number" && Number.isFinite(value);
 const round = (value, digits = 3) => Number(value.toFixed(digits));
@@ -16,6 +17,7 @@ export function runQuantumHistoricalReplay({
   signalSnapshots = [],
   candlesByInstrument = {},
   roundTripCostByInstrument = {},
+  executionCostModelByInstrument = {},
   maxBars = 60,
   trainRatio = 0.6,
   validationRatio = 0.2
@@ -76,13 +78,19 @@ export function runQuantumHistoricalReplay({
     const future = history.filter(bar =>
       bar.time > snapshot.timestamp && bar.time < splitEndExclusive
     );
-    const cost = roundTripCostByInstrument[snapshot.instrument] ?? 0;
-    const outcome = evaluateQuantumTradeOutcome({
-      signal: snapshot.signal,
-      candles: future.slice(0, maxBars),
-      maxBars,
-      roundTripCost: cost
-    });
+    const configuredCost = roundTripCostByInstrument[snapshot.instrument] ?? 0;
+    const costModel = executionCostModelByInstrument[snapshot.instrument];
+    const estimated = costModel
+      ? estimateQuantumExecutionCost({ ...costModel, ...(snapshot.quote || {}) })
+      : { status: "OK", totalPriceUnits: 0 };
+    const outcome = estimated.status !== "OK"
+      ? { status: "INVALID", reason: "Execution-cost model invalid: " + estimated.reason }
+      : evaluateQuantumTradeOutcome({
+          signal: snapshot.signal,
+          candles: future.slice(0, maxBars),
+          maxBars,
+          roundTripCost: configuredCost + estimated.totalPriceUnits
+        });
     return {
       id: snapshot.id,
       instrument: snapshot.instrument,
@@ -91,6 +99,7 @@ export function runQuantumHistoricalReplay({
       outcomeCutoffExclusive: finite(splitEndExclusive) ? splitEndExclusive : null,
       firstOutcomeBarTimestamp: future[0]?.time ?? null,
       lastOutcomeBarTimestamp: future[Math.min(future.length, maxBars) - 1]?.time ?? null,
+      executionCost: estimated.status === "OK" ? estimated : null,
       outcome
     };
   });
