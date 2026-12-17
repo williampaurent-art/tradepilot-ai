@@ -26,6 +26,62 @@ function recentRange(analysis, count=20) {
 }
 
 
+
+const QUALITY_INTERVALS = { M1:60_000, M5:300_000, M15:900_000, H1:3_600_000, H4:14_400_000, D1:86_400_000 };
+
+/**
+ * Transparent diagnostic score for source-frame integrity.
+ * It measures structural data quality, not market confidence or signal probability.
+ */
+function assessFrameQuality(results, timeframe) {
+  const row = results.find(item => item.timeframe === timeframe);
+  const analysis = row?.analysis;
+  const candles = Array.isArray(analysis?.candles) ? analysis.candles : [];
+  const reasons = [];
+  let score = 0;
+  const checks = {
+    upstreamApproved: analysis?.dataQuality?.ok === true && row?.ok === true,
+    sufficientHistory: candles.length >= 10,
+    validOhlc: false,
+    orderedTimestamps: false
+  };
+  if (checks.upstreamApproved) score += 35;
+  else reasons.push("Validation qualité amont absente ou négative.");
+  if (checks.sufficientHistory) score += 15;
+  else reasons.push("Historique inférieur à 10 bougies clôturées.");
+  const validCandles = candles.filter(c =>
+    [c?.open,c?.high,c?.low,c?.close].every(finite) &&
+    c.open > 0 && c.close > 0 && c.high >= Math.max(c.open,c.close) &&
+    c.low <= Math.min(c.open,c.close) && c.high >= c.low
+  );
+  checks.validOhlc = candles.length > 0 && validCandles.length === candles.length;
+  if (checks.validOhlc) score += 25;
+  else reasons.push("Bougies OHLC invalides ou incomplètes.");
+  const times = candles.map(c => Number(c?.time));
+  checks.orderedTimestamps = times.length > 0 &&
+    times.every((time,i) => Number.isFinite(time) && (i === 0 || time > times[i-1]));
+  if (checks.orderedTimestamps) score += 25;
+  else reasons.push("Horodatages absents, dupliqués ou désordonnés.");
+  return {
+    timeframe, score, status: score >= 90 ? "FIABLE" : score >= 60 ? "A_VERIFIER" : "INSUFFISANT",
+    candleCount: candles.length, validCandleCount: validCandles.length,
+    checks, reasons
+  };
+}
+
+function buildDataQualityReport(results, timeframes) {
+  const frames = timeframes.map(timeframe => assessFrameQuality(results, timeframe));
+  const available = frames.filter(frame => frame.status === "FIABLE").length;
+  return {
+    score: frames.length ? Math.round(frames.reduce((sum,frame)=>sum+frame.score,0)/frames.length) : 0,
+    reliableTimeframes: available,
+    totalTimeframes: frames.length,
+    status: available === frames.length ? "FIABLE" : available > 0 ? "PARTIEL" : "INSUFFISANT",
+    methodology: "Score structurel sur 100 : validation amont 35, historique >=10 bougies 15, OHLC cohérent 25, horodatages strictement croissants 25. Ce score ne mesure ni la direction, ni une probabilité de réussite.",
+    timeframes: frames
+  };
+}
+
 const TIMEFRAME_WEIGHTS = { M1:1, M5:2, M15:2, H1:2, H4:3, D1:4 };
 function summarizeTimeframes(analyses, timeframes) {
   const rows=timeframes.map(timeframe=>{
@@ -256,6 +312,7 @@ export function buildOracleForecast({ results=[], quote=null, marketOpen=null, c
     } : null,
     agentCoverage:{available:agentCount,total:Array.isArray(m5Forecast?.agents)?m5Forecast.agents.length:0},
     dataCoverage:{availableTimeframes:availableFrames,quoteAgeSeconds:finite(quote?.quoteAgeSeconds)?quote.quoteAgeSeconds:null},
+    dataQuality:buildDataQualityReport(results,["M1","M5","M15","H1","H4","D1"]),
     blockers,
     revisionPolicy:"Nouvel instantané à chaque nouvelle clôture M5. Les prévisions historiques ne sont jamais réécrites.",
     execution:"SIGNALS ONLY · NO REAL ORDERS",
