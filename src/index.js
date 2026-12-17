@@ -372,9 +372,18 @@ async function fetchLiveQuote() {
   const reportedAge = rawReportedAge === null || rawReportedAge === undefined || rawReportedAge === ""
     ? NaN
     : Number(rawReportedAge);
-  const ageSeconds = Number.isFinite(reportedAge)
-    ? reportedAge
-    : (Date.now() - timestamp) / 1000;
+  const timestampAgeSeconds = (Date.now() - timestamp) / 1000;
+  const ageSeconds = Number.isFinite(reportedAge) ? reportedAge : timestampAgeSeconds;
+
+  if (!Number.isFinite(timestamp) || !Number.isFinite(timestampAgeSeconds) ||
+      timestampAgeSeconds < -5 || timestampAgeSeconds > CONFIG.LIVE_QUOTE_MAX_AGE_SECONDS) {
+    throw new Error("Horodatage de cotation absent, futur ou trop ancien.");
+  }
+  if (Number.isFinite(reportedAge) &&
+      (reportedAge < 0 || reportedAge > CONFIG.LIVE_QUOTE_MAX_AGE_SECONDS ||
+       Math.abs(reportedAge - timestampAgeSeconds) > 30)) {
+    throw new Error("Âge déclaré et horodatage de cotation incohérents.");
+  }
 
   if (quote.marketState === "closed") {
     throw new Error("Marché XAUUSD fermé selon la source BiQuote.");
@@ -395,9 +404,10 @@ async function fetchLiveQuote() {
     bid,
     ask,
     mid,
-    spread: Number.isFinite(Number(quote.spread))
-      ? Number(quote.spread)
-      : ask - bid,
+    // Ask/bid are authoritative; never trust a conflicting upstream spread field.
+    spread: ask - bid,
+    reportedSpread: Number.isFinite(Number(quote.spread)) ? Number(quote.spread) : null,
+    spreadSource: "ASK_MINUS_BID",
     timestamp: quote.timestamp,
     quoteAgeSeconds: Number(ageSeconds.toFixed(1)),
     marketState: quote.marketState,
@@ -4663,7 +4673,15 @@ async function handleDashboardData(env) {
   const results = await Promise.all(timeframes.map(async timeframe => {
     try {
       const bars = await fetchCandles(timeframe, 250);
-      return { timeframe, ok: true, analysis: buildDashboardFrame(timeframe, bars) };
+      const analysis = buildDashboardFrame(timeframe, bars);
+      const dataUsable = analysis.dataQuality?.ok === true;
+      return {
+        timeframe,
+        ok: dataUsable,
+        analysis,
+        dataQuality: analysis.dataQuality,
+        error: dataUsable ? null : "Qualité des données insuffisante : analyse exclue des calculs directionnels."
+      };
     } catch (error) {
       return { timeframe, ok: false, error: error.message };
     }
