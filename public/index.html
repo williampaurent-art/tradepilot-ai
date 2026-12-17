@@ -624,6 +624,7 @@ body.btc-mode main > section:not(#fast-cockpit):not(#bot-builder-entry):not(#mar
  <div class="hint" style="margin-top:9px">Les statistiques sont des évaluations OHLC approximatives, pas des résultats d'exécution MT5. Les états affichés proviennent des endpoints du Worker.</div>
 </section>
 <section id="marketAlert" class="market-alert" data-level="calm" role="status" aria-live="polite"><div class="market-alert-head"><span class="market-alert-pulse"></span><span class="market-alert-kicker">SURVEILLANCE ÉVÉNEMENTIELLE · XAUUSD</span><span class="pill">INITIALISATION</span></div><div class="market-alert-title" id="marketAlertTitle">Surveillance du marché en cours</div><div class="market-alert-copy" id="marketAlertCopy">TradePilot vérifie les annonces majeures, la volatilité et les confirmations de retournement.</div><div class="market-alert-meta" id="marketAlertMeta"></div></section>
+<section id="quantumScalperPanel" class="card" aria-live="polite" style="margin-top:14px"><div class="eyebrow">QUANTUM SCALPER · XAUUSD-STD</div><h2 style="margin:6px 0">Décision de scalping M1/M5</h2><div id="quantumScalperStatus" class="market-alert-title">En attente des données validées</div><div id="quantumScalperDirection" class="hint">Aucune entrée autorisée tant que les contrôles ne sont pas satisfaits.</div><div id="quantumScalperPlan" class="grid-3" style="margin-top:12px"></div><div id="quantumScalperReasons" class="hint" style="margin-top:10px"></div><div class="hint" style="margin-top:8px">Indice de confluence, pas une probabilité de gain. Analyse uniquement : aucun ordre réel.</div></section>
 
 <section id="assistantPanel" class="assistant-panel" aria-label="Assistant de marché TradePilot">
  <div class="assistant-head"><div><div class="exec-kicker">TRADEPILOT INTELLIGENCE</div><div class="assistant-title">Assistant de marché</div><div class="assistant-sub">Pose une question sur l'analyse XAUUSD actuellement chargée. Les réponses sont construites à partir des indicateurs et diagnostics du tableau de bord.</div></div><span class="assistant-mode">IA CONVERSATIONNELLE · WORKERS AI</span></div>
@@ -816,6 +817,19 @@ const currentFrames=m.open===true?ok.filter(x=>x.analysis.dataQuality?.ok):[],di
 put("bias",dir);$("bias").className="bigstate "+cls(dir);put("regime",m.open===false?"Marché fermé · dernière analyse historique":m.open!==true?"État du marché non confirmé":a?.dataQuality?.ok?a.regime.regime+" · "+a.regime.phase:"Données non validées");put("strength",m.open===true&&a?.dataQuality?.ok?a.trend.strength:"—");put("score",m.open===true&&a?.dataQuality?.ok&&a.trend.technicalScore!=null?a.trend.technicalScore+"/100":"—");put("confidence",m.open===true?(currentFrames.length>=5&&Math.max(u,b)>=5?"Élevée":currentFrames.length>=3&&Math.max(u,b)>=3?"Modérée":"Faible / mixte"):"Non calculée");
 const fresh=ok.filter(x=>x.analysis.dataQuality.ok).length;put("dataState",m.open===false?"MARCHÉ FERMÉ":m.open!==true?"MARCHÉ NON CONFIRMÉ":fresh===ok.length&&ok.length>0?"DONNÉES FRAÎCHES":"QUALITÉ PARTIELLE");put("dataInfo",m.open===false?"Les indicateurs disponibles sont historiques. Aucun biais actuel ni signal ne doit en être déduit.":fresh+" unité(s) sur "+ok.length+" validées en fraîcheur et continuité.");}
 
+function renderQuantumScalper(d){
+ const q=d?.quantumScalpingSignal||{},status=$("quantumScalperStatus"),direction=$("quantumScalperDirection"),plan=$("quantumScalperPlan"),reasons=$("quantumScalperReasons");
+ if(!status||!direction||!plan||!reasons)return;
+ const confirmed=q.status==="CONFIRMED"&&q.tradePlan?.ok===true;
+ status.textContent=confirmed?(q.direction==="BUY"?"ACHAT CONFIRMÉ":"VENTE CONFIRMÉE"):"ATTENDRE · AUCUNE ENTRÉE";
+ status.style.color=confirmed?"var(--green, #16a34a)":"var(--text, inherit)";
+ direction.textContent="Confluence : "+(q.setupScore??0)+"/100 · Score non probabiliste · "+(q.instrument||"XAUUSD");
+ const p=q.tradePlan||{};
+ const cells=confirmed?[["ENTRÉE",p.entry],["STOP",p.stopLoss],["OBJECTIF",p.takeProfit],["DISTANCE CIBLE",p.targetDistance],["RATIO R/R",p.rewardRisk]]:[];
+ plan.innerHTML=cells.map(([label,value])=>'<div class="ops-item"><span class="ops-label">'+esc(label)+'</span><strong>'+esc(value==null?"—":String(value))+'</strong></div>').join("");
+ const why=Array.isArray(q.blockers)?q.blockers:(Array.isArray(q.reasons)?q.reasons:[]);
+ reasons.textContent=confirmed?(q.evidence||[]).slice(0,4).join(" · ")||"Confluences validées.":(why.join(" · ")||"Données insuffisantes ou absence de configuration confirmée.");
+}
 function renderMarketAlert(d){
  const root=$("marketAlert");if(!root)return;
  const m=d.market||{},cal=d.economicCalendar||{},rev=d.reversalMultiTimeframe||{},ant=d.marketAnticipation||{};
@@ -1530,7 +1544,74 @@ function renderM5Forecast(data){
 }
 function activeOracleMarket(){return $("oracleMarketSelect")?.value||"XAUUSD";}
 function renderCryptoTop(d){const m=d.market||{},frames=d.timeframes||[],valid=frames.filter(x=>x.ok&&x.analysis?.dataQuality?.ok),dirs=valid.map(x=>x.analysis.trend?.direction).filter(x=>x==="HAUSSIER"||x==="BAISSIER"),bull=dirs.filter(x=>x==="HAUSSIER").length,bear=dirs.filter(x=>x==="BAISSIER").length,bias=bull>bear?"HAUSSIER":bear>bull?"BAISSIER":"MIXTE / NEUTRE";put("priceMarketLabel","Cours du marché · BTC/USD");put("price",m.price==null?"—":fmt(m.price));put("bid",m.bid==null?"—":fmt(m.bid));put("ask",m.ask==null?"—":fmt(m.ask));put("spread",m.bid!=null&&m.ask!=null?fmt(m.ask-m.bid,2):"—");put("priceMeta","Kraken Spot · XBT/USD · carnet public · horodatage de réception "+dateFmt(m.quoteTimestamp));put("bias",bias);$("bias").className="bigstate "+cls(bias);put("regime",valid.find(x=>x.timeframe==="M15")?.analysis?.regime?.regime||"RÉGIME NON DÉTERMINÉ");put("strength",valid.find(x=>x.timeframe==="M15")?.analysis?.trend?.strength||"—");put("score",valid.find(x=>x.timeframe==="M15")?.analysis?.trend?.technicalScore!=null?valid.find(x=>x.timeframe==="M15").analysis.trend.technicalScore+"/100":"—");put("confidence",valid.length+" / 6 unités");$("statusDot").className="dot "+(m.open===true?"ok":"");put("marketStatus",m.status||"COTATION INDISPONIBLE");put("available",valid.length+"/6");put("source","Kraken Spot");put("updated",dateFmt(d.generatedAt));put("dataState",valid.length===6?"OHLC DISPONIBLES":"COUVERTURE PARTIELLE");put("dataInfo",valid.length+" unité(s) BTC/USD avec bougies clôturées.");put("fastSymbolLabel","BTC/USD · ORACLE DESK");put("fastMarketState",m.open===true?"MARCHÉ OUVERT · 24/7":"COTATION INDISPONIBLE");}
-async function refresh(){const btn=$("refresh"),errorBox=$("error");if(!btn||!errorBox)return;btn.disabled=true;btn.textContent="Analyse…";errorBox.classList.add("hide");try{const symbol=activeOracleMarket();const res=await fetch(API+"/api/oracle/market?symbol="+encodeURIComponent(symbol)+"&ui="+encodeURIComponent(UI_VERSION)+"&t="+Date.now(),{cache:"no-store",headers:{"accept":"application/json"}});const raw=await res.text();let d;try{d=JSON.parse(raw);}catch{throw new Error("Réponse serveur non JSON (HTTP "+res.status+"). Vérifie le déploiement Cloudflare.");}if(!res.ok||!d||d.ok!==true)throw new Error(d?.error||("Réponse API invalide (HTTP "+res.status+")."));snapshot=d;const crypto=symbol==="BTCUSD";document.body.classList.toggle("btc-mode",crypto);if($("marketSymbolSelect"))$("marketSymbolSelect").value=crypto?"BTCUSD":"XAUUSD";if($("globalMarketSelect"))$("globalMarketSelect").value=symbol;if(crypto){renderCryptoTop(d);renderFastCockpit(d);renderOracleIntelligence(d);renderDailyMarketVision(d);renderOracleForecast(d);renderLiquidityIntelligence(d);renderOracleFutureRadar(d);refreshForecastPerformance();renderScalpingRadar(d);renderM5Forecast(d);renderFrames(d);renderSelected();renderCalendar(d.economicCalendar);renderMacroCrossAsset(d.macroCrossAsset);const assistantMeta=$("assistantMeta");if(assistantMeta)assistantMeta.textContent="Oracle analyse BTC/USD · Kraken Spot · "+dateFmt(d.generatedAt)+" · aucun ordre réel."; }else{put("fastSymbolLabel","XAUUSD · ORACLE DESK");renderFastCockpit(d);renderOracleIntelligence(d);renderDailyMarketVision(d);renderOracleForecast(d);renderLiquidityIntelligence(d);renderOracleFutureRadar(d);refreshForecastPerformance();renderScalpingRadar(d);renderMultiAgent(d);renderM5Forecast(d);const assistantMeta=$("assistantMeta");if(assistantMeta)assistantMeta.textContent="Analyse synchronisée · "+dateFmt(d.generatedAt)+" · "+(d.market?.open===true?"flux live confirmé":"flux live non confirmé")+".";renderTop(d);renderInvestorSummary(d);renderMarketAlert(d);renderFrames(d);renderSelected();renderCalendar(d.economicCalendar);renderMacroCrossAsset(d.macroCrossAsset);}if(d.market?.quoteError){errorBox.textContent="Cours live indisponible : "+d.market.quoteError+". La dernière clôture OHLC est affichée si disponible.";errorBox.classList.remove("hide");}}catch(e){const message=e&&typeof e.message==="string"&&e.message.trim()?e.message:"Erreur inconnue pendant le chargement.";errorBox.textContent="Impossible de charger l'analyse : "+message+" · Interface "+UI_VERSION;errorBox.classList.remove("hide");put("dataState","INDISPONIBLE");}finally{btn.disabled=false;btn.textContent="↻ Actualiser";}}
+async function refresh(){const btn=$("refresh"),errorBox=$("error");if(!btn||!errorBox)return;btn.disabled=true;btn.textContent="Analyse…";errorBox.classList.add("hide");try{const symbol=activeOracleMarket();const res=await fetch(API+"/api/oracle/market?symbol="+encodeURIComponent(symbol)+"&ui="+encodeURIComponent(UI_VERSION)+"&t="+Date.now(),{cache:"no-store",headers:{"accept":"application/json"}});const raw=await res.text();let d;try{d=JSON.parse(raw);}catch{throw new Error("Réponse serveur non JSON (HTTP "+res.status+"). Vérifie le déploiement Cloudflare.");}if(!res.ok||!d||d.ok!==true)throw new Error(d?.error||("Réponse API invalide (HTTP "+res.status+")."));snapshot=d;const crypto=symbol==="BTCUSD";document.body.classList.toggle("btc-mode",crypto);if($("marketSymbolSelect"))$("marketSymbolSelect").value=crypto?"BTCUSD":"XAUUSD";if($("globalMarketSelect"))$("globalMarketSelect").value=symbol;if(crypto){renderCryptoTop(d);renderFastCockpit(d);renderOracleIntelligence(d);renderDailyMarketVision(d);renderOracleForecast(d);renderLiquidityIntelligence(d);renderOracleFutureRadar(d);refreshForecastPerformance();renderScalpingRadar(d);renderM5Forecast(d);renderFrames(d);renderSelected();renderCalendar(d.economicCalendar);renderMacroCrossAsset(d.macroCrossAsset);const assistantMeta=$("assistantMeta");if(assistantMeta)assistantMeta.textContent="Oracle analyse BTC/USD · Kraken Spot · "+dateFmt(d.generatedAt)+" · aucun ordre réel."; }else{put("fastSymbolLabel","XAUUSD · ORACLE DESK");renderFastCockpit(d);renderOracleIntelligence(d);renderDailyMarketVision(d);renderOracleForecast(d);renderLiquidityIntelligence(d);renderOracleFutureRadar(d);refreshForecastPerformance();renderScalpingRadar(d);renderMultiAgent(d);renderM5Forecast(d);const assistantMeta=$("assistantMeta");if(assistantMeta)assistantMeta.textContent="Analyse synchronisée · "+dateFmt(d.generatedAt)+" · "+(d.market?.open===true?"flux live confirmé":"flux live non confirmé")+".";renderTop(d);renderInvestorSummary(d);renderMarketAlert(d);renderQuantumScalper(d);renderFrames(d);renderSelected();renderCalendar(d.economicCalendar);renderMacroCrossAsset(d.macroCrossAsset);}if(d.market?.quoteError){errorBox.textContent="Cours live indisponible : "+d.market.quoteError+". La dernière clôture OHLC est affichée si disponible.";errorBox.classList.remove("hide");}}catch(e){const message=e&&typeof e.message==="string"&&e.message.trim()?e.message:"Erreur inconnue pendant le chargement.";errorBox.textContent="Impossible de charger l'analyse : "+message+" · Interface "+UI_VERSION;errorBox.classList.remove("hide");put("dataState","INDISPONIBLE");}finally{btn.disabled=false;btn.textContent="↻ Actualiser";}}
+
+
+/* LIVE TICK STREAM — quote polling independent from the slower analysis cycle. */
+let liveTickBusy=false,liveTickTimer=null,liveTickLastBucket=null;
+async function fetchBrowserLiveQuote(symbol){
+ if(symbol==="BTCUSD"){
+  const [tickerResponse,tradesResponse]=await Promise.all([
+   fetch("https://api.kraken.com/0/public/Ticker?pair=XBTUSD",{headers:{accept:"application/json"},cache:"no-store"}),
+   fetch("https://api.kraken.com/0/public/Trades?pair=XBTUSD",{headers:{accept:"application/json"},cache:"no-store"})
+  ]);
+  if(!tickerResponse.ok||!tradesResponse.ok)throw new Error("Flux Kraken indisponible");
+  const [tickerPayload,tradesPayload]=await Promise.all([tickerResponse.json(),tradesResponse.json()]);
+  if(tickerPayload.error?.length||tradesPayload.error?.length)throw new Error("Erreur Kraken");
+  const ticker=tickerPayload.result?.[Object.keys(tickerPayload.result||{})[0]];
+  const trades=tradesPayload.result?.[Object.keys(tradesPayload.result||{}).find(k=>k!=="last")];
+  const bid=Number(ticker?.b?.[0]),ask=Number(ticker?.a?.[0]);
+  const lastTradeAt=Math.max(...(Array.isArray(trades)?trades.map(t=>Number(t[2])*1000).filter(Number.isFinite):[]));
+  const age=(Date.now()-lastTradeAt)/1000;
+  if(!Number.isFinite(bid)||!Number.isFinite(ask)||bid<=0||ask<bid||!Number.isFinite(lastTradeAt)||age<0||age>60)throw new Error("Cotation BTC/USD périmée ou invalide");
+  return {symbol,bid,ask,mid:(bid+ask)/2,age,marketState:"open",source:"Kraken Spot · XBT/USD",timestamp:new Date(lastTradeAt).toISOString()};
+ }
+ const response=await fetch("https://biquote.io/api/XAUUSD?allowStale=true",{headers:{accept:"application/json"},cache:"no-store"});
+ if(!response.ok)throw new Error("Flux BiQuote indisponible · HTTP "+response.status);
+ const q=await response.json(),bid=Number(q.bid),ask=Number(q.ask),mid=Number(q.mid),age=Number(q.quoteAgeSeconds);
+ if(q.marketState!=="open"||q.stale===true||!Number.isFinite(age)||age<0||age>60||!Number.isFinite(bid)||!Number.isFinite(ask)||!Number.isFinite(mid)||bid<=0||ask<bid)throw new Error("Cotation XAUUSD indisponible, marché fermé ou cours périmé");
+ return {symbol,bid,ask,mid,age,marketState:"open",source:q.source||"BiQuote",timestamp:q.timestamp};
+}
+async function refreshLiveTick(){
+ if(liveTickBusy||document.visibilityState==="hidden")return;
+ liveTickBusy=true;
+ try{
+  const symbol=activeOracleMarket()==="BTCUSD"?"BTCUSD":"XAUUSD";
+  const q=await fetchBrowserLiveQuote(symbol);
+  const priceText=Number(q.mid).toLocaleString("fr-FR",{minimumFractionDigits:2,maximumFractionDigits:2});
+  put("price",priceText);
+  put("bid",Number(q.bid).toLocaleString("fr-FR",{minimumFractionDigits:2,maximumFractionDigits:2}));
+  put("ask",Number(q.ask).toLocaleString("fr-FR",{minimumFractionDigits:2,maximumFractionDigits:2}));
+  put("spread",Number(q.ask-q.bid).toLocaleString("fr-FR",{minimumFractionDigits:2,maximumFractionDigits:3}));
+  put("priceMeta",q.source+" · cours reçu "+new Date().toLocaleTimeString("fr-FR")+" · âge source "+Math.round(q.age)+" s");
+  put("chartLastPrice",priceText+" USD");
+  put("chartPriceChange","LIVE · "+Math.round(q.age)+" s · bid/ask vérifiés");
+  put("chartSourceStatus",q.source+" · cotation live reçue "+new Date().toLocaleTimeString("fr-FR"));
+  put("fastMarketState",symbol==="BTCUSD"?"MARCHÉ OUVERT · BTC/USD LIVE":"MARCHÉ OUVERT · XAUUSD LIVE");
+  const dot=$("statusDot");if(dot)dot.className="dot ok";
+  if(proCandleSeries){
+   if(proLivePriceLine){proCandleSeries.removePriceLine(proLivePriceLine);proLivePriceLine=null;}
+   proLivePriceLine=proCandleSeries.createPriceLine({price:q.mid,color:"#f3c86b",lineWidth:2,lineStyle:LightweightCharts.LineStyle.Solid,axisLabelVisible:true,title:"SPOT LIVE"});
+   const tf=$("tfSelect")?.value||"M1",tfSeconds=({M1:60,M5:300,M15:900,H1:3600,H4:14400,D1:86400}[tf]||60);
+   const bucket=Math.floor(Date.now()/1000/tfSeconds)*tfSeconds;
+   const bars=window.__tpBars||[],last=bars[bars.length-1];
+   if(last&&bucket>last.time){
+    const previous=window.__tpLiveCandle;
+    const candle=previous&&previous.time===bucket
+     ?{time:bucket,open:previous.open,high:Math.max(previous.high,q.mid),low:Math.min(previous.low,q.mid),close:q.mid}
+     :{time:bucket,open:q.mid,high:q.mid,low:q.mid,close:q.mid};
+    window.__tpLiveCandle=candle;
+    proCandleSeries.update(candle);
+   }
+  }
+  put("dataState","FLUX LIVE · "+new Date().toLocaleTimeString("fr-FR"));
+ }catch(error){
+  const msg=String(error?.message||error);
+  put("fastMarketState","FLUX LIVE NON CONFIRMÉ");
+  put("chartPriceChange","Cotation live indisponible · "+msg);
+  const dot=$("statusDot");if(dot)dot.className="dot";
+ }finally{liveTickBusy=false;}
+}
 
 /* Mobile dock scroll tracking: active destination follows the visible section. */
 (()=>{
@@ -1582,6 +1663,6 @@ $("oracleMarketSelect")?.addEventListener("change",()=>{chartUserNavigated=false
  $("chart")?.addEventListener("wheel",()=>{chartUserNavigated=true},{passive:true});$("chart")?.addEventListener("pointerdown",()=>{chartUserNavigated=true},{passive:true});
  $("chartZoomIn")?.addEventListener("click",()=>zoomProChart(.72));$("chartZoomOut")?.addEventListener("click",()=>zoomProChart(1.38));$("chartZoomReset")?.addEventListener("click",()=>{if(proChart&&window.__tpBars?.length){const n=window.__tpBars.length;proChart.timeScale().setVisibleLogicalRange({from:Math.max(0,n-chartWindow),to:n+4});}});
 [["toggleEma20","ema20"],["toggleEma50","ema50"],["toggleEma200","ema200"],["toggleBollinger","bollinger"],["toggleVolume","volume"],["toggleRsi","rsi"],["toggleMacd","macd"]].forEach(([id,key])=>$(id)?.addEventListener("click",()=>setChartToggle(id,key)));
-refresh();setInterval(refresh,60000);setInterval(()=>loadProChart(true),60000);const resizeProChart=(chart,node)=>{if(!chart||!node)return;chart.applyOptions({width:Math.max(280,node.clientWidth||280),height:Math.max(120,node.clientHeight||120)});};window.addEventListener("resize",()=>{resizeProChart(proChart,$("chart"));if(rsiChart&&$("rsiPanel").style.display!=="none")resizeProChart(rsiChart,$("rsiChart"));if(macdChart&&$("macdPanel").style.display!=="none")resizeProChart(macdChart,$("macdChart"));});
+refresh();refreshLiveTick();liveTickTimer=setInterval(refreshLiveTick,5000);setInterval(refresh,60000);setInterval(()=>loadProChart(true),60000);const resizeProChart=(chart,node)=>{if(!chart||!node)return;chart.applyOptions({width:Math.max(280,node.clientWidth||280),height:Math.max(120,node.clientHeight||120)});};window.addEventListener("resize",()=>{resizeProChart(proChart,$("chart"));if(rsiChart&&$("rsiPanel").style.display!=="none")resizeProChart(rsiChart,$("rsiChart"));if(macdChart&&$("macdPanel").style.display!=="none")resizeProChart(macdChart,$("macdChart"));});
 
 </script></body></html>
