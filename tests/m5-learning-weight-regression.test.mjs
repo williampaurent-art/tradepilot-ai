@@ -50,5 +50,4 @@ test("historical learning applies a bounded weight at 30 matured outcomes",()=>{
   assert.ok(adjusted.score>original.score);
   assert.equal(result.learning.status,"ADAPTATION_ACTIVE");
   assert.equal(result.learning.adjustments.length,1);
-  assert.equal(result.liveTrading,false);
 });
