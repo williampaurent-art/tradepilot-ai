@@ -484,7 +484,7 @@ test("scheduled cron persists early momentum state even when no alert qualifies"
 
 test("health exposes a runtime fingerprint for the live quote impulse detector", () => {
   const health = workerSource.slice(workerSource.indexOf("async function handleHealth"), workerSource.indexOf("// Diagnostic des bougies"));
-  assert.match(health, /id: "live-impulse-radar-v1"/);
+  assert.match(health, /id: "btc-early-reversal-radar-v2"/);
   assert.match(health, /liveQuoteImpulse: true/);
   assert.match(health, /realOrderExecution: false/);
 });
@@ -582,7 +582,7 @@ test("multi-timeframe reversal precursors can warn before the dominant trend ful
 test("health and status expose the deployed BTC early-radar build and runtime state", () => {
   assert.match(workerSource, /id: "btc-early-reversal-radar-v2"/);
   assert.match(workerSource, /btcEarlyMomentum: true/);
-  assert.match(workerSource, /const btcEarlyMomentumRaw = await readKV\\(env, "btc_early_momentum_state"\\)/);
+  assert.match(workerSource, /const btcEarlyMomentumRaw = await readKV\(env, "btc_early_momentum_state"\)/);
   assert.match(workerSource, /btcEarlyMomentumCronRaw/);
   assert.match(workerSource, /btcEarlyMomentum,/);
   assert.match(workerSource, /btcEarlyMomentumCron,/);
