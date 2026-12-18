@@ -7102,6 +7102,38 @@ async function handleWorkerRequest(request, env) {
         return json(await readForecastPerformance(env, String(url.searchParams.get("symbol") || CONFIG.SYMBOL).toUpperCase()));
       }
 
+      if (path === "/api/market-vision/learning" && request.method === "GET") {
+        const symbol = String(url.searchParams.get("symbol") || CONFIG.SYMBOL).toUpperCase().replace("/", "");
+        if (!["XAUUSD","BTCUSD"].includes(symbol)) {
+          return json({ ok:false, error:"Instrument non pris en charge.", supported:["XAUUSD","BTCUSD"] }, 400);
+        }
+        const [profile, performance] = await Promise.all([
+          readForecastLearningProfile(env, symbol),
+          readForecastPerformance(env, symbol)
+        ]);
+        const active = (profile.agents || []).filter(agent => agent.eligible);
+        return json({
+          ok: profile.available === true && performance.available === true,
+          instrument: symbol,
+          generatedAt: new Date().toISOString(),
+          learning: {
+            status: !profile.available ? "MEMOIRE_INDISPONIBLE" : active.length ? "ADAPTATION_ACTIVE" : "COLLECTE_INSUFFISANTE",
+            minimumSamplesPerAgent: profile.minimumSamples || 30,
+            eligibleAgents: active.length,
+            totalAgentsTracked: (profile.agents || []).length,
+            agents: profile.agents || [],
+            method: profile.smoothing || null,
+            sampling: profile.sampling || null
+          },
+          outOfSample: performance.outOfSample || null,
+          horizons: performance.horizons || {},
+          learningStatus: performance.learningStatus || null,
+          warning: "Les pondérations modifient uniquement les scores heuristiques M5. Elles ne constituent pas des probabilités calibrées, ne garantissent aucun avantage et ne déclenchent aucun ordre réel.",
+          execution: "AUCUN ORDRE REEL",
+          liveTrading: false
+        });
+      }
+
       if (path === "/api/oracle/latest" && request.method === "GET") {
         return json(await readLatestOracleForecast(env.DB, String(url.searchParams.get("symbol") || CONFIG.SYMBOL).toUpperCase()));
       }
