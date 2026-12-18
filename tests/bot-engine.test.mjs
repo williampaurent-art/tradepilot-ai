@@ -620,3 +620,38 @@ test("learning diagnostics API exposes per-instrument adaptation and out-of-samp
   assert.ok(workerSource.includes('outOfSample: performance.outOfSample || null'));
   assert.ok(workerSource.includes('liveTrading: false'));
 });
+
+
+test("precursor-only reversal evidence cannot produce a 100/100 impulse alert", () => {
+  const result = detectEarlyMomentum(btcEarlySignal({
+    market: {
+      atrM1: 100, trendM1: "BAISSIER", trendM5: "BAISSIER", trendM15: "BAISSIER",
+      macdM1: { histogram: -12 }, rsiM1: 39,
+      adxM1: { adx: 27, plusDI: 9, minusDI: 31 },
+      volatility: "ACCELERATION",
+      liveImpulse: { available: false, direction: "NEUTRE" }
+    },
+    advancedIntelligence: {
+      anticipation: { direction: "BAISSIER", confluenceIndex: 65, leadingEvidence: ["a","b","c"] },
+      reversal: { details: [
+        { timeframe: "M1", active: true, invalidated: false, direction: "BAISSIER", stage: "PRECURSEUR" },
+        { timeframe: "M15", active: true, invalidated: false, direction: "BAISSIER", stage: "PRECURSEUR" }
+      ] }
+    }
+  }));
+  assert.equal(result.direction, "VENTE");
+  assert.equal(result.level, "PRE_ALERTE");
+  assert.ok(result.score <= 59);
+  assert.equal(result.hardImpulseConfirmation, false);
+  assert.equal(result.confidenceType, "CONFLUENCE_HEURISTIQUE_NON_PROBABILITE");
+  assert.ok(result.reasons.some(reason => reason.includes("Plafond de prudence")));
+  assert.equal(result.entryAllowed, false);
+});
+
+test("early momentum Telegram copy labels its score as heuristic confluence, not probability", async () => {
+  const { buildEarlyMomentumMessage } = await import("../src/early-momentum-alerts.js");
+  const message = buildEarlyMomentumMessage("XAUUSD", {
+    level: "PRE_ALERTE", direction: "VENTE", score: 59, reasons: []
+  }, { mid: 3672.69 });
+  assert.match(message, /Score de confluence \(pas une probabilité\) : 59\/100/);
+});
