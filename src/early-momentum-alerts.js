@@ -91,8 +91,8 @@ export function detectEarlyMomentum(signal, options = {}) {
     const reversalOverride = matchingReversals.length >= 2 ||
       matchingReversals.some(item => item.stage === "RETOURNEMENT_CONFIRME");
     const reversalStagePoints = {
-      PRECURSEUR: 10, REJET_A_SURVEILLER: 14,
-      RETOURNEMENT_EN_FORMATION: 22, RETOURNEMENT_CONFIRME: 32
+      PRECURSEUR: 12, REJET_A_SURVEILLER: 16,
+      RETOURNEMENT_EN_FORMATION: 28, RETOURNEMENT_CONFIRME: 36
     };
     for (const reversal of matchingReversals) {
       const weight = reversal.timeframe === "M15" ? 1.5 : reversal.timeframe === "M5" ? 1.25 : 1;
@@ -111,8 +111,8 @@ export function detectEarlyMomentum(signal, options = {}) {
       reasons.push("Retournement précoce concordant sur plusieurs unités courtes");
     }
     if (opposingReversals.length >= 2) {
-      score -= 25;
-      reasons.push("Conflit : plusieurs unités courtes signalent un retournement opposé (-25)");
+      score -= 40;
+      reasons.push("Conflit : plusieurs unités courtes signalent un retournement opposé (-40)");
     } else if (opposingReversals.length === 1) {
       score -= 12;
       reasons.push("Conflit : précurseur de retournement opposé (-12)");
