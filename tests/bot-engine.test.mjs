@@ -551,3 +551,29 @@ test("scheduled cron runs a separate BTC radar and isolates its Telegram cooldow
   assert.match(workerSource, /entryAllowed: false/);
   assert.match(workerSource, /execution: "AUCUN ORDRE REEL"/);
 });
+
+
+test("multi-timeframe reversal precursors can warn before the dominant trend fully flips", () => {
+  const result = detectEarlyMomentum(btcEarlySignal({
+    market: {
+      atrM1: 100, trendM1: "HAUSSIER", trendM5: "HAUSSIER", trendM15: "HAUSSIER",
+      macdM1: { histogram: 12 }, rsiM1: 62,
+      adxM1: { adx: 27, plusDI: 31, minusDI: 9 },
+      volatility: "STABLE",
+      liveImpulse: { available: false, direction: "NEUTRE" }
+    },
+    advancedIntelligence: {
+      anticipation: { direction: "HAUSSIER", confluenceIndex: 65 },
+      reversal: { details: [
+        { timeframe: "M1", active: true, invalidated: false, direction: "BAISSIER",
+          stage: "RETOURNEMENT_EN_FORMATION", trendExhaustion: true },
+        { timeframe: "M5", active: true, invalidated: false, direction: "BAISSIER",
+          stage: "RETOURNEMENT_EN_FORMATION", trendExhaustion: true }
+      ] }
+    }
+  }));
+  assert.equal(result.direction, "VENTE");
+  assert.equal(result.entryAllowed, false);
+  assert.ok(result.score >= 45);
+  assert.ok(result.reasons.some(reason => reason.includes("Précurseur de retournement")));
+});
