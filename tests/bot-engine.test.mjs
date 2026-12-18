@@ -577,3 +577,14 @@ test("multi-timeframe reversal precursors can warn before the dominant trend ful
   assert.ok(result.score >= 45);
   assert.ok(result.reasons.some(reason => reason.includes("Précurseur de retournement")));
 });
+
+
+test("health and status expose the deployed BTC early-radar build and runtime state", () => {
+  assert.match(workerSource, /id: "btc-early-reversal-radar-v2"/);
+  assert.match(workerSource, /btcEarlyMomentum: true/);
+  assert.match(workerSource, /const btcEarlyMomentumRaw = await readKV\\(env, "btc_early_momentum_state"\\)/);
+  assert.match(workerSource, /btcEarlyMomentumCronRaw/);
+  assert.match(workerSource, /btcEarlyMomentum,/);
+  assert.match(workerSource, /btcEarlyMomentumCron,/);
+  assert.match(workerSource, /realOrderExecution: false/);
+});
