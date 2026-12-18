@@ -5260,6 +5260,8 @@ async function handleStatus(env) {
   const alertRaw = await readKV(env, "last_alert");
   const customerBotCronRaw = await readKV(env, "customer_bot_cron");
   const oracleCronRaw = await readKV(env, "oracle_cron_status");
+  const btcEarlyMomentumRaw = await readKV(env, "btc_early_momentum_state");
+  const btcEarlyMomentumCronRaw = await readKV(env, "btc_early_momentum_cron");
 
   let cron = {
     status: "NOT_YET_EXECUTED",
@@ -5270,6 +5272,8 @@ async function handleStatus(env) {
   let lastAlert = null;
   let customerBotCron = null;
   let oracleCron = null;
+  let btcEarlyMomentum = null;
+  let btcEarlyMomentumCron = null;
 
   try {
     if (cronRaw) cron = JSON.parse(cronRaw);
@@ -5277,6 +5281,8 @@ async function handleStatus(env) {
     if (alertRaw) lastAlert = JSON.parse(alertRaw);
     if (customerBotCronRaw) customerBotCron = JSON.parse(customerBotCronRaw);
     if (oracleCronRaw) oracleCron = JSON.parse(oracleCronRaw);
+    if (btcEarlyMomentumRaw) btcEarlyMomentum = JSON.parse(btcEarlyMomentumRaw);
+    if (btcEarlyMomentumCronRaw) btcEarlyMomentumCron = JSON.parse(btcEarlyMomentumCronRaw);
   } catch {
     // Une donnee KV invalide ne bloque pas le diagnostic.
   }
@@ -5285,8 +5291,12 @@ async function handleStatus(env) {
     ok: true,
     service: CONFIG.SERVICE,
     build: {
-      id: "live-impulse-radar-v1",
-      features: { earlyMomentum: true, liveQuoteImpulse: true, realOrderExecution: false }
+      id: "btc-early-reversal-radar-v2",
+      features: {
+        earlyMomentum: true, liveQuoteImpulse: true,
+        btcEarlyMomentum: true, multiTimeframeReversal: true,
+        realOrderExecution: false
+      }
     },
     kvConfigured: Boolean(env.TP_STATE),
     telegramConfigured: telegramConfigured(env),
@@ -5297,6 +5307,8 @@ async function handleStatus(env) {
     lastAlert,
     customerBotCron,
     oracleCron,
+    btcEarlyMomentum,
+    btcEarlyMomentumCron,
     timestamp: new Date().toISOString()
   });
 }
@@ -6443,10 +6455,12 @@ async function handlePublicConfig(env) {
 async function handleHealth(env) {
   return json({
     build: {
-      id: "live-impulse-radar-v1",
+      id: "btc-early-reversal-radar-v2",
       features: {
         earlyMomentum: true,
         liveQuoteImpulse: true,
+        btcEarlyMomentum: true,
+        multiTimeframeReversal: true,
         realOrderExecution: false
       }
     },
