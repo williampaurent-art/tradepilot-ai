@@ -3357,7 +3357,10 @@ async function runCryptoEarlyMomentumRadar(env) {
   const signal = {
     ok: true, instrument: "BTCUSD", signal: "ATTENDRE",
     market, liveQuote: quote, dataQuality: quality,
-    advancedIntelligence: { anticipation, alignment: { higherTimeframeBias: "NEUTRE" } }
+    advancedIntelligence: {
+      anticipation, reversal: analyzeReversalMultiTimeframe(results, true),
+      alignment: { higherTimeframeBias: "NEUTRE" }
+    }
   };
   const detection = detectEarlyMomentum(signal);
   const state = {
