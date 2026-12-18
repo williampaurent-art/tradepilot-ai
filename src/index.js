@@ -3303,9 +3303,109 @@ function applyUltraPrecisionPolicy(signal) {
   return signal;
 }
 
+async function runCryptoEarlyMomentumRadar(env) {
+  const timeframes = ["M1", "M5", "M15"];
+  const results = await Promise.all(timeframes.map(async timeframe => {
+    try {
+      const bars = await fetchCryptoCandles(timeframe, 250);
+      return { timeframe, ok: true, analysis: buildDashboardFrame(timeframe, bars), bars };
+    } catch (error) {
+      return { timeframe, ok: false, error: String(error?.message || error) };
+    }
+  }));
+  let quote = null;
+  try { quote = await fetchCryptoQuote(); }
+  catch (error) {
+    const unavailable = { ok: false, instrument: "BTCUSD", level: "NONE", direction: "NEUTRE",
+      score: 0, notificationSent: false, reason: String(error?.message || error),
+      execution: "AUCUN ORDRE REEL", entryAllowed: false, generatedAt: new Date().toISOString() };
+    await writeKV(env, "btc_early_momentum_state", unavailable, 7 * 86400);
+    return unavailable;
+  }
+  const byTf = new Map(results.filter(item => item.ok).map(item => [item.timeframe, item]));
+  const m1 = byTf.get("M1"), m5 = byTf.get("M5"), m15 = byTf.get("M15");
+  const quality = Object.fromEntries(results.map(item => [
+    item.timeframe, item.ok ? item.analysis.dataQuality : { ok: false, reason: item.error }
+  ]));
+  if (!m1 || !m5 || !m15) {
+    const unavailable = { ok: false, instrument: "BTCUSD", level: "NONE", direction: "NEUTRE",
+      score: 0, notificationSent: false, reason: "Couverture M1/M5/M15 incomplète.",
+      dataQuality: quality, execution: "AUCUN ORDRE REEL", entryAllowed: false,
+      generatedAt: new Date().toISOString() };
+    await writeKV(env, "btc_early_momentum_state", unavailable, 7 * 86400);
+    return unavailable;
+  }
+  const market = {
+    atrM1: m1.analysis.indicators.atr14,
+    trendM1: m1.analysis.trend.direction,
+    trendM5: m5.analysis.trend.direction,
+    trendM15: m15.analysis.trend.direction,
+    marketPhase: m1.analysis.regime.phase,
+    breakoutRetest: {
+      brokeUp: m1.analysis.regime.breakoutUp === true || m5.analysis.regime.breakoutUp === true,
+      brokeDown: m1.analysis.regime.breakoutDown === true || m5.analysis.regime.breakoutDown === true
+    },
+    macdM1: m1.analysis.indicators.macd,
+    rsiM1: m1.analysis.indicators.rsi14,
+    adxM1: { adx: m1.analysis.indicators.adx14,
+      plusDI: m1.analysis.indicators.plusDI, minusDI: m1.analysis.indicators.minusDI },
+    volatility: m1.analysis.volatility.status
+  };
+  market.liveImpulse = measureLiveQuoteImpulse(m1.bars, quote, market.atrM1);
+  const calendar = { riskLevel: "UNKNOWN", stale: true };
+  const anticipation = analyzeMarketAnticipation(results, true, calendar);
+  const signal = {
+    ok: true, instrument: "BTCUSD", signal: "ATTENDRE",
+    market, liveQuote: quote, dataQuality: quality,
+    advancedIntelligence: { anticipation, alignment: { higherTimeframeBias: "NEUTRE" } }
+  };
+  const detection = detectEarlyMomentum(signal);
+  const state = {
+    ok: true, instrument: "BTCUSD", level: detection.level,
+    direction: detection.direction, score: detection.score,
+    reasons: detection.reasons, liveImpulse: market.liveImpulse,
+    quote: { mid: quote.mid, quoteAgeSeconds: quote.quoteAgeSeconds, source: quote.source },
+    dataQuality: quality, entryAllowed: false,
+    execution: "AUCUN ORDRE REEL", generatedAt: new Date().toISOString(),
+    notificationSent: false
+  };
+  if (detection.level !== "NONE") {
+    const key = "early_momentum_BTCUSD_" + detection.level + "_" + detection.direction;
+    let previous = null;
+    try { previous = JSON.parse(await readKV(env, key) || "null"); } catch {}
+    const cooldown = detection.level === "IMPULSION" ? 5 * 60 * 1000 : 10 * 60 * 1000;
+    const recent = Number.isFinite(Number(previous?.time)) && Date.now() - Number(previous.time) < cooldown;
+    if (!recent) {
+      try {
+        await sendTelegram(env, buildEarlyMomentumMessage("BTC/USD", detection, quote));
+        await writeKV(env, key, { time: Date.now(), score: detection.score }, 86400);
+        state.notificationSent = true;
+      } catch (error) {
+        state.notificationError = String(error?.message || error);
+      }
+    } else state.cooldownActive = true;
+  }
+  await writeKV(env, "btc_early_momentum_state", state, 7 * 86400);
+  return state;
+}
+
 async function scheduledCheck(env) {
   await saveCronStatus(env, "RUNNING");
   let oracleCron = { ok: false, status: "NOT_RUN" };
+  let btcEarlyMomentum = { ok: false, level: "NONE", reason: "NOT_RUN" };
+  try {
+    btcEarlyMomentum = await runCryptoEarlyMomentumRadar(env);
+  } catch (error) {
+    btcEarlyMomentum = { ok: false, instrument: "BTCUSD", level: "NONE",
+      reason: String(error?.message || error), execution: "AUCUN ORDRE REEL",
+      entryAllowed: false, generatedAt: new Date().toISOString() };
+    await writeKV(env, "btc_early_momentum_state", btcEarlyMomentum, 7 * 86400);
+  }
+  await writeKV(env, "btc_early_momentum_cron", {
+    ok: btcEarlyMomentum.ok === true, level: btcEarlyMomentum.level || "NONE",
+    notificationSent: btcEarlyMomentum.notificationSent === true,
+    reason: btcEarlyMomentum.reason || null, generatedAt: btcEarlyMomentum.generatedAt
+  }, 7 * 86400);
   try {
     // Reuse the production dashboard analysis pipeline so the Oracle runs from
     // the same validated multi-timeframe data as the interactive dashboard.

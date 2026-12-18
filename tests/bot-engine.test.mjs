@@ -488,3 +488,66 @@ test("health exposes a runtime fingerprint for the live quote impulse detector",
   assert.match(health, /liveQuoteImpulse: true/);
   assert.match(health, /realOrderExecution: false/);
 });
+
+import { detectEarlyMomentum, measureLiveQuoteImpulse } from "../src/early-momentum-alerts.js";
+
+function btcEarlySignal(overrides = {}) {
+  return {
+    ok: true, instrument: "BTCUSD",
+    market: {
+      atrM1: 100, trendM1: "BAISSIER", trendM5: "BAISSIER", trendM15: "BAISSIER",
+      macdM1: { histogram: -12 }, rsiM1: 39,
+      adxM1: { adx: 27, plusDI: 9, minusDI: 31 },
+      volatility: "ACCELERATION",
+      liveImpulse: { available: true, direction: "BAISSIER", atrMultiple: 1.1 }
+    },
+    liveQuote: { mid: 64000, spread: 2, quoteAgeSeconds: 2 },
+    dataQuality: { M1: { ok: true }, M5: { ok: true }, M15: { ok: true } },
+    advancedIntelligence: { anticipation: { direction: "BAISSIER", confluenceIndex: 65 } },
+    ...overrides
+  };
+}
+
+test("BTC bearish early radar detects aligned pressure without authorizing entry", () => {
+  const result = detectEarlyMomentum(btcEarlySignal());
+  assert.equal(result.direction, "VENTE");
+  assert.ok(["PRE_ALERTE", "IMPULSION"].includes(result.level));
+  assert.equal(result.entryAllowed, false);
+  assert.ok(result.score >= 45);
+});
+
+test("early radar fails closed when BTC quote is stale or data quality is invalid", () => {
+  const stale = detectEarlyMomentum(btcEarlySignal({
+    liveQuote: { mid: 64000, spread: 2, quoteAgeSeconds: 90 }
+  }));
+  assert.equal(stale.level, "NONE");
+  const invalid = detectEarlyMomentum(btcEarlySignal({
+    dataQuality: { M1: { ok: false }, M5: { ok: true } }
+  }));
+  assert.equal(invalid.level, "NONE");
+});
+
+test("live impulse uses a fresh completed M1 anchor and ATR normalization", () => {
+  const now = Date.now();
+  const impulse = measureLiveQuoteImpulse(
+    [{ time: now - 60_000, close: 64000 }],
+    { mid: 64120, quoteAgeSeconds: 2 }, 100, now
+  );
+  assert.equal(impulse.available, true);
+  assert.equal(impulse.direction, "HAUSSIER");
+  assert.equal(impulse.atrMultiple, 1.2);
+  const staleAnchor = measureLiveQuoteImpulse(
+    [{ time: now - 300_000, close: 64000 }],
+    { mid: 64120, quoteAgeSeconds: 2 }, 100, now
+  );
+  assert.equal(staleAnchor.available, false);
+});
+
+test("scheduled cron runs a separate BTC radar and isolates its Telegram cooldown", () => {
+  assert.match(workerSource, /async function runCryptoEarlyMomentumRadar\(env\)/);
+  assert.match(workerSource, /runCryptoEarlyMomentumRadar\(env\)/);
+  assert.match(workerSource, /early_momentum_BTCUSD_/);
+  assert.match(workerSource, /buildEarlyMomentumMessage\("BTC\/USD"/);
+  assert.match(workerSource, /entryAllowed: false/);
+  assert.match(workerSource, /execution: "AUCUN ORDRE REEL"/);
+});
