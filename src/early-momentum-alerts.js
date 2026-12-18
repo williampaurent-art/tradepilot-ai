@@ -71,6 +71,13 @@ export function detectEarlyMomentum(signal, options = {}) {
   const anticipationVolatility = anticipation.volatility || {};
   const liveImpulse = market.liveImpulse || {};
   const liveImpulseMultiple = Number(liveImpulse.atrMultiple);
+  const reversalDetails = Array.isArray(signal?.advancedIntelligence?.reversal?.details)
+    ? signal.advancedIntelligence.reversal.details : [];
+  const activeReversals = reversalDetails.filter(item =>
+    ["M1", "M5", "M15"].includes(item.timeframe) &&
+    item.active === true && item.invalidated !== true &&
+    ["HAUSSIER", "BAISSIER"].includes(item.direction)
+  );
   const candidates = [];
 
   for (const direction of ["HAUSSIER", "BAISSIER"]) {
@@ -79,6 +86,37 @@ export function detectEarlyMomentum(signal, options = {}) {
     let score = 0;
     const reasons = [];
     const aligned = value => value === direction;
+    const matchingReversals = activeReversals.filter(item => item.direction === direction);
+    const opposingReversals = activeReversals.filter(item => item.direction !== direction);
+    const reversalOverride = matchingReversals.length >= 2 ||
+      matchingReversals.some(item => item.stage === "RETOURNEMENT_CONFIRME");
+    const reversalStagePoints = {
+      PRECURSEUR: 10, REJET_A_SURVEILLER: 14,
+      RETOURNEMENT_EN_FORMATION: 22, RETOURNEMENT_CONFIRME: 32
+    };
+    for (const reversal of matchingReversals) {
+      const weight = reversal.timeframe === "M15" ? 1.5 : reversal.timeframe === "M5" ? 1.25 : 1;
+      const points = Math.round((reversalStagePoints[reversal.stage] || 0) * weight) +
+        (reversal.trendExhaustion === true ? 8 : 0) +
+        (reversal.alignedSweep === true ? 8 : 0) +
+        (reversal.structureBreakConfirmed === true ? 8 : 0);
+      if (points > 0) {
+        score += points;
+        reasons.push("Précurseur de retournement " + direction.toLowerCase() +
+          " sur " + reversal.timeframe + " (" + reversal.stage + ")");
+      }
+    }
+    if (matchingReversals.length >= 2) {
+      score += 12;
+      reasons.push("Retournement précoce concordant sur plusieurs unités courtes");
+    }
+    if (opposingReversals.length >= 2) {
+      score -= 25;
+      reasons.push("Conflit : plusieurs unités courtes signalent un retournement opposé (-25)");
+    } else if (opposingReversals.length === 1) {
+      score -= 12;
+      reasons.push("Conflit : précurseur de retournement opposé (-12)");
+    }
 
     if (aligned(trends.M1) && aligned(trends.M5)) {
       score += 25;
@@ -151,14 +189,17 @@ export function detectEarlyMomentum(signal, options = {}) {
       score -= points;
       reasons.push("Conflit : " + reason + " (-" + points + ")");
     };
-    if (trends.M1 && trends.M1 !== "NEUTRE" && !aligned(trends.M1)) penalty(8, "tendance M1 opposée");
-    if (trends.M5 && trends.M5 !== "NEUTRE" && !aligned(trends.M5)) penalty(14, "tendance M5 opposée");
-    if (trends.M15 && trends.M15 !== "NEUTRE" && !aligned(trends.M15)) penalty(10, "contexte M15 opposé");
-    if (finite(macd) && (bullish ? macd < 0 : macd > 0)) penalty(8, "MACD opposé");
-    if (finite(rsi) && (bullish ? rsi <= 48 : rsi >= 52)) penalty(8, "RSI orienté dans le sens contraire");
-    if (finite(adx) && adx >= 18 && finite(plusDI) && finite(minusDI) &&
+    if (trends.M1 && trends.M1 !== "NEUTRE" && !aligned(trends.M1) &&
+        !matchingReversals.some(item => item.timeframe === "M1")) penalty(8, "tendance M1 opposée");
+    if (trends.M5 && trends.M5 !== "NEUTRE" && !aligned(trends.M5) &&
+        !matchingReversals.some(item => item.timeframe === "M5")) penalty(14, "tendance M5 opposée");
+    if (trends.M15 && trends.M15 !== "NEUTRE" && !aligned(trends.M15) &&
+        !matchingReversals.some(item => item.timeframe === "M15")) penalty(10, "contexte M15 opposé");
+    if (!reversalOverride && finite(macd) && (bullish ? macd < 0 : macd > 0)) penalty(8, "MACD opposé");
+    if (!reversalOverride && finite(rsi) && (bullish ? rsi <= 48 : rsi >= 52)) penalty(8, "RSI orienté dans le sens contraire");
+    if (!reversalOverride && finite(adx) && adx >= 18 && finite(plusDI) && finite(minusDI) &&
         (bullish ? minusDI > plusDI : plusDI > minusDI)) penalty(15, "pression DMI opposée");
-    if (["HAUSSIER", "BAISSIER"].includes(anticipationDirection) && anticipationDirection !== direction) {
+    if (!reversalOverride && ["HAUSSIER", "BAISSIER"].includes(anticipationDirection) && anticipationDirection !== direction) {
       penalty(12, "anticipation multi-indices opposée");
     }
     const higherBias = String(signal?.advancedIntelligence?.alignment?.higherTimeframeBias || "");
