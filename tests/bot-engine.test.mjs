@@ -177,7 +177,7 @@ test("cloud bot lifecycle endpoints are workspace-scoped and read-only for execu
   assert.match(workerSource, /handleDeleteBot/);
   assert.match(workerSource, /handleAnalyzeStoredBot/);
   assert.match(workerSource, /processActiveCustomerBots/);
-  assert.match(workerSource, /customerBotExecution = await processActiveCustomerBots/);
+  assert.match(workerSource, /customerBotsBackground = processActiveCustomerBots/);
   assert.match(workerSource, /last_evaluated_at/);
   assert.match(workerSource, /LIMIT 20/);
   assert.match(workerSource, /WHERE id = \? AND workspace_id = \?/);
@@ -591,7 +591,7 @@ test("health and status expose the deployed BTC early-radar build and runtime st
 
 
 test("Gold and BTC market analysis start independently in the same cron cycle", () => {
-  const cronStart = workerSource.indexOf("async function scheduledCheck(env)");
+  const cronStart = workerSource.indexOf("async function scheduledCheck(env, ctx)");
   const cronEnd = workerSource.indexOf("\n\nfunction findSwingPoints", cronStart);
   const cron = workerSource.slice(cronStart, cronEnd > cronStart ? cronEnd : undefined);
   const btcStart = cron.indexOf("const btcEarlyMomentumPromise = runCryptoEarlyMomentumRadar(env)");
