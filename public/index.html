@@ -621,7 +621,7 @@ body.btc-mode main > section:not(#fast-cockpit):not(#bot-builder-entry):not(#mar
   <div class="ops-item"><span class="ops-label">Exécution réelle</span><strong class="up">DÉSACTIVÉE</strong><small>Aucun ordre transmis au broker</small></div>
  </div>
  <div class="ops-columns">
-  <div class="ops-block"><div class="eyebrow">Dernière décision du moteur</div><div id="opsLastSignal" class="ops-main">En attente du statut serveur…</div><div id="opsSignalMeta" class="hint">Les données seront chargées depuis /status.</div><div id="opsEarlyMomentum" class="hint" style="margin-top:8px">Aucune pré-alerte ou impulsion détectée pour le moment.</div></div>
+  <div class="ops-block"><div class="eyebrow">Dernière décision du moteur</div><div id="opsLastSignal" class="ops-main">En attente du statut serveur…</div><div id="opsSignalMeta" class="hint">Les données seront chargées depuis /status.</div><div id="opsEarlyMomentum" class="hint" style="margin-top:8px">Radar Gold : état en attente.</div><div id="opsBtcEarlyMomentum" class="hint" style="margin-top:8px;border-top:1px solid var(--line);padding-top:8px">Radar BTC/USD : état en attente.</div></div>
   <div class="ops-block"><div class="eyebrow">Dernière notification Telegram</div><div id="opsLastAlert" class="ops-main">Aucune donnée disponible</div><div id="opsAlertMeta" class="hint">Historique de notification du serveur.</div></div>
  </div>
  <div class="ops-stats"><span>Échantillons suivis <strong id="opsSamples">—</strong></span><span>En observation <strong id="opsPending">—</strong></span><span>Résultats résolus <strong id="opsResolved">—</strong></span><span>Expirés <strong id="opsTimeouts">—</strong></span></div>
@@ -1262,7 +1262,7 @@ async function refreshOperations(){
   if(!healthRes.ok||health?.ok!==true)throw new Error(health?.error||"Le Worker ne confirme pas son état.");
   if(!statusRes.ok||status?.ok!==true)throw new Error(status?.error||"Le statut du robot est indisponible.");
   opsSet("opsWorker","EN LIGNE · "+(health.service||"TradePilot"),"ops-good");
-  $("opsWorkerMeta").textContent="KV "+(health.kvConfigured?"configuré":"indisponible")+" · IA "+(health.aiConfigured?"configurée":"non configurée");
+  $("opsWorkerMeta").textContent="KV "+(health.kvConfigured?"configuré":"indisponible")+" · IA "+(health.aiConfigured?"configurée":"non configurée")+" · moteur "+(health.build?.id||"version non identifiée");
   opsSet("opsTelegram",health.telegramConfigured?"CONFIGURÉ":"NON CONFIGURÉ",health.telegramConfigured?"ops-good":"ops-warn");
   $("opsTelegramMeta").textContent="Configuration du bot Telegram côté serveur";
   const cron=status.cron||{};
@@ -1287,6 +1287,26 @@ async function refreshOperations(){
       const freshness=Number.isFinite(quoteAge)&&quoteAge>=0?" · cotation "+quoteAge+" s":"";
       const headline=early.level!=="NONE"?label+" "+side+" · "+early.score+"/100"+delivery+" · observation uniquement, pas une entrée.":label;
       earlyEl.textContent=headline+(reasons?" — "+reasons:"")+freshness;
+    }
+  }
+  const btcEarly=status.btcEarlyMomentum||null;
+  const btcEarlyEl=$("opsBtcEarlyMomentum");
+  if(btcEarlyEl){
+    const btcBuild=health.build?.features?.btcEarlyMomentum===true;
+    if(!btcBuild){
+      btcEarlyEl.textContent="Radar BTC/USD : version du Worker non actualisée ; déploiement à confirmer.";
+    }else if(!btcEarly){
+      btcEarlyEl.textContent="Radar BTC/USD : en attente du premier cycle planifié.";
+    }else{
+      const btcLabel=btcEarly.level==="IMPULSION"?"IMPULSION DÉTECTÉE":btcEarly.level==="PRE_ALERTE"?"PRÉ-ALERTE":"Aucune détection précoce";
+      const btcSide=btcEarly.direction==="ACHAT"?"HAUSSIÈRE":btcEarly.direction==="VENTE"?"BAISSIÈRE":"";
+      const btcDelivery=btcEarly.notificationSent===true?" · Telegram envoyé":btcEarly.cooldownActive===true?" · anti-doublon actif":btcEarly.notificationError?" · échec Telegram":"";
+      const btcReasons=Array.isArray(btcEarly.reasons)?btcEarly.reasons.slice(0,2).join(" · "):"";
+      const btcAge=Number(btcEarly.quote?.quoteAgeSeconds);
+      const btcFreshness=Number.isFinite(btcAge)&&btcAge>=0?" · cotation "+btcAge+" s":"";
+      const btcHeadline=btcEarly.ok===false?"Radar BTC/USD indisponible : "+(btcEarly.reason||"données non validées") :
+        "Radar BTC/USD : "+btcLabel+(btcSide?" "+btcSide:"")+(btcEarly.level!=="NONE"?" · "+btcEarly.score+"/100":"")+btcDelivery+" · observation uniquement.";
+      btcEarlyEl.textContent=btcHeadline+(btcReasons?" — "+btcReasons:"")+btcFreshness+" · "+opsDate(btcEarly.generatedAt);
     }
   }
   const alert=status.lastAlert||null;
