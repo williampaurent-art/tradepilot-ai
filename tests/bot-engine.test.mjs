@@ -588,3 +588,25 @@ test("health and status expose the deployed BTC early-radar build and runtime st
   assert.match(workerSource, /btcEarlyMomentumCron,/);
   assert.match(workerSource, /realOrderExecution: false/);
 });
+
+
+test("Gold and BTC market analysis start independently in the same cron cycle", () => {
+  const cronStart = workerSource.indexOf("async function scheduledCheck(env)");
+  const cronEnd = workerSource.indexOf("\\n\\nfunction findSwingPoints", cronStart);
+  const cron = workerSource.slice(cronStart, cronEnd > cronStart ? cronEnd : undefined);
+  const btcStart = cron.indexOf("const btcEarlyMomentumPromise = runCryptoEarlyMomentumRadar(env)");
+  const goldStart = cron.indexOf("const goldSignalPromise = getSignal(settings, env, true)");
+  assert.ok(btcStart >= 0 && goldStart >= 0);
+  assert.ok(Math.abs(btcStart - goldStart) < 1200,
+    "BTC and Gold analyses should both be started near the beginning of the cron");
+  assert.match(cron, /const goldAnalysis = await goldSignalPromise/);
+  assert.match(cron, /goldAnalysisDurationMs/);
+});
+
+test("Telegram delivery telemetry records API acceptance and request latency", () => {
+  assert.match(workerSource, /const requestStartedAt = Date\\.now\\(\\)/);
+  assert.match(workerSource, /requestDurationMs: responseReceivedAt - requestStartedAt/);
+  assert.match(workerSource, /telegramMessageId: result\\.result\\?\\.message_id/);
+  assert.match(workerSource, /Alerte Telegram acceptee par l'API/);
+  assert.match(workerSource, /AbortSignal\\.timeout\\(10_000\\)/);
+});
