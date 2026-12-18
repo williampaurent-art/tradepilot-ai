@@ -592,7 +592,7 @@ test("health and status expose the deployed BTC early-radar build and runtime st
 
 test("Gold and BTC market analysis start independently in the same cron cycle", () => {
   const cronStart = workerSource.indexOf("async function scheduledCheck(env)");
-  const cronEnd = workerSource.indexOf("\\n\\nfunction findSwingPoints", cronStart);
+  const cronEnd = workerSource.indexOf("\n\nfunction findSwingPoints", cronStart);
   const cron = workerSource.slice(cronStart, cronEnd > cronStart ? cronEnd : undefined);
   const btcStart = cron.indexOf("const btcEarlyMomentumPromise = runCryptoEarlyMomentumRadar(env)");
   const goldStart = cron.indexOf("const goldSignalPromise = getSignal(settings, env, true)");
