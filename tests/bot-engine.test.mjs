@@ -604,9 +604,9 @@ test("Gold and BTC market analysis start independently in the same cron cycle", 
 });
 
 test("Telegram delivery telemetry records API acceptance and request latency", () => {
-  assert.match(workerSource, /const requestStartedAt = Date\\.now\\(\\)/);
-  assert.match(workerSource, /requestDurationMs: responseReceivedAt - requestStartedAt/);
-  assert.match(workerSource, /telegramMessageId: result\\.result\\?\\.message_id/);
-  assert.match(workerSource, /Alerte Telegram acceptee par l'API/);
-  assert.match(workerSource, /AbortSignal\\.timeout\\(10_000\\)/);
+  assert.ok(workerSource.includes("const requestStartedAt = Date.now()"));
+  assert.ok(workerSource.includes("requestDurationMs: responseReceivedAt - requestStartedAt"));
+  assert.ok(workerSource.includes("telegramMessageId: result.result?.message_id"));
+  assert.ok(workerSource.includes("Alerte Telegram acceptee par l'API"));
+  assert.ok(workerSource.includes("AbortSignal.timeout(10_000)"));
 });
