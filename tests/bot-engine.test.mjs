@@ -544,10 +544,10 @@ test("live impulse uses a fresh completed M1 anchor and ATR normalization", () =
 });
 
 test("scheduled cron runs a separate BTC radar and isolates its Telegram cooldown", () => {
-  assert.match(workerSource, /async function runCryptoEarlyMomentumRadar\\(env\\)/);
-  assert.match(workerSource, /runCryptoEarlyMomentumRadar\\(env\\)/);
+  assert.match(workerSource, /async function runCryptoEarlyMomentumRadar\(env\)/);
+  assert.match(workerSource, /runCryptoEarlyMomentumRadar\(env\)/);
   assert.match(workerSource, /early_momentum_BTCUSD_/);
-  assert.match(workerSource, /buildEarlyMomentumMessage\\("BTC\\/USD"/);
+  assert.match(workerSource, /buildEarlyMomentumMessage\("BTC\/USD"/);
   assert.match(workerSource, /entryAllowed: false/);
   assert.match(workerSource, /execution: "AUCUN ORDRE REEL"/);
 });
