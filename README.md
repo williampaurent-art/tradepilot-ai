@@ -106,11 +106,12 @@ Le Cron `*/3 * * * *` est déjà déclaré dans `wrangler.toml`.
 ## Activation du SaaS
 
 Avant d'ouvrir les inscriptions :
-1. Dans GitHub → Settings → Secrets and variables → Actions, créer les secrets `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` et `SUPABASE_PUBLISHABLE_KEY`. Le jeton Cloudflare doit pouvoir gérer Workers et D1 ; la clé Supabase doit être la clé publishable du projet correspondant à `SUPABASE_URL`.
-2. Le workflow `.github/workflows/deploy-worker.yml` exécute les tests, applique les migrations D1 puis déploie le Worker à chaque modification pertinente sur `main`. Si les secrets manquent, il saute le déploiement sans modifier la production.
-3. Vérifier `GET /health`, `GET /api/public-config`, puis tester inscription, connexion, création, activation, analyse, historique et suppression avec deux comptes distincts.
-4. Vérifier que chaque compte ne voit que les bots de son propre espace.
-5. Garder les ordres réels désactivés.
+1. Le Worker de production est déployé via **Cloudflare Workers Builds**, relié au dépôt GitHub et à la branche `main`. Les changements fusionnés sur `main` déclenchent ce mécanisme intégré.
+2. Les workflows GitHub Actions du dépôt servent aux contrôles de syntaxe et aux tests ; ils ne pilotent pas le déploiement Cloudflare.
+3. Aucun `CLOUDFLARE_API_TOKEN` ni `CLOUDFLARE_ACCOUNT_ID` n'est requis dans les secrets GitHub Actions pour ce mécanisme token-free.
+4. Conserver `keep_vars = true` dans `wrangler.toml` afin de préserver les variables configurées dans le tableau de bord Cloudflare.
+5. Vérifier `GET /health`, `GET /status` et `GET /api/public-config`, puis tester inscription, connexion, création, activation, analyse, historique et suppression avec deux comptes distincts.
+6. Vérifier que chaque compte ne voit que les bots de son propre espace et garder les ordres réels désactivés.
 
 Les bots actifs sont évalués par le Cron toutes les trois minutes, par lots tournants de 20 bots maximum pour préserver les limites CPU du Worker gratuit. Les signaux confirmés sont enregistrés dans D1, par espace. Les signaux propres aux clients ne sont pas envoyés au canal Telegram global.
 
