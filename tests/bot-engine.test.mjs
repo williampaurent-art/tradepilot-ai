@@ -610,3 +610,13 @@ test("Telegram delivery telemetry records API acceptance and request latency", (
   assert.ok(workerSource.includes("Alerte Telegram acceptee par l'API"));
   assert.ok(workerSource.includes("AbortSignal.timeout(10_000)"));
 });
+
+
+test("learning diagnostics API exposes per-instrument adaptation and out-of-sample validation", () => {
+  assert.ok(workerSource.includes('/api/market-vision/learning'));
+  assert.ok(workerSource.includes('readForecastLearningProfile(env, symbol)'));
+  assert.ok(workerSource.includes('readForecastPerformance(env, symbol)'));
+  assert.ok(workerSource.includes('eligibleAgents: active.length'));
+  assert.ok(workerSource.includes('outOfSample: performance.outOfSample || null'));
+  assert.ok(workerSource.includes('liveTrading: false'));
+});
