@@ -211,7 +211,29 @@ export function detectEarlyMomentum(signal, options = {}) {
       penalty(25, "déplacement du prix live opposé");
     }
 
-    if (score >= 45) candidates.push({ level: score >= 65 ? "IMPULSION" : "PRE_ALERTE", direction: side, score: Math.min(100, score), reasons });
+    // A precursor is an early warning, not proof of an impulse. Require an
+    // objective live displacement, a directional breakout, or a confirmed
+    // structural reversal before allowing the IMPULSION label / high score.
+    const hardImpulseConfirmation =
+      (liveImpulse.available === true && liveImpulse.direction === direction &&
+        finite(liveImpulseMultiple) && liveImpulseMultiple >= 0.75) ||
+      breakDirection ||
+      matchingReversals.some(item =>
+        item.stage === "RETOURNEMENT_CONFIRME" || item.structureBreakConfirmed === true
+      );
+    const precursorOnly = matchingReversals.length > 0 &&
+      matchingReversals.every(item => item.stage === "PRECURSEUR" || !item.stage);
+    if (!hardImpulseConfirmation && (precursorOnly || matchingReversals.length > 0)) {
+      score = Math.min(score, 59);
+      reasons.push("Plafond de prudence : précurseurs seuls, impulsion non confirmée");
+    }
+
+    if (score >= 45) candidates.push({
+      level: score >= 65 && hardImpulseConfirmation ? "IMPULSION" : "PRE_ALERTE",
+      direction: side, score: Math.min(100, score), reasons,
+      confidenceType: "CONFLUENCE_HEURISTIQUE_NON_PROBABILITE",
+      hardImpulseConfirmation
+    });
   }
 
   candidates.sort((a, b) => b.score - a.score);
@@ -232,7 +254,7 @@ export function buildEarlyMomentumMessage(symbol, detection, quote) {
   return [
     "TRADEPILOT — " + (symbol || "XAUUSD"),
     heading + " — " + direction,
-    "Score de détection : " + detection.score + "/100",
+    "Score de confluence (pas une probabilité) : " + detection.score + "/100",
     "Prix de référence : " + price,
     ...(detection.reasons || []).slice(0, 4).map(reason => "• " + reason),
     "Surveillance uniquement : ce message n'est PAS un signal d'entrée. Attendre la confirmation TradePilot/MT5."
