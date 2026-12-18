@@ -2239,6 +2239,7 @@ function telegramConfigured(env) {
 }
 
 async function sendTelegram(env, textMessage) {
+  const requestStartedAt = Date.now();
   if (!telegramConfigured(env)) {
     throw new Error("Configuration Telegram absente.");
   }
@@ -2263,14 +2264,30 @@ async function sendTelegram(env, textMessage) {
   });
 
   const result = await response.json();
+  const responseReceivedAt = Date.now();
 
   if (!response.ok || !result.ok) {
-    throw new Error(
-      result.description || `Telegram HTTP ${response.status}`
-    );
+    const error = new Error(result.description || `Telegram HTTP ${response.status}`);
+    error.delivery = {
+      accepted: false, httpStatus: response.status,
+      requestDurationMs: responseReceivedAt - requestStartedAt,
+      requestStartedAt: new Date(requestStartedAt).toISOString(),
+      responseReceivedAt: new Date(responseReceivedAt).toISOString()
+    };
+    throw error;
   }
 
-  return result;
+  return {
+    ...result,
+    delivery: {
+      accepted: true,
+      httpStatus: response.status,
+      requestDurationMs: responseReceivedAt - requestStartedAt,
+      requestStartedAt: new Date(requestStartedAt).toISOString(),
+      responseReceivedAt: new Date(responseReceivedAt).toISOString(),
+      telegramMessageId: result.result?.message_id ?? null
+    }
+  };
 }
 
 function buildAlertMessage(signal) {
@@ -3393,21 +3410,42 @@ async function runCryptoEarlyMomentumRadar(env) {
 }
 
 async function scheduledCheck(env) {
-  await saveCronStatus(env, "RUNNING");
-  let oracleCron = { ok: false, status: "NOT_RUN" };
-  let btcEarlyMomentum = { ok: false, level: "NONE", reason: "NOT_RUN" };
-  try {
-    btcEarlyMomentum = await runCryptoEarlyMomentumRadar(env);
-  } catch (error) {
-    btcEarlyMomentum = { ok: false, instrument: "BTCUSD", level: "NONE",
+  const cycleStartedAt = Date.now();
+  await saveCronStatus(env, "RUNNING", {
+    cycleStartedAt: new Date(cycleStartedAt).toISOString(),
+    cycleStartedAtMs: cycleStartedAt
+  });
+  const settings = {
+    capital: CONFIG.CAPITAL,
+    target: CONFIG.TARGET,
+    stop: CONFIG.STOP,
+    minScore: ULTRA_PRECISION_POLICY.minimumScore,
+    lots: CONFIG.LOTS_PER_1000
+  };
+
+  // Start independent market analyses together so Gold does not wait for BTC.
+  const btcEarlyMomentumPromise = runCryptoEarlyMomentumRadar(env).catch(async error => {
+    const unavailable = { ok: false, instrument: "BTCUSD", level: "NONE",
       reason: String(error?.message || error), execution: "AUCUN ORDRE REEL",
       entryAllowed: false, generatedAt: new Date().toISOString() };
-    await writeKV(env, "btc_early_momentum_state", btcEarlyMomentum, 7 * 86400);
-  }
+    await writeKV(env, "btc_early_momentum_state", unavailable, 7 * 86400);
+    return unavailable;
+  });
+  const goldAnalysisStartedAt = Date.now();
+  const goldSignalPromise = getSignal(settings, env, true).then(signal => ({
+    signal: applyUltraPrecisionPolicy(signal),
+    startedAt: goldAnalysisStartedAt,
+    completedAt: Date.now()
+  }));
+
+  let oracleCron = { ok: false, status: "NOT_RUN" };
+  const btcEarlyMomentum = await btcEarlyMomentumPromise;
   await writeKV(env, "btc_early_momentum_cron", {
     ok: btcEarlyMomentum.ok === true, level: btcEarlyMomentum.level || "NONE",
     notificationSent: btcEarlyMomentum.notificationSent === true,
-    reason: btcEarlyMomentum.reason || null, generatedAt: btcEarlyMomentum.generatedAt
+    reason: btcEarlyMomentum.reason || null, generatedAt: btcEarlyMomentum.generatedAt,
+    cycleStartedAt: new Date(cycleStartedAt).toISOString(),
+    cycleElapsedMs: Date.now() - cycleStartedAt
   }, 7 * 86400);
   try {
     // Reuse the production dashboard analysis pipeline so the Oracle runs from
@@ -3435,16 +3473,15 @@ async function scheduledCheck(env) {
     const edgeUpdate = await updateEdgeOutcomes(env);
     await saveCronStatus(env, "RUNNING", { edgeOutcomeUpdates: edgeUpdate.updated, edgeOutcomeError: edgeUpdate.error });
     const dailyState = await getDailyAlertState(env);
-    const settings = {
-      capital: CONFIG.CAPITAL,
-      target: CONFIG.TARGET,
-      stop: CONFIG.STOP,
-      minScore: ULTRA_PRECISION_POLICY.minimumScore,
-      lots: CONFIG.LOTS_PER_1000
+    const goldAnalysis = await goldSignalPromise;
+    let signal = goldAnalysis.signal;
+    signal.pipelineTiming = {
+      cycleStartedAt: new Date(cycleStartedAt).toISOString(),
+      goldAnalysisStartedAt: new Date(goldAnalysis.startedAt).toISOString(),
+      goldAnalysisCompletedAt: new Date(goldAnalysis.completedAt).toISOString(),
+      goldAnalysisDurationMs: goldAnalysis.completedAt - goldAnalysis.startedAt,
+      elapsedBeforeGoldSignalHandlingMs: Date.now() - cycleStartedAt
     };
-
-    let signal = await getSignal(settings, env, true);
-    signal = applyUltraPrecisionPolicy(signal);
     const x10Virtual = await processX10Virtual(env, signal);
     signal.dailyAlertControl = {
       mode: ULTRA_PRECISION_POLICY.mode,
@@ -3469,12 +3506,14 @@ async function scheduledCheck(env) {
         Date.now() - Number(previousEarly.time) < earlyCooldownMs;
       if (!isRecent) {
         try {
-          await sendTelegram(env, buildEarlyMomentumMessage(signal.instrument, earlyMomentum, signal.liveQuote));
+          const telegramResult = await sendTelegram(env, buildEarlyMomentumMessage(signal.instrument, earlyMomentum, signal.liveQuote));
+          signal.earlyMomentum.telegramDelivery = telegramResult.delivery;
           await writeKV(env, earlyKey, { time: Date.now(), score: earlyMomentum.score }, 86400);
           signal.earlyMomentum.notificationSent = true;
         } catch (earlyAlertError) {
           signal.earlyMomentum.notificationSent = false;
           signal.earlyMomentum.notificationError = String(earlyAlertError?.message || earlyAlertError);
+          signal.earlyMomentum.telegramDelivery = earlyAlertError?.delivery || null;
         }
       } else {
         signal.earlyMomentum.notificationSent = false;
@@ -3541,7 +3580,8 @@ async function scheduledCheck(env) {
       return signal;
     }
 
-    await sendTelegram(env, buildAlertMessage(signal));
+    const telegramResult = await sendTelegram(env, buildAlertMessage(signal));
+    signal.telegramDelivery = telegramResult.delivery;
     await updateSignalHistory(env, historyId, { state: "ALERTE_ENVOYEE", alertSent: true });
 
     const alertRecord = {
@@ -3563,7 +3603,10 @@ async function scheduledCheck(env) {
       dailyAlertCount: updatedDailyState.count,
       dailyAlertTarget: "10-15 (objectif indicatif, sans plafond)",
       adaptiveMinScore: settings.minScore,
-      message: "Alerte Telegram envoyee automatiquement."
+      message: "Alerte Telegram acceptee par l'API.",
+      telegramDelivery: signal.telegramDelivery || null,
+      cycleElapsedMs: Date.now() - cycleStartedAt,
+      goldAnalysisDurationMs: signal.pipelineTiming?.goldAnalysisDurationMs ?? null
     });
 
     return signal;
