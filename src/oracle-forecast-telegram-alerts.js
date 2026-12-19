@@ -15,8 +15,10 @@ export function buildOracleForecastAlert(forecast, options = {}) {
     ? Number(options.maxQuoteAgeSeconds) : 60;
 
   if (!forecast || forecast.status !== "SCENARIOS_CONDITIONNELS") return null;
-  const quoteAge = Number(forecast.dataCoverage?.quoteAgeSeconds);
-  if (!finite(quoteAge) || quoteAge < 0 || quoteAge > maxQuoteAgeSeconds) return null;
+  const rawQuoteAge = forecast.dataCoverage?.quoteAgeSeconds;
+  if (!finite(rawQuoteAge)) return null;
+  const quoteAge = Number(rawQuoteAge);
+  if (quoteAge < 0 || quoteAge > maxQuoteAgeSeconds) return null;
   const availableAgents = Number(forecast.agentCoverage?.available);
   if (!finite(availableAgents) || availableAgents < minimumAgents) return null;
 
