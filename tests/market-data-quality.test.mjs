@@ -30,6 +30,21 @@ test("rejects stale candles and future candle timestamps",()=>{
  assert.equal(inspectMarketDataQuality(future,"M1",now).fresh,false);
 });
 
+test("accepts stale but structurally valid candles only when the market is explicitly closed",()=>{
+ const now=Date.parse("2026-12-17T12:00:00Z");
+ const stale=series({now}).map(c=>({...c,time:c.time-10*interval}));
+ const ordinary=inspectMarketDataQuality(stale,"M1",now);
+ assert.equal(ordinary.ok,false);
+ const closed=inspectMarketDataQuality(stale,"M1",now,{allowStale:true});
+ assert.equal(closed.ok,true);
+ assert.equal(closed.fresh,false);
+ assert.equal(closed.staleAllowed,true);
+ assert.equal(closed.status,"CONTEXTE_HISTORIQUE_MARCHE_FERME");
+ const future=stale.map(c=>({...c}));
+ future[future.length-1].time=now+interval;
+ assert.equal(inspectMarketDataQuality(future,"M1",now,{allowStale:true}).ok,false);
+});
+
 test("rejects a feed that has missed a complete candle interval",()=>{
  const now=Date.parse("2026-12-17T12:00:00Z");
  const bars=series({now}).map(c=>({...c,time:c.time-3*interval}));

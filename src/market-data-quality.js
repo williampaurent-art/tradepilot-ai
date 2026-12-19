@@ -84,7 +84,10 @@ export function inspectMarketDataQuality(bars, timeframe, now=Date.now(), option
   // because the old two-interval allowance has not yet elapsed.
   const maxAgeMs=intervalMs?intervalMs+graceMs:null;
   const fresh=ageMs!==null&&ageMs>=0&&ageMs<=maxAgeMs&&!lastCandleOpen;
-  if (!fresh && !lastCandleOpen) issues.push("Dernière bougie clôturée trop ancienne ou horodatée dans le futur.");
+  // Closed-session historical context may be stale by design. Only freshness
+  // is relaxed; malformed/future candles, gaps and ordering errors still fail.
+  const staleAllowed=!fresh&&options.allowStale===true&&ageMs!==null&&ageMs>=0&&!lastCandleOpen;
+  if (!fresh && !staleAllowed && !lastCandleOpen) issues.push("Dernière bougie clôturée trop ancienne ou horodatée dans le futur.");
 
   if (intervalMs && lastValid) {
     const recent=rows.filter(bar=>validOhlc(bar)&&bar.time>=last.time-lookbackMs);
@@ -104,11 +107,11 @@ export function inspectMarketDataQuality(bars, timeframe, now=Date.now(), option
 
   return {
     ok:issues.length===0,
-    fresh,ageMs,maxAgeMs,lastCandleOpen,
+    fresh,staleAllowed,ageMs,maxAgeMs,lastCandleOpen,
     checkedCandles:rows.length,
     invalidCount,duplicateCount,outOfOrderCount,misalignedCount,
     gapCount:gaps.length,gaps,
     issues,
-    status:issues.length===0?"QUALITE_VALIDEE":"QUALITE_INSUFFISANTE"
+    status:issues.length===0?(staleAllowed?"CONTEXTE_HISTORIQUE_MARCHE_FERME":"QUALITE_VALIDEE"):"QUALITE_INSUFFISANTE"
   };
 }
