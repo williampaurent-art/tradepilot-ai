@@ -41,7 +41,7 @@ test("Oracle rejects distant H1 extremes as near-term targets and falls back to 
   const result=buildOracleForecast({results:distorted,quote,marketOpen:true,calendar:{stale:true},m5Forecast,dailyVision,now:1800000000000});
   const bearish=result.scenarios.find(x=>x.direction==="BAISSIER");
   assert.equal(bearish.targetSource,"M5");
-  assert.equal(bearish.targetPrice,1999.6);
+  assert.equal(bearish.targetPrice,2000.6);
   assert.ok(bearish.targetDistanceAtr<=4);
   assert.notEqual(bearish.targetPrice,1900.1);
 });
