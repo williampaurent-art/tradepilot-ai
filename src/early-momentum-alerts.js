@@ -248,7 +248,7 @@ export function detectEarlyMomentum(signal, options = {}) {
 }
 
 export function buildEarlyMomentumMessage(symbol, detection, quote) {
-  const heading = detection.level === "IMPULSION" ? "⚡ IMPULSION DÉTECTÉE" : "👀 PRÉ-ALERTE MOMENTUM";
+  const heading = detection.level === "IMPULSION" ? "⚡ ACCÉLÉRATION LIVE CONFIRMÉE" : "👀 PRÉ-ALERTE — MOUVEMENT EN FORMATION";
   const direction = detection.direction === "ACHAT" ? "HAUSSE" : "BAISSE";
   const price = Number.isFinite(Number(quote?.mid)) ? Number(quote.mid).toFixed(2) : "indisponible";
   return [
