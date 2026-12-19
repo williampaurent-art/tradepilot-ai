@@ -13,6 +13,7 @@ import { getGoldNewsIntelligence, getFallbackGoldCalendar } from "./gold-intelli
 import { fetchXausMarketReference } from "./xaus-market-data.js";
 import { inspectMarketDataQuality, inspectSourceCandleSequence } from "./market-data-quality.js";
 import { detectEarlyMomentum, buildEarlyMomentumMessage, measureLiveQuoteImpulse } from "./early-momentum-alerts.js";
+import { buildOracleForecastAlert, shouldSendOracleForecastAlert, buildOracleForecastTelegramMessage } from "./oracle-forecast-telegram-alerts.js";
 
 const CONFIG = {
   SERVICE: "TradePilot AI",
@@ -3454,13 +3455,39 @@ async function scheduledCheck(env, ctx) {
     try {
       const dashboardResponse = await handleDashboardData(env);
       const dashboard = await dashboardResponse.json();
+      const forecastAlert = buildOracleForecastAlert(dashboard.oracleForecast);
+      let forecastNotification = { status: "NOT_ELIGIBLE", sent: false };
+      if (forecastAlert) {
+        const notificationKey = "oracle_forecast_telegram_" + forecastAlert.instrument;
+        let previousNotification = null;
+        try { previousNotification = JSON.parse(await readKV(env, notificationKey) || "null"); } catch {}
+        if (!telegramConfigured(env)) {
+          forecastNotification = { status: "TELEGRAM_NOT_CONFIGURED", sent: false, forecastId: forecastAlert.id };
+        } else if (!shouldSendOracleForecastAlert(forecastAlert, previousNotification)) {
+          forecastNotification = { status: "ALREADY_SENT_FOR_ANCHOR", sent: false, forecastId: forecastAlert.id };
+        } else {
+          try {
+            const delivery = await sendTelegram(env, buildOracleForecastTelegramMessage(forecastAlert));
+            await writeKV(env, notificationKey, {
+              forecastId: forecastAlert.id,
+              anchorTime: forecastAlert.anchorTime,
+              sentAt: new Date().toISOString(),
+              delivery: delivery?.delivery || null
+            }, 14 * 86400);
+            forecastNotification = { status: "SENT", sent: true, forecastId: forecastAlert.id, delivery: delivery?.delivery || null };
+          } catch (error) {
+            forecastNotification = { status: "DELIVERY_ERROR", sent: false, forecastId: forecastAlert.id, error: String(error?.message || error), delivery: error?.delivery || null };
+          }
+        }
+      }
       await writeKV(env, "oracle_cron_status", {
         ok: dashboard.ok === true,
         status: dashboard.oracleForecast?.status || "UNAVAILABLE",
         recorded: dashboard.oracleMemory?.recorded === true,
         reason: dashboard.oracleMemory?.reason || null,
         generatedAt: dashboard.oracleForecast?.generatedAt || dashboard.generatedAt || null,
-        blockers: dashboard.oracleForecast?.blockers || []
+        blockers: dashboard.oracleForecast?.blockers || [],
+        forecastNotification
       }, 7 * 86400);
     } catch (error) {
       await writeKV(env, "oracle_cron_status", {
