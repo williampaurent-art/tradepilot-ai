@@ -7,7 +7,7 @@ const html = await readFile(new URL("../public/index.html", import.meta.url), "u
 
 test("Oracle cockpit exposes the live M1 impulse radar", () => {
   assert.match(html, /Impulsion live M1/);
-  assert.match(html, /liveImpulseRadar\\.atrMultiple/);
+  assert.match(html, /liveImpulseRadar\.atrMultiple/);
 });
 
 test("Oracle performance cockpit shows four separate evaluation horizons", () => {
