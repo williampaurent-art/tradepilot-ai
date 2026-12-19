@@ -33,6 +33,19 @@ test("Oracle builds three conditional scenarios with no probability claims",()=>
 });
 
 
+
+test("Oracle rejects distant H1 extremes as near-term targets and falls back to a reachable M5 level",()=>{
+  const distorted=results.map(row=>row.timeframe==="H1"
+    ? {...row,analysis:{...row.analysis,candles:Array.from({length:30},(_,i)=>candle(1800000000000+i*3600000,1900+i*.1))}}
+    : row);
+  const result=buildOracleForecast({results:distorted,quote,marketOpen:true,calendar:{stale:true},m5Forecast,dailyVision,now:1800000000000});
+  const bearish=result.scenarios.find(x=>x.direction==="BAISSIER");
+  assert.equal(bearish.targetSource,"M5");
+  assert.equal(bearish.targetPrice,1999.6);
+  assert.ok(bearish.targetDistanceAtr<=4);
+  assert.notEqual(bearish.targetPrice,1900.1);
+});
+
 test("Oracle reports transparent per-timeframe quality scores and reasons",()=>{
   const result=buildOracleForecast({results,quote,marketOpen:true,calendar:{stale:true},m5Forecast,dailyVision,now:1800000000000});
   assert.equal(result.dataQuality.status,"FIABLE");
