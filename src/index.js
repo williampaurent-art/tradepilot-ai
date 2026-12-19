@@ -375,6 +375,11 @@ async function fetchLiveQuote() {
   const bid = Number(quote.bid);
   const ask = Number(quote.ask);
   const mid = Number(quote.mid);
+  // A provider-confirmed closed session is a valid market state even when
+  // its last quote is old. Do not misclassify the weekend as a feed failure.
+  if (quote.marketState === "closed") {
+    throw new Error("Marché XAUUSD fermé selon la source BiQuote.");
+  }
   const timestamp = Date.parse(quote.timestamp || "");
   const rawReportedAge = quote.quoteAgeSeconds;
   const reportedAge = rawReportedAge === null || rawReportedAge === undefined || rawReportedAge === ""
@@ -393,9 +398,6 @@ async function fetchLiveQuote() {
     throw new Error("Âge déclaré et horodatage de cotation incohérents.");
   }
 
-  if (quote.marketState === "closed") {
-    throw new Error("Marché XAUUSD fermé selon la source BiQuote.");
-  }
   if (quote.marketState !== "open") {
     throw new Error("État du marché XAUUSD non confirmé par la source.");
   }
@@ -568,12 +570,13 @@ async function handleOracleMarket(request, env) {
 // FRAICHEUR ET CONTINUITE
 // --------------------------------------------------
 
-function inspectDataQuality(bars, timeframe) {
+function inspectDataQuality(bars, timeframe, options = {}) {
   return inspectMarketDataQuality(bars,timeframe,Date.now(),{
     minCandles:30,
     graceMs:CONFIG.FRESHNESS_GRACE_MS,
     lookbackMs:CONFIG.QUALITY_LOOKBACK_MS,
-    gapToleranceMs:CONFIG.GAP_TOLERANCE_MS
+    gapToleranceMs:CONFIG.GAP_TOLERANCE_MS,
+    allowStale: options.allowStale === true
   });
 }
 
@@ -4340,7 +4343,7 @@ function analyzeReversalSignals(bars, structure, indicator, liquidity, regime) {
     note: "Score heuristique d'indices, pas une probabilité de réussite. Le niveau d'invalidation est un repère structurel, pas un stop-loss calculé ni un ordre. Confirmation locale à cette unité de temps, non garantie multi-timeframe."
   };
 }
-function buildDashboardFrame(timeframe, bars) {
+function buildDashboardFrame(timeframe, bars, options = {}) {
   const indicator = getIndicators(bars);
   const trend = indicator.ema200 !== null && indicator.ema20 !== null && indicator.ema50 !== null
     ? (indicator.ema20 > indicator.ema50 && indicator.ema50 > indicator.ema200 ? "HAUSSIER" :
@@ -4352,7 +4355,7 @@ function buildDashboardFrame(timeframe, bars) {
   const liquidity = analyzeLiquidity(bars, indicator);
   const smartMoney = analyzeSmartMoney(bars, structure, indicator);
   const reversalSignals = analyzeReversalSignals(bars, structure, indicator, liquidity, regime);
-  const quality = inspectDataQuality(bars, timeframe);
+  const quality = inspectDataQuality(bars, timeframe, options);
   const macd = indicator.macd || {};
   const bb = indicator.bollinger || {};
   const adx = indicator.adx || {};
@@ -4961,11 +4964,23 @@ function analyzeMarketAnticipation(results, marketOpen, calendar) {
 }
 
 async function handleDashboardData(env) {
+  // Resolve the session state before grading candle freshness. A closed
+  // session may legitimately have old candles; those remain useful for
+  // contextual forecasts but never qualify as live entry data.
+  let quote = null, quoteError = null;
+  try {
+    quote = await fetchLiveQuote();
+  } catch (error) {
+    quoteError = error.message;
+  }
+  const marketOpen = quote ? true :
+    (quoteError && /marché XAUUSD fermé/i.test(quoteError) ? false : null);
+  const allowHistoricalContext = marketOpen === false;
   const timeframes = Object.keys(TIMEFRAMES);
   const results = await Promise.all(timeframes.map(async timeframe => {
     try {
       const bars = await fetchCandles(timeframe, 250);
-      const analysis = buildDashboardFrame(timeframe, bars);
+      const analysis = buildDashboardFrame(timeframe, bars, { allowStale: allowHistoricalContext });
       const dataUsable = analysis.dataQuality?.ok === true;
       return {
         timeframe,
@@ -4978,12 +4993,6 @@ async function handleDashboardData(env) {
       return { timeframe, ok: false, error: error.message };
     }
   }));
-  let quote = null, quoteError = null;
-  try {
-    quote = await fetchLiveQuote();
-  } catch (error) {
-    quoteError = error.message;
-  }
   let calendar;
   try {
     calendar = await getEconomicContext(env);
@@ -4998,8 +5007,6 @@ async function handleDashboardData(env) {
   catch (error) { macroCrossAsset = {status:"INDISPONIBLE",bias:"NON_EVALUE",explanation:"Analyse macro indisponible.",errors:[error.message]}; }
   const available = results.filter(x => x.ok);
   const m1 = available.find(x => x.timeframe === "M1")?.analysis;
-  const marketOpen = quote ? true :
-    (quoteError && /marché XAUUSD fermé/i.test(quoteError) ? false : null);
   const quantumScalpingSignal = buildQuantumScalpingSignal({
     instrument: CONFIG.SYMBOL, results, quote, marketOpen, calendar, now: Date.now(),
     options: { minimumSetupScore: 62, maxQuoteAgeSeconds: CONFIG.LIVE_QUOTE_MAX_AGE_SECONDS, alertCooldownMinutes: 6 }
