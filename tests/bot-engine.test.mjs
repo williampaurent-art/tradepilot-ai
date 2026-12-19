@@ -32,7 +32,7 @@ const factorySource = workerSource
   .replace('import { getGoldNewsIntelligence, getFallbackGoldCalendar } from "./gold-intelligence.js";', "")
   .replace('import { fetchXausMarketReference } from "./xaus-market-data.js";', "")
   .replace('import { inspectMarketDataQuality, inspectSourceCandleSequence } from "./market-data-quality.js";', "")
-  .replace('import { detectEarlyMomentum, buildEarlyMomentumMessage, measureLiveQuoteImpulse } from "./early-momentum-alerts.js";', "")
+  .replace('import { detectEarlyMomentum, buildEarlyMomentumMessage, measureLiveQuoteImpulse, isGenuinePrecursorAlert } from "./early-momentum-alerts.js";', "")
   .replace('import { updateRegimeTransitionMemory, readRegimeTransitionPerformance } from "./regime-transition-memory.js";', "")
   .replace('import { buildOracleForecastAlert, shouldSendOracleForecastAlert, buildOracleForecastTelegramMessage } from "./oracle-forecast-telegram-alerts.js";', "")
   .replace("export default {", "const __worker = {");
@@ -479,9 +479,9 @@ test("scheduled cron persists early momentum state even when no alert qualifies"
   const end = workerSource.indexOf("const historyState", start);
   const block = workerSource.slice(start, end);
   assert.ok(block.includes("signal.earlyMomentum = earlyMomentum"));
-  assert.ok(block.includes('if (earlyMomentum.level !== "NONE")'));
+  assert.ok(block.includes("if (isGenuinePrecursorAlert(earlyMomentum, signal))"));
   assert.equal(block.split('await writeKV(env, "last_signal"').length - 1, 1);
-  assert.ok(block.lastIndexOf('await writeKV(env, "last_signal"') > block.indexOf('if (earlyMomentum.level !== "NONE")'));
+  assert.ok(block.lastIndexOf('await writeKV(env, "last_signal"') > block.indexOf("if (isGenuinePrecursorAlert(earlyMomentum, signal))"));
 });
 
 test("health exposes a runtime fingerprint for the live quote impulse detector", () => {

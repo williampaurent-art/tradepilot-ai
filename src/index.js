@@ -12,7 +12,7 @@ import { buildQuantumScalpingSignal } from "./quantum-scalper-engine.js";
 import { getGoldNewsIntelligence, getFallbackGoldCalendar } from "./gold-intelligence.js";
 import { fetchXausMarketReference } from "./xaus-market-data.js";
 import { inspectMarketDataQuality, inspectSourceCandleSequence } from "./market-data-quality.js";
-import { detectEarlyMomentum, buildEarlyMomentumMessage, measureLiveQuoteImpulse } from "./early-momentum-alerts.js";
+import { detectEarlyMomentum, buildEarlyMomentumMessage, measureLiveQuoteImpulse, isGenuinePrecursorAlert } from "./early-momentum-alerts.js";
 import { buildOracleForecastAlert, shouldSendOracleForecastAlert, buildOracleForecastTelegramMessage } from "./oracle-forecast-telegram-alerts.js";
 
 const CONFIG = {
@@ -3438,7 +3438,7 @@ async function runCryptoEarlyMomentumRadar(env) {
     execution: "AUCUN ORDRE REEL", generatedAt: new Date().toISOString(),
     notificationSent: false
   };
-  if (detection.level !== "NONE") {
+  if (isGenuinePrecursorAlert(detection, signal)) {
     const key = "early_momentum_BTCUSD_" + detection.level + "_" + detection.direction;
     let previous = null;
     try { previous = JSON.parse(await readKV(env, key) || "null"); } catch {}
@@ -3468,6 +3468,9 @@ async function runCryptoEarlyMomentumRadar(env) {
       state.cooldownActive = true;
       state.notificationStatus = "COOLDOWN";
     }
+  } else if (detection.level !== "NONE") {
+    state.notificationStatus = "OBSERVATION_ONLY_NOT_A_PRECURSOR";
+    state.notificationSent = false;
   }
   await writeKV(env, "btc_early_momentum_state", state, 7 * 86400);
   return state;
@@ -3597,7 +3600,7 @@ async function scheduledCheck(env, ctx) {
     // Independent observation channel: never upgrades an entry or sends orders.
     const earlyMomentum = detectEarlyMomentum(signal);
     signal.earlyMomentum = earlyMomentum;
-    if (earlyMomentum.level !== "NONE") {
+    if (isGenuinePrecursorAlert(earlyMomentum, signal)) {
       const earlyKey = "early_momentum_" + earlyMomentum.level + "_" + earlyMomentum.direction;
       let previousEarly = null;
       try { previousEarly = JSON.parse(await readKV(env, earlyKey) || "null"); } catch {}
@@ -3619,6 +3622,9 @@ async function scheduledCheck(env, ctx) {
         signal.earlyMomentum.notificationSent = false;
         signal.earlyMomentum.cooldownActive = true;
       }
+    } else if (earlyMomentum.level !== "NONE") {
+      signal.earlyMomentum.notificationSent = false;
+      signal.earlyMomentum.notificationStatus = "OBSERVATION_ONLY_NOT_A_PRECURSOR";
     }
     // Persist the detector state even when no early alert qualifies, so the
     // API and cockpit can distinguish NONE from missing/stale detector data.

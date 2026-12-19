@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { detectEarlyMomentum, buildEarlyMomentumMessage, measureLiveQuoteImpulse } from "../src/early-momentum-alerts.js";
+import { detectEarlyMomentum, buildEarlyMomentumMessage, measureLiveQuoteImpulse, isGenuinePrecursorAlert } from "../src/early-momentum-alerts.js";
 
 function sample(overrides = {}) {
   return {
@@ -185,4 +185,43 @@ test("detects a strong live Gold displacement even before candle indicators alig
   assert.equal(result.direction, "ACHAT");
   assert.equal(result.entryAllowed, false);
   assert.ok(result.reasons.some(reason => reason.includes("Déplacement live haussier")));
+});
+
+
+test("Telegram gate accepts a multi-factor compression precursor before displacement", () => {
+  const signal = {
+    market: { marketPhase: "COMPRESSION", breakoutRetest: {},
+      liveImpulse: { available: false } },
+    advancedIntelligence: { anticipation: {
+      direction: "HAUSSIER", confluenceIndex: 61,
+      leadingEvidence: ["EMA pressure", "DI pressure", "liquidity pressure"],
+      volatility: { compression: true, pressure: true }
+    } }
+  };
+  assert.equal(isGenuinePrecursorAlert({
+    level: "PRE_ALERTE", direction: "ACHAT", score: 58, hardImpulseConfirmation: false
+  }, signal), true);
+});
+
+test("Telegram gate rejects live impulses, breakouts and non-anticipatory alerts", () => {
+  const base = {
+    market: { marketPhase: "COMPRESSION", breakoutRetest: {},
+      liveImpulse: { available: false } },
+    advancedIntelligence: { anticipation: {
+      direction: "HAUSSIER", confluenceIndex: 61,
+      leadingEvidence: ["EMA pressure", "DI pressure", "liquidity pressure"],
+      volatility: { compression: true, pressure: true }
+    } }
+  };
+  const alert = { level: "PRE_ALERTE", direction: "ACHAT", score: 58, hardImpulseConfirmation: false };
+  assert.equal(isGenuinePrecursorAlert({ ...alert, level: "IMPULSION" }, base), false);
+  assert.equal(isGenuinePrecursorAlert(alert, {
+    ...base, market: { ...base.market, liveImpulse: { available: true, direction: "HAUSSIER", atrMultiple: 0.8 } }
+  }), false);
+  assert.equal(isGenuinePrecursorAlert(alert, {
+    ...base, market: { ...base.market, breakoutRetest: { brokeUp: true } }
+  }), false);
+  assert.equal(isGenuinePrecursorAlert(alert, {
+    ...base, advancedIntelligence: { anticipation: { ...base.advancedIntelligence.anticipation, leadingEvidence: ["one"] } }
+  }), false);
 });
