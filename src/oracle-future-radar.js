@@ -269,7 +269,7 @@ export function buildOracleFutureRadar({results=[],quote=null,marketOpen=null,da
   const compression=vol.state==="COMPRESSION";
   const expansion=vol.state==="EXPANSION";
   const scenarioStatus=blockers.length?"OBSERVATION_SEULEMENT":"SCENARIOS_CONDITIONNELS";
-  const nextWatch=hasLiquidityReversal&&liquidityReversal.stage==="CHOCH_BOS_CONFIRME"
+  let nextWatch=hasLiquidityReversal&&liquidityReversal.stage==="CHOCH_BOS_CONFIRME"
     ? "Balayage de liquidité suivi d'un CHOCH/BOS : retournement structurel confirmé, vérifier le retest et le contexte supérieur."
     : hasLiquidityReversal&&liquidityReversal.stage==="REINTEGRATION_AVEC_FOLLOW_THROUGH"
       ? "Balayage puis réintégration avec follow-through : rejet renforcé, attendre l'alignement M15/H1 avant toute décision."
@@ -294,6 +294,15 @@ export function buildOracleFutureRadar({results=[],quote=null,marketOpen=null,da
                         : expansion
                           ? "Expansion de volatilité : éviter de poursuivre une bougie étendue ; attendre stabilisation et retest."
                           : "Attendre une clôture M5 hors du range récent, puis vérifier l'alignement M15/H1.";
+  if (!hasLiquidityReversal && !["PIEGE_AVEC_FOLLOW_THROUGH","FAUSSE_CASSURE_A_CONFIRMER"].includes(falseBreakout.status) && liveImpulseRadar.available) {
+    if (liveImpulseRadar.status === "IMPULSION_LIVE") {
+      nextWatch = liveImpulseRadar.context.higherTimeframeConflict
+        ? "Impulsion live "+liveImpulseRadar.direction.toLowerCase()+" supérieure à 1 ATR depuis M1, mais en conflit avec M15/H1 : alerte précoce, attendre la clôture M5."
+        : "Impulsion live "+liveImpulseRadar.direction.toLowerCase()+" supérieure à 1 ATR depuis M1 : surveiller immédiatement, confirmation M5 encore nécessaire.";
+    } else if (liveImpulseRadar.status === "PRESSION_LIVE") {
+      nextWatch = "Pression live "+liveImpulseRadar.direction.toLowerCase()+" détectée depuis M1 : surveiller une accélération, sans anticiper la confirmation.";
+    }
+  }
   return {
     version:"oracle-future-radar-v1",instrument,generatedAt:new Date(now).toISOString(),
     status:scenarioStatus,referencePrice:finite(price)?round(price):null,
@@ -307,7 +316,7 @@ export function buildOracleFutureRadar({results=[],quote=null,marketOpen=null,da
     liquidityTargets:{withBias:directionalPool?{price:directionalPool.price,type:directionalPool.type,timeframes:directionalPool.sourceTimeframes||[],distance:round(directionalPool.price-price)}:null,againstBias:alternativePool?{price:alternativePool.price,type:alternativePool.type,timeframes:alternativePool.sourceTimeframes||[],distance:round(alternativePool.price-price)}:null},
     path:{primary:bias,condition:bias==="HAUSSIER"?"Maintien au-dessus du dernier support M5 puis clôture M15 confirmant la structure.":bias==="BAISSIER"?"Maintien sous la dernière résistance M5 puis clôture M15 confirmant la structure.":"Attendre une cassure M5 suivie d'une confirmation M15.",invalidation:bias==="HAUSSIER"?(lower!==null?"Clôture M5 sous "+lower:"Perte du support M5"):bias==="BAISSIER"?(upper!==null?"Clôture M5 au-dessus de "+upper:"Reprise de la résistance M5"):"Réintégration du range après une fausse cassure.",alternative:bias==="HAUSSIER"?"Un rejet des résistances et une perte du support M5 imposent de réévaluer le biais.":bias==="BAISSIER"?"Un balayage des creux suivi d'une reprise M5 impose de réévaluer le biais.":"Conserver les deux directions ouvertes tant que le range tient."},
     nextWatch,blockers,
-    methodology:"Enveloppes indicatives dérivées de l'ATR des unités correspondantes et des bougies clôturées. Le radar intrabar compare la cotation fraîche à la dernière clôture M1 et filtre le spread ; il reste une alerte d'observation jusqu'à confirmation M5. Les niveaux de liquidité sont des pivots historiques détectés, pas des ordres en attente.",
+    methodology:"Enveloppes indicatives dérivées de l'ATR des unités correspondantes et des bougies clôturées. Elles ne sont ni des objectifs garantis ni des probabilités. Le radar intrabar compare la cotation fraîche à la dernière clôture M1 et filtre le spread ; il reste une alerte d'observation jusqu'à confirmation M5. Les niveaux de liquidité sont des pivots historiques détectés, pas des ordres en attente.",
     execution:"SIGNALS ONLY · NO REAL ORDERS",liveTrading:false
   };
 }
