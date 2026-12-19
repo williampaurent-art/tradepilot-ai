@@ -12,6 +12,7 @@ import { getGoldNewsIntelligence, getFallbackGoldCalendar } from "../src/gold-in
 import { fetchXausMarketReference } from "../src/xaus-market-data.js";
 import { inspectMarketDataQuality, inspectSourceCandleSequence } from "../src/market-data-quality.js";
 import { updateRegimeTransitionMemory, readRegimeTransitionPerformance } from "../src/regime-transition-memory.js";
+import { buildOracleForecastAlert, shouldSendOracleForecastAlert } from "../src/oracle-forecast-telegram-alerts.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
@@ -33,6 +34,7 @@ const factorySource = workerSource
   .replace('import { inspectMarketDataQuality, inspectSourceCandleSequence } from "./market-data-quality.js";', "")
   .replace('import { detectEarlyMomentum, buildEarlyMomentumMessage, measureLiveQuoteImpulse } from "./early-momentum-alerts.js";', "")
   .replace('import { updateRegimeTransitionMemory, readRegimeTransitionPerformance } from "./regime-transition-memory.js";', "")
+  .replace('import { buildOracleForecastAlert, shouldSendOracleForecastAlert, buildOracleForecastTelegramMessage } from "./oracle-forecast-telegram-alerts.js";', "")
   .replace("export default {", "const __worker = {");
 const engine = new Function("runMultiAgentAnalysis", "evaluateEconomicCalendarGate", "forecastNextM5", "buildDailyMarketVision", "updateForecastMemory", "readForecastPerformance", "readForecastLearningProfile", "buildOracleForecast", "recordOracleSnapshot", "readLatestOracleForecast", "buildLiquidityMap", "buildOracleFutureRadar", "buildOracleIntelligence", "buildQuantumScalpingSignal", "getGoldNewsIntelligence", "getFallbackGoldCalendar", "fetchXausMarketReference", "inspectMarketDataQuality", "inspectSourceCandleSequence", "updateRegimeTransitionMemory", "readRegimeTransitionPerformance", factorySource + "; return { evaluateConfiguredBot, validateBotConfig };")(runMultiAgentAnalysis, evaluateEconomicCalendarGate, forecastNextM5, buildDailyMarketVision, updateForecastMemory, readForecastPerformance, readForecastLearningProfile, buildOracleForecast, recordOracleSnapshot, readLatestOracleForecast, buildLiquidityMap, buildOracleFutureRadar, buildOracleIntelligence, buildQuantumScalpingSignal, getGoldNewsIntelligence, getFallbackGoldCalendar, fetchXausMarketReference, inspectMarketDataQuality, inspectSourceCandleSequence, updateRegimeTransitionMemory, readRegimeTransitionPerformance);
 
