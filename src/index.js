@@ -3436,7 +3436,8 @@ async function runCryptoEarlyMomentumRadar(env) {
       notification: oracleForecastNotification
     },
     execution: "AUCUN ORDRE REEL", generatedAt: new Date().toISOString(),
-    notificationSent: false
+    notificationSent: false,
+    notificationStatus: detection.level === "NONE" ? "NO_DETECTION" : "NOT_EVALUATED"
   };
   if (isGenuinePrecursorAlert(detection, signal)) {
     const key = "early_momentum_BTCUSD_" + detection.level + "_" + detection.direction;
@@ -5440,9 +5441,10 @@ async function handleStatus(env) {
     ok: true,
     service: CONFIG.SERVICE,
     build: {
-      id: "btc-early-reversal-radar-v2",
+      id: "telegram-precursor-oracle-cooldown-v1",
       features: {
         earlyMomentum: true, liveQuoteImpulse: true,
+        precursorOnlyTelegram: true, oracleTelegramCooldownMs: 7200000,
         btcEarlyMomentum: true, multiTimeframeReversal: true,
         realOrderExecution: false
       }
@@ -6604,10 +6606,12 @@ async function handlePublicConfig(env) {
 async function handleHealth(env) {
   return json({
     build: {
-      id: "btc-early-reversal-radar-v2",
+      id: "telegram-precursor-oracle-cooldown-v1",
       features: {
         earlyMomentum: true,
         liveQuoteImpulse: true,
+        precursorOnlyTelegram: true,
+        oracleTelegramCooldownMs: 7200000,
         btcEarlyMomentum: true,
         multiTimeframeReversal: true,
         realOrderExecution: false
