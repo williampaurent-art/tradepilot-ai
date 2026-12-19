@@ -224,8 +224,22 @@ function buildScenario(direction, context) {
   const { price, atr, m5Range, h1Range, h4Range, evidence, ready } = context;
   const isBull = direction === "HAUSSIER";
   const isBear = direction === "BAISSIER";
-  const nearTarget = isBull ? (h1Range?.high ?? m5Range?.high ?? null)
-    : isBear ? (h1Range?.low ?? m5Range?.low ?? null) : null;
+  // A structural extreme can be valid but far beyond the stated intraday
+  // horizon. Never publish it as a near-term target: prefer the nearest
+  // M5/H1 level on the correct side of spot and cap distance by 4x M5 ATR.
+  const directionalLevels = isBull
+    ? [{ price:m5Range?.high, source:"M5" }, { price:h1Range?.high, source:"H1" }]
+    : isBear
+      ? [{ price:m5Range?.low, source:"M5" }, { price:h1Range?.low, source:"H1" }]
+      : [];
+  const maxTargetDistance = finite(atr) && atr > 0 ? atr * 4 : null;
+  const eligibleTargets = directionalLevels.filter(level =>
+    finite(price) && finite(level.price) && maxTargetDistance !== null &&
+    (isBull ? level.price > price : level.price < price) &&
+    Math.abs(level.price - price) <= maxTargetDistance
+  ).sort((a,b) => Math.abs(a.price-price)-Math.abs(b.price-price));
+  const selectedTarget = eligibleTargets[0] || null;
+  const nearTarget = selectedTarget?.price ?? null;
   const extension = finite(price) && finite(atr) && atr > 0
     ? { low: Number((price - atr * 0.6).toFixed(2)), high: Number((price + atr * 0.6).toFixed(2)) }
     : null;
@@ -248,7 +262,9 @@ function buildScenario(direction, context) {
       : "Cassure confirmée du range H1",
     referenceTarget: ready ? nearTarget : null,
     targetPrice: ready && finite(nearTarget) ? nearTarget : null,
-    targetZone: ready && finite(nearTarget) && finite(atr) && atr>0 ? {low:Number((nearTarget-atr*0.2).toFixed(5)),high:Number((nearTarget+atr*0.2).toFixed(5)),basis:"Zone indicative autour du niveau structurel H1/M5"} : null,
+    targetSource: ready ? (selectedTarget?.source || null) : null,
+    targetDistanceAtr: ready && finite(nearTarget) && finite(atr) && atr>0 ? Number((Math.abs(nearTarget-price)/atr).toFixed(2)) : null,
+    targetZone: ready && finite(nearTarget) && finite(atr) && atr>0 ? {low:Number((nearTarget-atr*0.2).toFixed(5)),high:Number((nearTarget+atr*0.2).toFixed(5)),basis:"Zone indicative autour du niveau structurel M5/H1, limitée à 4 ATR"} : null,
     volatilityBand: ready ? extension : null,
     horizonMinutes: direction === "NEUTRE" ? [5, 15, 60] : [5, 15, 60, 240],
     note: "Scénario conditionnel. Le niveau cible est une référence de structure, pas une promesse de prix."
