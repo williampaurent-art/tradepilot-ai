@@ -1,4 +1,4 @@
-const finite = value => Number.isFinite(Number(value));
+const finite = value => value !== null && value !== undefined && value !== "" && Number.isFinite(Number(value));
 
 /**
  * Build a Telegram watch alert from Oracle's forward-looking conditional
