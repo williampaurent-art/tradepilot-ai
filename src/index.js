@@ -2015,7 +2015,7 @@ async function getSignal(settings, env, recordStatistics = false) {
   const higherResults = await Promise.all(higherFrames.map(async timeframe=>{
     try {
       const bars=await fetchCandles(timeframe,250);
-      return {timeframe,ok:true,analysis:buildDashboardFrame(timeframe,bars)};
+      return {timeframe,ok:true,analysis:buildDashboardFrame(timeframe,bars,{allowStale:allowHistoricalContext})};
     } catch(error) {
       return {timeframe,ok:false,error:error.message};
     }
