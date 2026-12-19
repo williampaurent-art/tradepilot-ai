@@ -57,8 +57,15 @@ export function buildOracleForecastAlert(forecast, options = {}) {
   };
 }
 
-export function shouldSendOracleForecastAlert(alert, previous = null) {
-  return !!alert?.id && previous?.forecastId !== alert.id;
+export function shouldSendOracleForecastAlert(alert, previous = null, options = {}) {
+  const now = Number.isFinite(Number(options.now)) ? Number(options.now) : Date.now();
+  const minimumIntervalMs = Number.isFinite(Number(options.minimumIntervalMs))
+    ? Math.max(0, Number(options.minimumIntervalMs))
+    : 2 * 60 * 60 * 1000;
+  if (!alert?.id || previous?.forecastId === alert.id) return false;
+  const previousSentAt = Date.parse(previous?.sentAt || "");
+  if (Number.isFinite(previousSentAt) && now - previousSentAt < minimumIntervalMs) return false;
+  return true;
 }
 
 export function buildOracleForecastTelegramMessage(alert) {
