@@ -65,3 +65,29 @@ test("BTC Oracle alerts use the BTC/USD market label", () => {
   assert.equal(alert.instrument, "BTCUSD");
   assert.match(buildOracleForecastTelegramMessage(alert), /TRADEPILOT ORACLE — BTC\/USD/);
 });
+
+
+test("Oracle Telegram notifications enforce a two-hour per-instrument cooldown", () => {
+  const alert = buildOracleForecastAlert(forecast());
+  const sentAt = "2026-12-19T10:00:00.000Z";
+  assert.equal(shouldSendOracleForecastAlert(alert, { forecastId: "older", sentAt }, {
+    now: Date.parse("2026-12-19T11:59:59.000Z")
+  }), false);
+  assert.equal(shouldSendOracleForecastAlert(alert, { forecastId: "older", sentAt }, {
+    now: Date.parse("2026-12-19T12:00:00.000Z")
+  }), true);
+});
+
+test("Oracle Telegram cooldown blocks direction changes during the quiet period", () => {
+  const alert = buildOracleForecastAlert(forecast());
+  assert.equal(shouldSendOracleForecastAlert(alert, {
+    forecastId: "different-direction",
+    sentAt: "2026-12-19T10:00:00.000Z"
+  }, { now: Date.parse("2026-12-19T10:45:00.000Z") }), false);
+});
+
+test("Oracle Telegram cooldown allows a first alert and legacy records without sentAt", () => {
+  const alert = buildOracleForecastAlert(forecast());
+  assert.equal(shouldSendOracleForecastAlert(alert, null, { now: 100000 }), true);
+  assert.equal(shouldSendOracleForecastAlert(alert, { forecastId: "older" }, { now: 100000 }), true);
+});
