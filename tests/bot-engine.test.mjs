@@ -657,3 +657,11 @@ test("early momentum Telegram copy labels its score as heuristic confluence, not
   }, { mid: 3672.69 });
   assert.match(message, /Score de confluence \(pas une probabilité\) : 59\/100/);
 });
+
+test("scheduled BTC radar runs Oracle forecasts and deduplicated forecast-first Telegram alerts", () => {
+  assert.match(workerSource, /async function runCryptoEarlyMomentumRadar/);
+  assert.match(workerSource, /const timeframes = Object\.keys\(TIMEFRAMES\);/);
+  assert.match(workerSource, /const forecastAlert = buildOracleForecastAlert\(oracleForecast\);/);
+  assert.match(workerSource, /oracle_forecast_telegram_BTCUSD/);
+  assert.match(workerSource, /updateForecastMemory\(env, dailyMarketVision, results, "BTCUSD", nextM5Forecast\)/);
+});
