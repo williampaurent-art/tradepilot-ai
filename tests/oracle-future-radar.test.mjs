@@ -253,3 +253,32 @@ test("does not label ordinary range action as a false breakout",()=>{
   assert.equal(result.falseBreakoutRadar.status,"AUCUN_FAUX_BREAKOUT");
   assert.equal(result.falseBreakoutRadar.direction,"NEUTRE");
 });
+
+
+test("detects directional pressure inside a compressed M5 range before breakout",()=>{
+  const m5=frame("M5",300000,base);
+  const candles=m5.analysis.candles;
+  const start=2003.18;
+  candles.splice(-8,8,...Array.from({length:8},(_,i)=>{
+    const open=start+i*0.08,close=open+0.07;
+    return {time:base+(32+i)*300000,open,high:open+0.16,low:open-0.64,close};
+  }));
+  const rows=[m5,frame("M15",900000,base,"HAUSSIER"),frame("H1",3600000,base,"HAUSSIER"),frame("H4",14400000,base)];
+  const result=buildOracleFutureRadar({results:rows,quote,marketOpen:true,dailyVision:vision});
+  assert.equal(result.preExpansionRadar.status,"PRESSION_PRE_EXPANSION");
+  assert.equal(result.preExpansionRadar.direction,"HAUSSIER");
+  assert.equal(result.preExpansionRadar.breakout,false);
+  assert.match(result.nextWatch,/Pré-expansion haussier/i);
+});
+
+test("does not call an already broken range a pre-expansion",()=>{
+  const m5=frame("M5",300000,base);
+  const candles=m5.analysis.candles;
+  candles.splice(-8,8,...Array.from({length:8},(_,i)=>{
+    const open=2004.2+i*0.3,close=open+0.25;
+    return {time:base+(32+i)*300000,open,high:close+0.1,low:open-0.1,close};
+  }));
+  const result=buildOracleFutureRadar({results:[m5,...results.slice(1)],quote,marketOpen:true,dailyVision:vision});
+  assert.notEqual(result.preExpansionRadar.status,"PRESSION_PRE_EXPANSION");
+  assert.equal(result.preExpansionRadar.status,"CASSURE_DEJA_ENGAGEE");
+});
