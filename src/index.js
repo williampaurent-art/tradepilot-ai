@@ -3445,14 +3445,29 @@ async function runCryptoEarlyMomentumRadar(env) {
     const cooldown = detection.level === "IMPULSION" ? 5 * 60 * 1000 : 10 * 60 * 1000;
     const recent = Number.isFinite(Number(previous?.time)) && Date.now() - Number(previous.time) < cooldown;
     if (!recent) {
+      state.notificationAttemptedAt = new Date().toISOString();
       try {
-        await sendTelegram(env, buildEarlyMomentumMessage("BTC/USD", detection, quote));
-        await writeKV(env, key, { time: Date.now(), score: detection.score }, 86400);
+        const telegramResult = await sendTelegram(env, buildEarlyMomentumMessage("BTC/USD", detection, quote));
         state.notificationSent = true;
+        state.notificationStatus = "SENT";
+        state.notificationSentAt = new Date().toISOString();
+        state.telegramDelivery = telegramResult?.delivery || null;
+        await writeKV(env, key, {
+          time: Date.now(),
+          score: detection.score,
+          telegramMessageId: telegramResult?.delivery?.telegramMessageId ?? null,
+          requestDurationMs: telegramResult?.delivery?.requestDurationMs ?? null
+        }, 86400);
       } catch (error) {
+        state.notificationSent = false;
+        state.notificationStatus = "DELIVERY_ERROR";
         state.notificationError = String(error?.message || error);
+        state.telegramDelivery = error?.delivery || null;
       }
-    } else state.cooldownActive = true;
+    } else {
+      state.cooldownActive = true;
+      state.notificationStatus = "COOLDOWN";
+    }
   }
   await writeKV(env, "btc_early_momentum_state", state, 7 * 86400);
   return state;
