@@ -3,6 +3,8 @@
  * Builds conditional volatility envelopes and liquidity-aware paths from closed candles.
  * These are scenario boundaries, not price targets or probabilities.
  */
+import { measureLiveQuoteImpulse } from "./early-momentum-alerts.js";
+
 const finite = value => typeof value === "number" && Number.isFinite(value);
 const round = value => Number(value.toFixed(2));
 const clamp = (value,min=0,max=100) => Math.max(min,Math.min(max,value));
@@ -161,9 +163,18 @@ function nearestDirectionalPool(pools,price,direction) {
     .sort((a,b)=>Math.abs(a.price-price)-Math.abs(b.price-price))[0]||null;
 }
 export function buildOracleFutureRadar({results=[],quote=null,marketOpen=null,dailyVision=null,liquidityMap=null,instrument="XAUUSD",now=Date.now()}={}) {
-  const m5=frameOf(results,"M5"),m15=frameOf(results,"M15"),h1=frameOf(results,"H1"),h4=frameOf(results,"H4");
+  const m1=frameOf(results,"M1"),m5=frameOf(results,"M5"),m15=frameOf(results,"M15"),h1=frameOf(results,"H1"),h4=frameOf(results,"H4");
   const price=finite(quote?.mid)?quote.mid:(finite(m5?.candles?.at(-1)?.close)?m5.candles.at(-1).close:null);
-  const freshQuote=finite(quote?.quoteAgeSeconds)&&quote.quoteAgeSeconds<=60&&marketOpen===true;
+  const freshQuote=finite(quote?.quoteAgeSeconds)&&quote.quoteAgeSeconds>=0&&quote.quoteAgeSeconds<=60&&marketOpen===true;
+  const measuredImpulse=marketOpen===true&&m1
+    ? measureLiveQuoteImpulse(m1.candles,quote,m1.indicators?.atr14,now)
+    : {available:false,direction:"NEUTRE",status:"DONNEES_INSUFFISANTES"};
+  const spreadToAtr=finite(quote?.spread)&&finite(m1?.indicators?.atr14)&&m1.indicators.atr14>0
+    ? quote.spread/m1.indicators.atr14 : null;
+  const liveImpulse=measuredImpulse.available&&finite(spreadToAtr)&&spreadToAtr<=0.3
+    ? {...measuredImpulse,spreadToAtr:Number(spreadToAtr.toFixed(3))}
+    : {available:false,direction:"NEUTRE",status:"DONNEES_INSUFFISANTES",
+      reason:measuredImpulse.available?"SPREAD_NON_EXPLOITABLE":"ANCRE_M1_OU_COTATION_INVALIDE"};
   const blockers=[];
   if(!m5) blockers.push("Historique M5 fiable indisponible");
   if(!m15) blockers.push("Historique M15 fiable indisponible");
@@ -207,6 +218,20 @@ export function buildOracleFutureRadar({results=[],quote=null,marketOpen=null,da
   }));
   const momentumAligned=higherTimeframeContext.filter(x=>x.direction===momentum.direction&&momentum.direction!=="NEUTRE").map(x=>x.timeframe);
   const momentumOpposed=higherTimeframeContext.filter(x=>["HAUSSIER","BAISSIER"].includes(x.direction)&&x.direction!==momentum.direction&&momentum.direction!=="NEUTRE").map(x=>x.timeframe);
+  const liveAligned=higherTimeframeContext.filter(x=>x.direction===liveImpulse.direction&&liveImpulse.direction!=="NEUTRE").map(x=>x.timeframe);
+  const liveOpposed=higherTimeframeContext.filter(x=>["HAUSSIER","BAISSIER"].includes(x.direction)&&x.direction!==liveImpulse.direction&&liveImpulse.direction!=="NEUTRE").map(x=>x.timeframe);
+  const liveImpulseRadar={
+    ...liveImpulse,
+    context:{
+      alignedTimeframes:liveAligned,opposedTimeframes:liveOpposed,
+      higherTimeframeConflict:liveImpulse.direction!=="NEUTRE"&&liveOpposed.length>0
+    },
+    interpretation:!liveImpulse.available
+      ?"Pas d'impulsion intrabar exploitable : ancre M1, cotation ou spread insuffisant."
+      :liveImpulse.status==="IMPULSION_LIVE"
+        ? "Déplacement live "+liveImpulse.direction.toLowerCase()+" de "+liveImpulse.atrMultiple+" ATR depuis la dernière clôture M1 ; mouvement intrabar à confirmer, pas un signal d'entrée."
+        : "Pression live "+liveImpulse.direction.toLowerCase()+" détectée depuis la dernière clôture M1 ; attendre son évolution et la confirmation M5."
+  };
   momentum.context={
     alignedTimeframes:momentumAligned,
     opposedTimeframes:momentumOpposed,
@@ -244,7 +269,7 @@ export function buildOracleFutureRadar({results=[],quote=null,marketOpen=null,da
   const compression=vol.state==="COMPRESSION";
   const expansion=vol.state==="EXPANSION";
   const scenarioStatus=blockers.length?"OBSERVATION_SEULEMENT":"SCENARIOS_CONDITIONNELS";
-  const nextWatch=hasLiquidityReversal&&liquidityReversal.stage==="CHOCH_BOS_CONFIRME"
+  let nextWatch=hasLiquidityReversal&&liquidityReversal.stage==="CHOCH_BOS_CONFIRME"
     ? "Balayage de liquidité suivi d'un CHOCH/BOS : retournement structurel confirmé, vérifier le retest et le contexte supérieur."
     : hasLiquidityReversal&&liquidityReversal.stage==="REINTEGRATION_AVEC_FOLLOW_THROUGH"
       ? "Balayage puis réintégration avec follow-through : rejet renforcé, attendre l'alignement M15/H1 avant toute décision."
@@ -269,11 +294,21 @@ export function buildOracleFutureRadar({results=[],quote=null,marketOpen=null,da
                         : expansion
                           ? "Expansion de volatilité : éviter de poursuivre une bougie étendue ; attendre stabilisation et retest."
                           : "Attendre une clôture M5 hors du range récent, puis vérifier l'alignement M15/H1.";
+  if (!hasLiquidityReversal && !["PIEGE_AVEC_FOLLOW_THROUGH","FAUSSE_CASSURE_A_CONFIRMER"].includes(falseBreakout.status) && liveImpulseRadar.available) {
+    if (liveImpulseRadar.status === "IMPULSION_LIVE") {
+      nextWatch = liveImpulseRadar.context.higherTimeframeConflict
+        ? "Impulsion live "+liveImpulseRadar.direction.toLowerCase()+" supérieure à 1 ATR depuis M1, mais en conflit avec M15/H1 : alerte précoce, attendre la clôture M5."
+        : "Impulsion live "+liveImpulseRadar.direction.toLowerCase()+" supérieure à 1 ATR depuis M1 : surveiller immédiatement, confirmation M5 encore nécessaire.";
+    } else if (liveImpulseRadar.status === "PRESSION_LIVE") {
+      nextWatch = "Pression live "+liveImpulseRadar.direction.toLowerCase()+" détectée depuis M1 : surveiller une accélération, sans anticiper la confirmation.";
+    }
+  }
   return {
     version:"oracle-future-radar-v1",instrument,generatedAt:new Date(now).toISOString(),
     status:scenarioStatus,referencePrice:finite(price)?round(price):null,
     dailyBias:bias,alignment:{timeframes:aligned,opposedTimeframes:opposed},
     momentumRadar:momentum,
+    liveImpulseRadar,
     exhaustionRadar:exhaustion,
     liquidityReversalRadar:liquidityReversal,
     volatility:{...vol,note:compression?"Compression détectée, une expansion reste possible mais non garantie.":expansion?"Expansion mesurée sur les dernières bougies clôturées.":"Pas de régime extrême détecté."},
@@ -281,7 +316,7 @@ export function buildOracleFutureRadar({results=[],quote=null,marketOpen=null,da
     liquidityTargets:{withBias:directionalPool?{price:directionalPool.price,type:directionalPool.type,timeframes:directionalPool.sourceTimeframes||[],distance:round(directionalPool.price-price)}:null,againstBias:alternativePool?{price:alternativePool.price,type:alternativePool.type,timeframes:alternativePool.sourceTimeframes||[],distance:round(alternativePool.price-price)}:null},
     path:{primary:bias,condition:bias==="HAUSSIER"?"Maintien au-dessus du dernier support M5 puis clôture M15 confirmant la structure.":bias==="BAISSIER"?"Maintien sous la dernière résistance M5 puis clôture M15 confirmant la structure.":"Attendre une cassure M5 suivie d'une confirmation M15.",invalidation:bias==="HAUSSIER"?(lower!==null?"Clôture M5 sous "+lower:"Perte du support M5"):bias==="BAISSIER"?(upper!==null?"Clôture M5 au-dessus de "+upper:"Reprise de la résistance M5"):"Réintégration du range après une fausse cassure.",alternative:bias==="HAUSSIER"?"Un rejet des résistances et une perte du support M5 imposent de réévaluer le biais.":bias==="BAISSIER"?"Un balayage des creux suivi d'une reprise M5 impose de réévaluer le biais.":"Conserver les deux directions ouvertes tant que le range tient."},
     nextWatch,blockers,
-    methodology:"Enveloppes indicatives dérivées de l'ATR des unités correspondantes et des bougies clôturées. Elles ne sont ni des objectifs garantis ni des probabilités. Les niveaux de liquidité sont des pivots historiques détectés, pas des ordres en attente.",
+    methodology:"Enveloppes indicatives dérivées de l'ATR des unités correspondantes et des bougies clôturées. Elles ne sont ni des objectifs garantis ni des probabilités. Le radar intrabar compare la cotation fraîche à la dernière clôture M1 et filtre le spread ; il reste une alerte d'observation jusqu'à confirmation M5. Les niveaux de liquidité sont des pivots historiques détectés, pas des ordres en attente.",
     execution:"SIGNALS ONLY · NO REAL ORDERS",liveTrading:false
   };
 }

@@ -18,6 +18,40 @@ const liquidity={pools:[
   {type:"SELL_SIDE_LIQUIDITY",price:1995,sourceTimeframes:["M15"]}
 ]};
 
+
+test("surfaces a strong live M1 displacement before the next M5 candle closes",()=>{
+  const m1=frame("M1",60000,base,"NEUTRE",1);
+  const last=m1.analysis.candles.at(-1);
+  const now=base+40*60000+30000;
+  const liveQuote={...quote,mid:last.close+1.1,spread:0.1,quoteAgeSeconds:2};
+  const result=buildOracleFutureRadar({results:[m1,...results],quote:liveQuote,marketOpen:true,dailyVision:vision,now});
+  assert.equal(result.liveImpulseRadar.available,true);
+  assert.equal(result.liveImpulseRadar.direction,"HAUSSIER");
+  assert.equal(result.liveImpulseRadar.status,"IMPULSION_LIVE");
+  assert.equal(result.liveImpulseRadar.context.higherTimeframeConflict,false);
+  assert.match(result.nextWatch,/confirmation M5 encore nécessaire/i);
+  assert.equal(result.liveTrading,false);
+});
+
+test("rejects a live impulse when the quote spread is excessive relative to M1 ATR",()=>{
+  const m1=frame("M1",60000,base,"NEUTRE",1);
+  const last=m1.analysis.candles.at(-1);
+  const now=base+40*60000+30000;
+  const liveQuote={...quote,mid:last.close+1.2,spread:0.8,quoteAgeSeconds:2};
+  const result=buildOracleFutureRadar({results:[m1,...results],quote:liveQuote,marketOpen:true,dailyVision:vision,now});
+  assert.equal(result.liveImpulseRadar.available,false);
+  assert.equal(result.liveImpulseRadar.reason,"SPREAD_NON_EXPLOITABLE");
+});
+
+test("does not compute a live impulse when the market is closed",()=>{
+  const m1=frame("M1",60000,base,"NEUTRE",1);
+  const last=m1.analysis.candles.at(-1);
+  const now=base+40*60000+30000;
+  const result=buildOracleFutureRadar({results:[m1,...results],quote:{...quote,mid:last.close+2,spread:0.1},marketOpen:false,dailyVision:vision,now});
+  assert.equal(result.liveImpulseRadar.available,false);
+  assert.equal(result.liveImpulseRadar.direction,"NEUTRE");
+});
+
 test("builds multi-horizon volatility envelopes and liquidity-aware path",()=>{
   const result=buildOracleFutureRadar({results,quote,marketOpen:true,dailyVision:vision,liquidityMap:liquidity,instrument:"BTCUSD",now:base});
   assert.equal(result.instrument,"BTCUSD");
