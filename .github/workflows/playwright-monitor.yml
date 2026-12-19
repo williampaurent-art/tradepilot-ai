@@ -1,0 +1,51 @@
+name: TradePilot Playwright Production Monitor
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "*/15 * * * *"
+  pull_request:
+    branches: [main]
+    paths:
+      - "public/**"
+      - "src/**"
+      - "tests/e2e/**"
+      - "playwright.config.js"
+      - ".github/workflows/playwright-monitor.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tradepilot-playwright-monitor-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  browser-monitor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      CI: "true"
+      TRADEPILOT_BASE_URL: ${{ vars.TRADEPILOT_BASE_URL || 'https://tradepilot-ai.williampaurent.workers.dev' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Playwright test runner
+        run: npm install --no-save --no-package-lock @playwright/test
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Run production browser checks
+        run: npx playwright test
+      - name: Upload Playwright report and traces
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tradepilot-playwright-report-${{ github.run_number }}
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7
