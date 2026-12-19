@@ -41,6 +41,7 @@ test("Oracle Telegram alert uses a conditional forward scenario, not an impulse 
 test("Oracle forecast alert refuses stale, incomplete or weak scenarios", () => {
   assert.equal(buildOracleForecastAlert(forecast({ status: "OBSERVATION_SEULEMENT" })), null);
   assert.equal(buildOracleForecastAlert(forecast({ dataCoverage: { quoteAgeSeconds: 90 } })), null);
+  assert.equal(buildOracleForecastAlert(forecast({ dataCoverage: { quoteAgeSeconds: null } })), null);
   assert.equal(buildOracleForecastAlert(forecast({ agentCoverage: { available: 2 } })), null);
   assert.equal(buildOracleForecastAlert(forecast({ scenarios: [
     { direction: "HAUSSIER", rankScore: 66, targetPrice: 3700, trigger: "x", invalidation: "y" },
