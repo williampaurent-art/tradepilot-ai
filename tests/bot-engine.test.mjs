@@ -486,8 +486,10 @@ test("scheduled cron persists early momentum state even when no alert qualifies"
 
 test("health exposes a runtime fingerprint for the live quote impulse detector", () => {
   const health = workerSource.slice(workerSource.indexOf("async function handleHealth"), workerSource.indexOf("// Diagnostic des bougies"));
-  assert.match(health, /id: "btc-early-reversal-radar-v2"/);
+  assert.match(health, /id: "telegram-precursor-oracle-cooldown-v1"/);
   assert.match(health, /liveQuoteImpulse: true/);
+  assert.match(health, /precursorOnlyTelegram: true/);
+  assert.match(health, /oracleTelegramCooldownMs: 7200000/);
   assert.match(health, /realOrderExecution: false/);
 });
 
