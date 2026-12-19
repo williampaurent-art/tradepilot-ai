@@ -169,3 +169,10 @@ Les bots actifs sont évalués par le Cron toutes les trois minutes, par lots to
 - Interface `public/partner-dashboard.html` pour visualiser les clics, inscriptions, premiers trades, traders actifs, campagnes, conversions quotidiennes et commissions par devise.
 - Accès aux données protégé par la clé `PARTNER_DASHBOARD_KEY`, saisie manuellement à chaque session et non stockée dans le navigateur.
 - Ouvrir `/partner-dashboard.html` ; les données restent indisponibles tant que les postbacks broker et les secrets Cloudflare ne sont pas configurés.
+
+
+### Surveillance navigateur Playwright
+- Le workflow `.github/workflows/playwright-monitor.yml` ouvre le dashboard de production dans Chromium desktop et mobile, contrôle les endpoints `/health` et `/status`, vérifie que l'exécution réelle reste désactivée et conserve les traces/captures en cas d'échec.
+- Exécution automatique toutes les 15 minutes, à la demande, et sur les PR touchant l'interface ou le Worker.
+- URL par défaut : `https://tradepilot-ai.williampaurent.workers.dev`. Pour changer la cible sans modifier le code, définir la variable GitHub Actions `TRADEPILOT_BASE_URL` dans les variables du dépôt.
+- Cette surveillance détecte les régressions visibles et les indisponibilités ; elle ne remplace pas les contrôles de marché, les journaux Cloudflare ni la validation des performances prédictives.
