@@ -247,6 +247,36 @@ export function detectEarlyMomentum(signal, options = {}) {
     entryAllowed: false };
 }
 
+/**
+ * Telegram is reserved for genuinely anticipatory setups. Live accelerations,
+ * breakouts and already-confirmed impulses remain visible in the cockpit only.
+ * This is a conservative quality gate, not a profitability claim.
+ */
+export function isGenuinePrecursorAlert(detection, signal) {
+  if (!detection || detection.level !== "PRE_ALERTE" ||
+      detection.hardImpulseConfirmation === true ||
+      !["ACHAT", "VENTE"].includes(detection.direction)) return false;
+  const direction = detection.direction === "ACHAT" ? "HAUSSIER" : "BAISSIER";
+  const market = signal?.market || {};
+  const anticipation = signal?.advancedIntelligence?.anticipation || {};
+  const volatility = anticipation.volatility || {};
+  const evidence = Array.isArray(anticipation.leadingEvidence) ? anticipation.leadingEvidence : [];
+  const liveImpulse = market.liveImpulse || {};
+  const liveMultiple = Number(liveImpulse.atrMultiple);
+  const breakout = market.breakoutRetest || {};
+  const phase = String(market.marketPhase || "").toUpperCase();
+  const directionalBreakout = direction === "HAUSSIER"
+    ? breakout.brokeUp === true || phase.includes("CASSURE_HAUSSIERE")
+    : breakout.brokeDown === true || phase.includes("CASSURE_BAISSIERE");
+  if (anticipation.direction !== direction ||
+      !Number.isFinite(Number(anticipation.confluenceIndex)) ||
+      Number(anticipation.confluenceIndex) < 55 ||
+      volatility.compression !== true || volatility.pressure !== true ||
+      evidence.length < 3 || directionalBreakout) return false;
+  if (liveImpulse.available === true && Number.isFinite(liveMultiple) && liveMultiple >= 0.45) return false;
+  return true;
+}
+
 export function buildEarlyMomentumMessage(symbol, detection, quote) {
   const heading = detection.level === "IMPULSION" ? "⚡ ACCÉLÉRATION LIVE CONFIRMÉE" : "👀 PRÉ-ALERTE — MOUVEMENT EN FORMATION";
   const direction = detection.direction === "ACHAT" ? "HAUSSE" : "BAISSE";
