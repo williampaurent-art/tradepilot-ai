@@ -481,7 +481,7 @@ test("scheduled cron persists early momentum state even when no alert qualifies"
   assert.ok(block.includes("signal.earlyMomentum = earlyMomentum"));
   assert.ok(block.includes("if (isGenuinePrecursorAlert(earlyMomentum, signal))"));
   assert.equal(block.split('await writeKV(env, "last_signal"').length - 1, 1);
-  assert.ok(block.lastIndexOf('await writeKV(env, "last_signal"') > block.indexOf('if (earlyMomentum.level !== "NONE")'));
+  assert.ok(block.lastIndexOf('await writeKV(env, "last_signal"') > block.indexOf("if (isGenuinePrecursorAlert(earlyMomentum, signal))"));
 });
 
 test("health exposes a runtime fingerprint for the live quote impulse detector", () => {
