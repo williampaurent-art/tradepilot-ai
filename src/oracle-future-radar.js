@@ -102,6 +102,36 @@ function earlyMomentum(m5) {
   };
 }
 
+function preExpansionPressure(m5) {
+  const candles=m5?.candles||[];
+  const valid=c=>finite(c?.open)&&finite(c?.close)&&finite(c?.high)&&finite(c?.low)&&c.high>c.low&&c.high>=Math.max(c.open,c.close)&&c.low<=Math.min(c.open,c.close);
+  if(candles.length<30) return {status:"DONNEES_INSUFFISANTES",direction:"NEUTRE",score:null,compressionRatio:null,driftAtr:null,alignedCloses:0,breakout:false};
+  const recent=candles.slice(-8),baseline=candles.slice(-28,-8);
+  if(recent.some(c=>!valid(c))||baseline.some(c=>!valid(c))) return {status:"DONNEES_INSUFFISANTES",direction:"NEUTRE",score:null,compressionRatio:null,driftAtr:null,alignedCloses:0,breakout:false};
+  const meanRange=rows=>average(rows.map(c=>c.high-c.low));
+  const baselineRange=meanRange(baseline),recentRange=meanRange(recent),atr=m5?.indicators?.atr14;
+  if(!finite(baselineRange)||baselineRange<=0||!finite(atr)||atr<=0) return {status:"DONNEES_INSUFFISANTES",direction:"NEUTRE",score:null,compressionRatio:null,driftAtr:null,alignedCloses:0,breakout:false};
+  const compressionRatio=recentRange/baselineRange;
+  const drift=recent.at(-1).close-recent[0].open;
+  const direction=drift>0?"HAUSSIER":drift<0?"BAISSIER":"NEUTRE";
+  const driftAtr=Math.abs(drift)/atr;
+  const alignedCloses=direction==="HAUSSIER"?recent.filter(c=>c.close>c.open).length:direction==="BAISSIER"?recent.filter(c=>c.close<c.open).length:0;
+  const averageLocation=average(recent.map(c=>(c.close-c.low)/(c.high-c.low)));
+  const directionalLocation=direction==="HAUSSIER"?averageLocation:direction==="BAISSIER"?1-averageLocation:0;
+  const priorHigh=Math.max(...baseline.map(c=>c.high)),priorLow=Math.min(...baseline.map(c=>c.low));
+  const breakout=recent.at(-1).close>priorHigh||recent.at(-1).close<priorLow;
+  const score=Math.round((compressionRatio<=0.9?25:0)+clamp(alignedCloses/8*30,0,30)+clamp((directionalLocation-0.5)*60,0,20)+(driftAtr>=0.15&&driftAtr<=0.9?15:0)+
+    (direction==="HAUSSIER"?clamp((recent.at(-1).close-priorLow)/(priorHigh-priorLow)*10,0,10):direction==="BAISSIER"?clamp((priorHigh-recent.at(-1).close)/(priorHigh-priorLow)*10,0,10):0));
+  const ready=direction!=="NEUTRE"&&compressionRatio<=0.9&&alignedCloses>=5&&directionalLocation>=0.6&&driftAtr>=0.15&&driftAtr<=0.9&&!breakout&&score>=68;
+  return {status:ready?"PRESSION_PRE_EXPANSION":breakout?"CASSURE_DEJA_ENGAGEE":"PAS_DE_PRESSION_CONVERGENTE",
+    direction:ready?direction:"NEUTRE",candidateDirection:direction,score,compressionRatio:Number(compressionRatio.toFixed(2)),
+    driftAtr:Number(driftAtr.toFixed(2)),alignedCloses,averageDirectionalClose:Number(directionalLocation.toFixed(2)),breakout,
+    referenceRange:{high:round(priorHigh),low:round(priorLow)},
+    interpretation:ready?"Compression et pression directionnelle convergentes avant cassure : expansion possible, direction à surveiller, pas de signal d'entrée."
+      :breakout?"La cassure est déjà engagée : ce n'est plus une pré-expansion."
+      :"Compression ou pression directionnelle insuffisante pour anticiper une expansion."};
+}
+
 function exhaustionRadar(m5,m15,h1) {
   const structure=m5?.structure||{};
   const bullishRsi=structure.bullishDivergence===true;
@@ -184,6 +214,7 @@ export function buildOracleFutureRadar({results=[],quote=null,marketOpen=null,da
   const breakout=rangeBreak(m5);
   const falseBreakout=falseBreakoutRadar(m5);
   const momentum=earlyMomentum(m5);
+  const preExpansion=preExpansionPressure(m5);
   const exhaustion=exhaustionRadar(m5,m15,h1);
   const hunter=liquidityMap?.reversalHunter||null;
   const sweepEvent=hunter?.event||null;
@@ -294,6 +325,9 @@ export function buildOracleFutureRadar({results=[],quote=null,marketOpen=null,da
                         : expansion
                           ? "Expansion de volatilité : éviter de poursuivre une bougie étendue ; attendre stabilisation et retest."
                           : "Attendre une clôture M5 hors du range récent, puis vérifier l'alignement M15/H1.";
+  if (!hasLiquidityReversal && !["PIEGE_AVEC_FOLLOW_THROUGH","FAUSSE_CASSURE_A_CONFIRMER"].includes(falseBreakout.status) && preExpansion.status==="PRESSION_PRE_EXPANSION") {
+    nextWatch="Pré-expansion "+preExpansion.direction.toLowerCase()+" détectée dans une compression M5 : surveiller la sortie du range "+preExpansion.referenceRange.low+"–"+preExpansion.referenceRange.high+" ; aucune entrée avant déclenchement.";
+  }
   if (!hasLiquidityReversal && !["PIEGE_AVEC_FOLLOW_THROUGH","FAUSSE_CASSURE_A_CONFIRMER"].includes(falseBreakout.status) && liveImpulseRadar.available) {
     if (liveImpulseRadar.status === "IMPULSION_LIVE") {
       nextWatch = liveImpulseRadar.context.higherTimeframeConflict
@@ -308,6 +342,7 @@ export function buildOracleFutureRadar({results=[],quote=null,marketOpen=null,da
     status:scenarioStatus,referencePrice:finite(price)?round(price):null,
     dailyBias:bias,alignment:{timeframes:aligned,opposedTimeframes:opposed},
     momentumRadar:momentum,
+    preExpansionRadar:preExpansion,
     liveImpulseRadar,
     exhaustionRadar:exhaustion,
     liquidityReversalRadar:liquidityReversal,
@@ -316,7 +351,7 @@ export function buildOracleFutureRadar({results=[],quote=null,marketOpen=null,da
     liquidityTargets:{withBias:directionalPool?{price:directionalPool.price,type:directionalPool.type,timeframes:directionalPool.sourceTimeframes||[],distance:round(directionalPool.price-price)}:null,againstBias:alternativePool?{price:alternativePool.price,type:alternativePool.type,timeframes:alternativePool.sourceTimeframes||[],distance:round(alternativePool.price-price)}:null},
     path:{primary:bias,condition:bias==="HAUSSIER"?"Maintien au-dessus du dernier support M5 puis clôture M15 confirmant la structure.":bias==="BAISSIER"?"Maintien sous la dernière résistance M5 puis clôture M15 confirmant la structure.":"Attendre une cassure M5 suivie d'une confirmation M15.",invalidation:bias==="HAUSSIER"?(lower!==null?"Clôture M5 sous "+lower:"Perte du support M5"):bias==="BAISSIER"?(upper!==null?"Clôture M5 au-dessus de "+upper:"Reprise de la résistance M5"):"Réintégration du range après une fausse cassure.",alternative:bias==="HAUSSIER"?"Un rejet des résistances et une perte du support M5 imposent de réévaluer le biais.":bias==="BAISSIER"?"Un balayage des creux suivi d'une reprise M5 impose de réévaluer le biais.":"Conserver les deux directions ouvertes tant que le range tient."},
     nextWatch,blockers,
-    methodology:"Enveloppes indicatives dérivées de l'ATR des unités correspondantes et des bougies clôturées. Elles ne sont ni des objectifs garantis ni des probabilités. Le radar intrabar compare la cotation fraîche à la dernière clôture M1 et filtre le spread ; il reste une alerte d'observation jusqu'à confirmation M5. Les niveaux de liquidité sont des pivots historiques détectés, pas des ordres en attente.",
+    methodology:"Enveloppes indicatives dérivées de l'ATR des unités correspondantes et des bougies clôturées. Elles ne sont ni des objectifs garantis ni des probabilités. Le radar intrabar compare la cotation fraîche à la dernière clôture M1 et filtre le spread ; il reste une alerte d'observation jusqu'à confirmation M5. Le radar pré-expansion cherche une compression M5 accompagnée d'une pression directionnelle avant cassure ; c'est une surveillance conditionnelle, pas une prédiction certaine ni une entrée. Les niveaux de liquidité sont des pivots historiques détectés, pas des ordres en attente.",
     execution:"SIGNALS ONLY · NO REAL ORDERS",liveTrading:false
   };
 }
