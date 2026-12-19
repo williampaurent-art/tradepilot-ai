@@ -59,3 +59,9 @@ test("Oracle forecast Telegram alerts are deduplicated by forecast anchor", () =
   assert.equal(shouldSendOracleForecastAlert(alert, { forecastId: alert.id }), false);
   assert.equal(shouldSendOracleForecastAlert(alert, { forecastId: "older-anchor" }), true);
 });
+
+test("BTC Oracle alerts use the BTC/USD market label", () => {
+  const alert = buildOracleForecastAlert(forecast({ instrument: "BTCUSD" }));
+  assert.equal(alert.instrument, "BTCUSD");
+  assert.match(buildOracleForecastTelegramMessage(alert), /TRADEPILOT ORACLE — BTC\/USD/);
+});

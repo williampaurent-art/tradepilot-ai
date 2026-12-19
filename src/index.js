@@ -3322,7 +3322,9 @@ function applyUltraPrecisionPolicy(signal) {
 }
 
 async function runCryptoEarlyMomentumRadar(env) {
-  const timeframes = ["M1", "M5", "M15"];
+  // Reuse the scheduled BTC radar cycle to build the full Oracle forecast,
+  // rather than running a second, duplicate market-data fetch.
+  const timeframes = Object.keys(TIMEFRAMES);
   const results = await Promise.all(timeframes.map(async timeframe => {
     try {
       const bars = await fetchCryptoCandles(timeframe, 250);
@@ -3381,12 +3383,58 @@ async function runCryptoEarlyMomentumRadar(env) {
     }
   };
   const detection = detectEarlyMomentum(signal);
+  const marketOpen = true;
+  const learningProfile = await readForecastLearningProfile(env, "BTCUSD");
+  const oracleNow = Date.now();
+  const nextM5Forecast = forecastNextM5({ results, quote, marketOpen, calendar, learningProfile, now: oracleNow });
+  const liquidityMap = buildLiquidityMap({ results, quote, marketOpen, instrument: "BTCUSD" });
+  const dailyMarketVision = buildDailyMarketVision({ results, quote, marketOpen, calendar, liquidityMap });
+  const oracleForecast = buildOracleForecast({
+    results, quote, marketOpen, calendar, m5Forecast: nextM5Forecast,
+    dailyVision: dailyMarketVision, liquidityMap, instrument: "BTCUSD", now: oracleNow
+  });
+  const forecastMemory = await updateForecastMemory(env, dailyMarketVision, results, "BTCUSD", nextM5Forecast);
+  const oracleMemory = await recordOracleSnapshot(env.DB, oracleForecast);
+  const forecastAlert = buildOracleForecastAlert(oracleForecast);
+  let oracleForecastNotification = { status: "NOT_ELIGIBLE", sent: false };
+  if (forecastAlert) {
+    const notificationKey = "oracle_forecast_telegram_BTCUSD";
+    let previousNotification = null;
+    try { previousNotification = JSON.parse(await readKV(env, notificationKey) || "null"); } catch {}
+    if (!telegramConfigured(env)) {
+      oracleForecastNotification = { status: "TELEGRAM_NOT_CONFIGURED", sent: false, forecastId: forecastAlert.id };
+    } else if (!shouldSendOracleForecastAlert(forecastAlert, previousNotification)) {
+      oracleForecastNotification = { status: "ALREADY_SENT_FOR_ANCHOR", sent: false, forecastId: forecastAlert.id };
+    } else {
+      try {
+        const delivery = await sendTelegram(env, buildOracleForecastTelegramMessage(forecastAlert));
+        await writeKV(env, notificationKey, {
+          forecastId: forecastAlert.id,
+          anchorTime: forecastAlert.anchorTime,
+          sentAt: new Date().toISOString(),
+          delivery: delivery?.delivery || null
+        }, 14 * 86400);
+        oracleForecastNotification = { status: "SENT", sent: true, forecastId: forecastAlert.id, delivery: delivery?.delivery || null };
+      } catch (error) {
+        oracleForecastNotification = { status: "DELIVERY_ERROR", sent: false, forecastId: forecastAlert.id, error: String(error?.message || error), delivery: error?.delivery || null };
+      }
+    }
+  }
   const state = {
     ok: true, instrument: "BTCUSD", level: detection.level,
     direction: detection.direction, score: detection.score,
     reasons: detection.reasons, liveImpulse: market.liveImpulse,
     quote: { mid: quote.mid, quoteAgeSeconds: quote.quoteAgeSeconds, source: quote.source },
     dataQuality: quality, entryAllowed: false,
+    oracleForecast: {
+      status: oracleForecast.status,
+      dominantBias: oracleForecast.dominantBias,
+      scenarios: oracleForecast.scenarios,
+      blockers: oracleForecast.blockers,
+      memoryRecorded: oracleMemory.recorded === true,
+      memoryEvaluated: forecastMemory.evaluated || 0,
+      notification: oracleForecastNotification
+    },
     execution: "AUCUN ORDRE REEL", generatedAt: new Date().toISOString(),
     notificationSent: false
   };
