@@ -5,6 +5,11 @@ import vm from "node:vm";
 
 const html = await readFile(new URL("../public/index.html", import.meta.url), "utf8");
 
+test("Oracle cockpit exposes the live M1 impulse radar", () => {
+  assert.match(html, /Impulsion live M1/);
+  assert.match(html, /liveImpulseRadar\?\.atrMultiple/);
+});
+
 test("Oracle performance cockpit shows four separate evaluation horizons", () => {
   assert.match(html, /id="dailyVisionPerformance"/);
   assert.match(html, /ORACLE PERFORMANCE · VALIDATION HISTORIQUE/);
