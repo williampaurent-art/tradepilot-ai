@@ -12,7 +12,7 @@ import { buildQuantumScalpingSignal } from "./quantum-scalper-engine.js";
 import { getGoldNewsIntelligence, getFallbackGoldCalendar } from "./gold-intelligence.js";
 import { fetchXausMarketReference } from "./xaus-market-data.js";
 import { inspectMarketDataQuality, inspectSourceCandleSequence } from "./market-data-quality.js";
-import { detectEarlyMomentum, buildEarlyMomentumMessage, measureLiveQuoteImpulse, isGenuinePrecursorAlert } from "./early-momentum-alerts.js";
+import { detectEarlyMomentum, buildEarlyMomentumMessage, measureLiveQuoteImpulse, isGenuinePrecursorAlert, isTelegramMomentumAlert } from "./early-momentum-alerts.js";
 import { buildOracleForecastAlert, shouldSendOracleForecastAlert, buildOracleForecastTelegramMessage } from "./oracle-forecast-telegram-alerts.js";
 
 const CONFIG = {
@@ -3310,15 +3310,29 @@ function applyUltraPrecisionPolicy(signal) {
     note: "Filtre strict et heuristique. Une validation historique ne garantit jamais le prochain résultat."
   };
 
+  // Ultra Precision is a quality tier, not a second hard gate.
+  // The base engine has already validated the entry trigger, spread and
+  // structural SL/TP plan. Lack of a mature historical sample must not erase
+  // an otherwise valid technical BUY/SELL alert; it only marks the setup as
+  // not yet statistically qualified.
+  const baseEntryChecksPass = signal.ok === true &&
+    direction !== null &&
+    signal.alertLevel === "CONFIRMED" &&
+    signal.riskChecks?.spreadOK === true &&
+    signal.riskChecks?.entryTriggerConfirmed === true &&
+    signal.riskChecks?.structuralPlanConfirmed === true &&
+    signal.entryQuality?.confirmed === true &&
+    signal.tradePlan?.confirmed === true &&
+    signal.reversalGuard?.blockConfirmedAlert !== true;
+  signal.entryAlertEligible = baseEntryChecksPass;
   if (!approved && direction) {
-    signal.alertLevel = "EARLY";
     signal.confirmationBlockers = [
       ...(Array.isArray(signal.confirmationBlockers) ? signal.confirmationBlockers : []),
       ...blockers
     ];
     signal.reasons = [
       ...(Array.isArray(signal.reasons) ? signal.reasons : []),
-      "ULTRA PRECISION : alerte bloquée — " + blockers.slice(0, 3).join(" ")
+      "QUALIFICATION STATISTIQUE : niveau Ultra Precision non atteint ; le signal technique conserve son statut si ses contrôles d'entrée de base sont validés."
     ];
   }
   return signal;
@@ -3442,7 +3456,7 @@ async function runCryptoEarlyMomentumRadar(env) {
     notificationSent: false,
     notificationStatus: detection.level === "NONE" ? "NO_DETECTION" : "NOT_EVALUATED"
   };
-  if (isGenuinePrecursorAlert(detection, signal)) {
+  if (isTelegramMomentumAlert(detection, signal)) {
     const key = "early_momentum_BTCUSD_" + detection.level + "_" + detection.direction;
     let previous = null;
     try { previous = JSON.parse(await readKV(env, key) || "null"); } catch {}
@@ -3604,7 +3618,7 @@ async function scheduledCheck(env, ctx) {
     // Independent observation channel: never upgrades an entry or sends orders.
     const earlyMomentum = detectEarlyMomentum(signal);
     signal.earlyMomentum = earlyMomentum;
-    if (isGenuinePrecursorAlert(earlyMomentum, signal)) {
+    if (isTelegramMomentumAlert(earlyMomentum, signal)) {
       const earlyKey = "early_momentum_" + earlyMomentum.level + "_" + earlyMomentum.direction;
       let previousEarly = null;
       try { previousEarly = JSON.parse(await readKV(env, earlyKey) || "null"); } catch {}
