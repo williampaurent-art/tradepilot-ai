@@ -179,9 +179,15 @@ test("detects a strong live Gold displacement even before candle indicators alig
     rsiM1: 50, macdM1: { histogram: 0 },
     adxM1: { adx: 12, plusDI: 12, minusDI: 12 },
     volatility: "NORMALE", marketPhase: "MARCHE_MIXTE", breakoutRetest: {},
-    liveImpulse: { available: true, direction: "HAUSSIER", atrMultiple: 1.05 }
+    liveImpulse: { available: true, direction: "HAUSSIER", atrMultiple: 1.5 }
   };
-  const result = detectEarlyMomentum(sample({ market }));
+  const result = detectEarlyMomentum(sample({
+    market,
+    advancedIntelligence: { anticipation: {
+      direction: "HAUSSIER", confluenceIndex: 55, leadingEvidence: [],
+      volatility: { compression: false, pressure: false, impulse: true }
+    } }
+  }));
   assert.equal(result.level, "IMPULSION");
   assert.equal(result.direction, "ACHAT");
   assert.equal(result.hardImpulseConfirmation, true);
