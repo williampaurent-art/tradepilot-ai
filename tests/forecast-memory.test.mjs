@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { updateForecastMemory, readForecastPerformance, readForecastLearningProfile } from "../src/forecast-memory.js";
+import { updateForecastMemory, readForecastPerformance, readForecastLearningProfile, buildScenarioScoreCalibration } from "../src/forecast-memory.js";
 
 const candle=(time,close)=>({time,open:close-0.1,high:close+0.2,low:close-0.2,close});
 const baseTime=1_800_000_000_000;
@@ -192,4 +192,32 @@ test("rolling learning profile is instrument-scoped and waits for 30 outcomes", 
   assert.equal(momentum.weight,1.15);
   assert.match(profile.sampling,/non chevauchants/);
   assert.match(profile.smoothing,/10 pseudo-observations/);
+});
+
+
+test("scenario score calibration reports observed historical hit rates, not live probabilities",()=>{
+  const rows=[
+    ...Array.from({length:40},(_,i)=>({
+      horizon_minutes:15,predicted_direction:"HAUSSIER",
+      actual_direction:i<28?"HAUSSIER":"BAISSIER",
+      scenarios_json:JSON.stringify([{direction:"HAUSSIER",score:75},{direction:"BAISSIER",score:15},{direction:"NEUTRE",score:10}])
+    })),
+    {horizon_minutes:15,predicted_direction:"BAISSIER",actual_direction:"BAISSIER",
+      scenarios_json:JSON.stringify([{direction:"BAISSIER",score:55},{direction:"HAUSSIER",score:30},{direction:"NEUTRE",score:15}])},
+    {horizon_minutes:60,predicted_direction:"NEUTRE",actual_direction:"NEUTRE",
+      scenarios_json:JSON.stringify([{direction:"NEUTRE",score:95},{direction:"HAUSSIER",score:3},{direction:"BAISSIER",score:2}])}
+  ];
+  const result=buildScenarioScoreCalibration(rows);
+  const band75=result.horizons["15"].find(x=>x.scoreBand==="70–79");
+  const band55=result.horizons["15"].find(x=>x.scoreBand==="50–59");
+  const band95=result.horizons["60"].find(x=>x.scoreBand==="90–100");
+  assert.equal(band75.observations,40);
+  assert.equal(band75.correct,28);
+  assert.equal(band75.observedAccuracy,70);
+  assert.ok(band75.confidence95.low<70&&band75.confidence95.high>70);
+  assert.equal(band75.usableForCalibration,false);
+  assert.equal(band55.observedAccuracy,100);
+  assert.equal(band95.observedAccuracy,100);
+  assert.equal(result.horizons["240"].every(x=>x.observations===0),true);
+  assert.match(result.method,/ne modifient pas les scores live/);
 });
