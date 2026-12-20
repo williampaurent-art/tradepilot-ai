@@ -33,7 +33,7 @@ const workerFactorySource = workerSource
   .replace('import { getGoldNewsIntelligence, getFallbackGoldCalendar } from "./gold-intelligence.js";', "")
   .replace('import { fetchXausMarketReference } from "./xaus-market-data.js";', "")
   .replace('import { inspectMarketDataQuality, inspectSourceCandleSequence } from "./market-data-quality.js";', "")
-  .replace('import { detectEarlyMomentum, buildEarlyMomentumMessage, measureLiveQuoteImpulse, isGenuinePrecursorAlert } from "./early-momentum-alerts.js";', "")
+  .replace('import { detectEarlyMomentum, buildEarlyMomentumMessage, measureLiveQuoteImpulse, isGenuinePrecursorAlert, isTelegramMomentumAlert } from "./early-momentum-alerts.js";', "")
   .replace('import { updateRegimeTransitionMemory, readRegimeTransitionPerformance } from "./regime-transition-memory.js";', "")
   .replace('import { buildOracleForecastAlert, shouldSendOracleForecastAlert, buildOracleForecastTelegramMessage } from "./oracle-forecast-telegram-alerts.js";', "")
   .replace("export default {", "const __worker = {");

@@ -32,7 +32,7 @@ const factorySource = workerSource
   .replace('import { getGoldNewsIntelligence, getFallbackGoldCalendar } from "./gold-intelligence.js";', "")
   .replace('import { fetchXausMarketReference } from "./xaus-market-data.js";', "")
   .replace('import { inspectMarketDataQuality, inspectSourceCandleSequence } from "./market-data-quality.js";', "")
-  .replace('import { detectEarlyMomentum, buildEarlyMomentumMessage, measureLiveQuoteImpulse, isGenuinePrecursorAlert } from "./early-momentum-alerts.js";', "")
+  .replace('import { detectEarlyMomentum, buildEarlyMomentumMessage, measureLiveQuoteImpulse, isGenuinePrecursorAlert, isTelegramMomentumAlert } from "./early-momentum-alerts.js";', "")
   .replace('import { updateRegimeTransitionMemory, readRegimeTransitionPerformance } from "./regime-transition-memory.js";', "")
   .replace('import { buildOracleForecastAlert, shouldSendOracleForecastAlert, buildOracleForecastTelegramMessage } from "./oracle-forecast-telegram-alerts.js";', "")
   .replace("export default {", "const __worker = {");
@@ -289,7 +289,8 @@ test("Ultra Precision blocks a setup without a mature historical sample", () => 
     statisticalValidation: { status: "WAITING_FOR_SAMPLE", resolved: 8, confidence95: { lower: null } }
   }));
   assert.equal(result.ultraPrecision.approved, false);
-  assert.equal(result.alertLevel, "EARLY");
+  assert.equal(result.alertLevel, "CONFIRMED");
+  assert.equal(result.entryAlertEligible, true);
   assert.ok(result.ultraPrecision.blockers.some(x => x.includes("résultats résolus")));
 });
 
@@ -479,16 +480,16 @@ test("scheduled cron persists early momentum state even when no alert qualifies"
   const end = workerSource.indexOf("const historyState", start);
   const block = workerSource.slice(start, end);
   assert.ok(block.includes("signal.earlyMomentum = earlyMomentum"));
-  assert.ok(block.includes("if (isGenuinePrecursorAlert(earlyMomentum, signal))"));
+  assert.ok(block.includes("if (isTelegramMomentumAlert(earlyMomentum, signal))"));
   assert.equal(block.split('await writeKV(env, "last_signal"').length - 1, 1);
-  assert.ok(block.lastIndexOf('await writeKV(env, "last_signal"') > block.indexOf("if (isGenuinePrecursorAlert(earlyMomentum, signal))"));
+  assert.ok(block.lastIndexOf('await writeKV(env, "last_signal"') > block.indexOf("if (isTelegramMomentumAlert(earlyMomentum, signal))"));
 });
 
 test("health exposes a runtime fingerprint for the live quote impulse detector", () => {
   const health = workerSource.slice(workerSource.indexOf("async function handleHealth"), workerSource.indexOf("// Diagnostic des bougies"));
-  assert.match(health, /id: "telegram-precursor-oracle-cooldown-v1"/);
-  assert.match(health, /liveQuoteImpulse: true/);
-  assert.match(health, /precursorOnlyTelegram: true/);
+  assert.match(health, /id: "telegram-momentum-radar-v2"/);
+  assert.match(health, /confirmedImpulseTelegram: true/);
+  assert.match(health, /precursorOnlyTelegram: false/);
   assert.match(health, /oracleTelegramCooldownMs: 7200000/);
   assert.match(health, /realOrderExecution: false/);
 });
@@ -584,9 +585,9 @@ test("multi-timeframe reversal precursors can warn before the dominant trend ful
 
 
 test("health and status expose the deployed BTC early-radar build and runtime state", () => {
-  assert.match(workerSource, /id: "telegram-precursor-oracle-cooldown-v1"/);
+  assert.match(workerSource, /id: "telegram-momentum-radar-v2"/);
   assert.match(workerSource, /btcEarlyMomentum: true/);
-  assert.match(workerSource, /precursorOnlyTelegram: true/);
+  assert.match(workerSource, /precursorOnlyTelegram: false/);
   assert.match(workerSource, /oracleTelegramCooldownMs: 7200000/);
   assert.match(workerSource, /const btcEarlyMomentumRaw = await readKV\(env, "btc_early_momentum_state"\)/);
   assert.match(workerSource, /btcEarlyMomentumCronRaw/);

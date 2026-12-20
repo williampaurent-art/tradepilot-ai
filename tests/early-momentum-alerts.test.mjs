@@ -225,3 +225,21 @@ test("Telegram gate rejects live impulses, breakouts and non-anticipatory alerts
     ...base, advancedIntelligence: { anticipation: { ...base.advancedIntelligence.anticipation, leadingEvidence: ["one"] } }
   }), false);
 });
+
+test("Telegram radar sends objectively confirmed live impulses without calling them entries", async () => {
+  const signal = {
+    ok: true,
+    liveQuote: { quoteAgeSeconds: 2 },
+    dataQuality: { M1: { ok: true }, M5: { ok: true } }
+  };
+  const { isTelegramMomentumAlert } = await import("../src/early-momentum-alerts.js");
+  assert.equal(isTelegramMomentumAlert({
+    level: "IMPULSION", direction: "ACHAT", score: 82, hardImpulseConfirmation: true
+  }, signal), true);
+  assert.equal(isTelegramMomentumAlert({
+    level: "IMPULSION", direction: "VENTE", score: 82, hardImpulseConfirmation: false
+  }, signal), false);
+  assert.equal(isTelegramMomentumAlert({
+    level: "IMPULSION", direction: "ACHAT", score: 82, hardImpulseConfirmation: true
+  }, { ...signal, liveQuote: { quoteAgeSeconds: 120 } }), false);
+});
