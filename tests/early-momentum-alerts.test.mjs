@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { detectEarlyMomentum, buildEarlyMomentumMessage, measureLiveQuoteImpulse, isGenuinePrecursorAlert } from "../src/early-momentum-alerts.js";
+import { detectEarlyMomentum, buildEarlyMomentumMessage, measureLiveQuoteImpulse, isGenuinePrecursorAlert, isTelegramMomentumAlert } from "../src/early-momentum-alerts.js";
 
 function sample(overrides = {}) {
   return {
@@ -24,12 +24,12 @@ function sample(overrides = {}) {
   };
 }
 
-test("detects bullish impulse independently from confirmed entry", () => {
+test("breakout without measured live displacement is only a pre-alert", () => {
   const result = detectEarlyMomentum(sample({ alertLevel: "EARLY" }));
-  assert.equal(result.level, "IMPULSION");
+  assert.equal(result.level, "PRE_ALERTE");
   assert.equal(result.direction, "ACHAT");
+  assert.equal(result.hardImpulseConfirmation, false);
   assert.equal(result.entryAllowed, false);
-  assert.ok(result.score >= 65);
 });
 
 test("rejects stale quotes and excessive spread", () => {
@@ -66,8 +66,9 @@ test("uses production anticipation schema and detects a bullish impulse", () => 
     liveQuote: { mid: 3713.53, spread: 0.14, quoteAgeSeconds: 0 },
     market, advancedIntelligence: { anticipation }
   });
-  assert.equal(result.level, "IMPULSION");
+  assert.equal(result.level, "PRE_ALERTE");
   assert.equal(result.direction, "ACHAT");
+  assert.equal(result.hardImpulseConfirmation, false);
   assert.equal(result.entryAllowed, false);
 });
 
@@ -181,8 +182,9 @@ test("detects a strong live Gold displacement even before candle indicators alig
     liveImpulse: { available: true, direction: "HAUSSIER", atrMultiple: 1.05 }
   };
   const result = detectEarlyMomentum(sample({ market }));
-  assert.equal(result.level, "PRE_ALERTE");
+  assert.equal(result.level, "IMPULSION");
   assert.equal(result.direction, "ACHAT");
+  assert.equal(result.hardImpulseConfirmation, true);
   assert.equal(result.entryAllowed, false);
   assert.ok(result.reasons.some(reason => reason.includes("Déplacement live haussier")));
 });
@@ -235,11 +237,14 @@ test("Telegram radar sends objectively confirmed live impulses without calling t
   const { isTelegramMomentumAlert } = await import("../src/early-momentum-alerts.js");
   assert.equal(isTelegramMomentumAlert({
     level: "IMPULSION", direction: "ACHAT", score: 82, hardImpulseConfirmation: true
-  }, signal), true);
+  }, { ...signal, market: { liveImpulse: { available: true, direction: "HAUSSIER", atrMultiple: 0.9 } } }), true);
+  assert.equal(isTelegramMomentumAlert({
+    level: "IMPULSION", direction: "VENTE", score: 82, hardImpulseConfirmation: true
+  }, { ...signal, market: { liveImpulse: { available: true, direction: "HAUSSIER", atrMultiple: 1.2 } } }), false);
   assert.equal(isTelegramMomentumAlert({
     level: "IMPULSION", direction: "VENTE", score: 82, hardImpulseConfirmation: false
   }, signal), false);
   assert.equal(isTelegramMomentumAlert({
     level: "IMPULSION", direction: "ACHAT", score: 82, hardImpulseConfirmation: true
-  }, { ...signal, liveQuote: { quoteAgeSeconds: 120 } }), false);
+  }, { ...signal, liveQuote: { quoteAgeSeconds: 120 }, market: { liveImpulse: { available: true, direction: "HAUSSIER", atrMultiple: 1 } } }), false);
 });
