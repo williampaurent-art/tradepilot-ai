@@ -39,6 +39,70 @@ function reliabilityLabel(sample) {
   if (sample >= MIN_PROVISIONAL_SAMPLE) return "Tendance provisoire (30–99)";
   return "Données insuffisantes (<30)";
 }
+
+const SCENARIO_SCORE_BANDS = [
+  { min:0, max:49, label:"0–49" },
+  { min:50, max:59, label:"50–59" },
+  { min:60, max:69, label:"60–69" },
+  { min:70, max:79, label:"70–79" },
+  { min:80, max:89, label:"80–89" },
+  { min:90, max:100, label:"90–100" }
+];
+
+function wilsonInterval(successes, total) {
+  if (!total) return null;
+  const z=1.96, p=successes/total, z2=z*z;
+  const denominator=1+z2/total;
+  const center=(p+z2/(2*total))/denominator;
+  const margin=z*Math.sqrt((p*(1-p)/total)+z2/(4*total*total))/denominator;
+  return { low:Number((Math.max(0,center-margin)*100).toFixed(1)),
+    high:Number((Math.min(1,center+margin)*100).toFixed(1)), confidence:0.95, method:"Wilson" };
+}
+
+/**
+ * Retrospective reliability of heuristic scenario-score bands.
+ * These are observed historical hit rates, never live probabilities.
+ */
+export function buildScenarioScoreCalibration(rows=[]) {
+  const groups=new Map();
+  for (const row of rows) {
+    const horizon=Number(row.horizon_minutes);
+    const direction=row.predicted_direction;
+    if (![15,60,240,1440].includes(horizon) ||
+        !["HAUSSIER","BAISSIER","NEUTRE"].includes(direction) ||
+        !["HAUSSIER","BAISSIER","NEUTRE"].includes(row.actual_direction)) continue;
+    let scenarios=[];
+    try { scenarios=JSON.parse(row.scenarios_json||"[]"); } catch {}
+    if (!Array.isArray(scenarios)) continue;
+    const scenario=scenarios.find(item=>item?.direction===direction);
+    const score=Number(scenario?.score);
+    if (!Number.isFinite(score) || score<0 || score>100) continue;
+    const band=SCENARIO_SCORE_BANDS.find(item=>score>=item.min&&score<=item.max);
+    if (!band) continue;
+    const key=horizon+":"+band.label;
+    if (!groups.has(key)) groups.set(key,{horizonMinutes:horizon,scoreBand:band.label,
+      observations:0,correct:0});
+    const group=groups.get(key);
+    group.observations++;
+    if (row.actual_direction===direction) group.correct++;
+  }
+  const output={};
+  for (const horizon of [15,60,240,1440]) {
+    output[String(horizon)]=SCENARIO_SCORE_BANDS.map(band=>{
+      const group=groups.get(horizon+":"+band.label)||{
+        horizonMinutes:horizon,scoreBand:band.label,observations:0,correct:0
+      };
+      const rate=group.observations?group.correct/group.observations:null;
+      return {...group,observedAccuracy:rate===null?null:Number((rate*100).toFixed(1)),
+        confidence95:wilsonInterval(group.correct,group.observations),
+        reliabilityLevel:reliabilityLevel(group.observations),
+        usableForCalibration:group.observations>=MIN_VALIDATED_SAMPLE};
+    });
+  }
+  return {method:"Rétrospective par tranche du score heuristique enregistré au moment de la prévision. Taux observé et intervalle de Wilson à 95 %, calculés séparément par actif et horizon. Ce ne sont pas des probabilités garanties et ils ne modifient pas les scores live.",
+    minimumProvisionalSample:MIN_PROVISIONAL_SAMPLE,minimumValidatedSample:MIN_VALIDATED_SAMPLE,
+    horizons:output};
+}
 const finite = n => typeof n === "number" && Number.isFinite(n);
 
 function actualDirection(delta, threshold) {
@@ -262,6 +326,15 @@ export async function readForecastPerformance(env, instrument="XAUUSD") {
       GROUP BY o.agent_name,o.horizon_minutes
       ORDER BY o.agent_name,o.horizon_minutes
     `).bind(instrument).all();
+    const calibrationRows=await env.DB.prepare(`
+      SELECT f.scenarios_json,f.predicted_direction,o.actual_direction,o.horizon_minutes
+      FROM market_vision_horizon_outcomes_v2 o
+      JOIN market_vision_forecasts f ON f.forecast_id=o.forecast_id
+      WHERE f.instrument=?
+      ORDER BY o.evaluated_at ASC
+      LIMIT 10000
+    `).bind(instrument).all();
+    const scenarioScoreCalibration=buildScenarioScoreCalibration(calibrationRows.results||[]);
     const rollingRows=await env.DB.prepare(`
       SELECT f.anchor_time_ms,o.horizon_minutes,o.actual_direction,o.predicted_direction,
              o.direction_correct,
@@ -297,6 +370,7 @@ export async function readForecastPerformance(env, instrument="XAUUSD") {
         bearish:Number(forecasts?.bearish||0),neutral:Number(forecasts?.neutral||0),
         firstForecast:forecasts?.first_forecast||null,lastForecast:forecasts?.last_forecast||null},
       outOfSample,
+      scenarioScoreCalibration,
       outOfSampleMethodology:"Validation rolling-origin stricte par horizon. Pour chaque prévision, la référence est calculée uniquement avec les résultats dont evaluated_at précède son ancrage ; au moins 30 observations antérieures arrivées à maturité sont exigées. Une observation par bloc temporel de la durée de l'horizon. Les premières observations servent à l'historique et ne sont pas évaluées.",
       horizons:Object.fromEntries(HORIZONS.map(h=>[String(h),byHorizon[String(h)]||
         {horizonMinutes:h,evaluated:0,correct:0,directionalAccuracy:null,
