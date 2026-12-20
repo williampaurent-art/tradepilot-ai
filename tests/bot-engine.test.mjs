@@ -585,9 +585,9 @@ test("multi-timeframe reversal precursors can warn before the dominant trend ful
 
 
 test("health and status expose the deployed BTC early-radar build and runtime state", () => {
-  assert.match(workerSource, /id: "telegram-precursor-oracle-cooldown-v1"/);
+  assert.match(workerSource, /id: "telegram-momentum-radar-v2"/);
   assert.match(workerSource, /btcEarlyMomentum: true/);
-  assert.match(workerSource, /precursorOnlyTelegram: true/);
+  assert.match(workerSource, /precursorOnlyTelegram: false/);
   assert.match(workerSource, /oracleTelegramCooldownMs: 7200000/);
   assert.match(workerSource, /const btcEarlyMomentumRaw = await readKV\(env, "btc_early_momentum_state"\)/);
   assert.match(workerSource, /btcEarlyMomentumCronRaw/);
