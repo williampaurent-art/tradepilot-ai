@@ -289,7 +289,8 @@ test("Ultra Precision blocks a setup without a mature historical sample", () => 
     statisticalValidation: { status: "WAITING_FOR_SAMPLE", resolved: 8, confidence95: { lower: null } }
   }));
   assert.equal(result.ultraPrecision.approved, false);
-  assert.equal(result.alertLevel, "EARLY");
+  assert.equal(result.alertLevel, "CONFIRMED");
+  assert.equal(result.entryAlertEligible, true);
   assert.ok(result.ultraPrecision.blockers.some(x => x.includes("résultats résolus")));
 });
 
