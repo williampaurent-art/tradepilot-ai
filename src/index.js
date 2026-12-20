@@ -5462,10 +5462,10 @@ async function handleStatus(env) {
     ok: true,
     service: CONFIG.SERVICE,
     build: {
-      id: "telegram-precursor-oracle-cooldown-v1",
+      id: "telegram-momentum-radar-v2",
       features: {
         earlyMomentum: true, liveQuoteImpulse: true,
-        precursorOnlyTelegram: true, oracleTelegramCooldownMs: 7200000,
+        precursorOnlyTelegram: false, confirmedImpulseTelegram: true, oracleTelegramCooldownMs: 7200000,
         btcEarlyMomentum: true, multiTimeframeReversal: true,
         realOrderExecution: false
       }
@@ -6627,11 +6627,11 @@ async function handlePublicConfig(env) {
 async function handleHealth(env) {
   return json({
     build: {
-      id: "telegram-precursor-oracle-cooldown-v1",
+      id: "telegram-momentum-radar-v2",
       features: {
         earlyMomentum: true,
         liveQuoteImpulse: true,
-        precursorOnlyTelegram: true,
+        precursorOnlyTelegram: false, confirmedImpulseTelegram: true,
         oracleTelegramCooldownMs: 7200000,
         btcEarlyMomentum: true,
         multiTimeframeReversal: true,
