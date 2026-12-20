@@ -670,3 +670,10 @@ test("scheduled BTC radar runs Oracle forecasts and deduplicated forecast-first 
   assert.match(workerSource, /oracle_forecast_telegram_BTCUSD/);
   assert.match(workerSource, /updateForecastMemory\(env, dailyMarketVision, results, "BTCUSD", nextM5Forecast\)/);
 });
+
+test("scheduled entry threshold stays at the base technical score while Ultra Precision remains a quality tier", () => {
+  const cron = workerSource.slice(workerSource.indexOf("async function scheduledCheck"), workerSource.indexOf("function findSwingPoints"));
+  assert.match(cron, /minScore: CONFIG\.MIN_SCORE/);
+  assert.match(cron, /minimumScore: settings\.minScore/);
+  assert.doesNotMatch(cron, /minScore: ULTRA_PRECISION_POLICY\.minimumScore/);
+});

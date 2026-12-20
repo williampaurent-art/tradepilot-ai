@@ -3504,7 +3504,7 @@ async function scheduledCheck(env, ctx) {
     capital: CONFIG.CAPITAL,
     target: CONFIG.TARGET,
     stop: CONFIG.STOP,
-    minScore: ULTRA_PRECISION_POLICY.minimumScore,
+    minScore: CONFIG.MIN_SCORE,
     lots: CONFIG.LOTS_PER_1000
   };
 
@@ -3607,7 +3607,7 @@ async function scheduledCheck(env, ctx) {
     signal.dailyAlertControl = {
       mode: ULTRA_PRECISION_POLICY.mode,
       countBeforeSignal: dailyState.count,
-      minimumScore: ULTRA_PRECISION_POLICY.minimumScore,
+      minimumScore: settings.minScore,
       frequencyTarget: null,
       timezone: "Europe/Paris"
     };

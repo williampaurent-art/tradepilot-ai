@@ -1,43 +1,56 @@
-# TradePilot — Ultra Precision XAUUSD
+# TradePilot — XAUUSD alert policy
 
 ## Product contract
 
-- Instrument: XAUUSD only.
-- Signal delivery: Telegram only for fully approved setups.
+- Instrument: XAUUSD for the primary gold entry engine; BTC/USD has its independent observation radar.
+- Signal delivery: Telegram for technically confirmed BUY/SELL entries and separately labelled preformation/live-impulse observations.
 - Execution: manual by the user; no broker order placement.
-- Default posture: abstain whenever any required input or validation is missing.
-- No daily alert quota or target. Signal frequency must never lower the quality threshold.
+- Default posture: abstain whenever required live data, spread checks, M1 trigger or structural risk plan is invalid.
+- No daily alert quota. The 10–15/day objective is indicative only and must never manufacture trades or lower safety checks.
 
-## Alert gate
+## Confirmed entry alert gate
 
-The scheduled alert path uses a fixed minimum technical score of 85/100 and then applies an independent hard gate:
+The scheduled XAUUSD entry engine uses the base technical confirmation threshold (CONFIG.MIN_SCORE, currently 55/100). This is not a win probability. A Telegram BUY/SELL entry alert still requires all of the following:
 
-1. Valid market analysis and fresh, continuous M1/M5/M15 data.
-2. H1/H4/D1 data available.
-3. Directional anticipation agrees with the candidate and has a confluence index of at least 68.
-4. At least two higher timeframes align.
-5. Side-specific structure/liquidity confluence is at least 75 and is marked strong.
-6. Spread, entry trigger, structural plan, entry quality and trade plan are all explicitly confirmed.
-7. No confirmed opposing reversal guard.
-8. Live quote age is within the configured freshness limit and spread is finite.
-9. Historical validation has at least 30 resolved samples, is marked historically qualified, and its 95% Wilson lower confidence bound is at least 60%.
+1. Valid market analysis and fresh, continuous market data.
+2. A directional candidate that passes the base technical score.
+3. A confirmed M1 directional candle or valid structural retest.
+4. Spread no greater than the configured spread/ATR limit.
+5. A validated structural trade plan with explicit stop-loss and take-profit.
+6. No blocking opposing-reversal guard.
+7. A fresh live quote and valid market session.
 
-Any failed or missing check downgrades the candidate to EARLY and prevents Telegram delivery. The virtual X10 path also receives the downgraded signal and therefore cannot open a virtual position from a blocked candidate.
+ACHAT MAINTENANT and VENTE MAINTENANT are reserved for these technically confirmed entry setups. No real order is sent.
+
+## Ultra Precision is a quality tier, not a second entry veto
+
+Ultra Precision keeps its stricter research criteria (score 85, multi-timeframe confluence, higher-timeframe alignment and a mature historical sample with a Wilson lower bound). Those criteria determine whether a setup is labelled statistically qualified. They do not retroactively downgrade an entry that has already passed the base technical, spread, trigger and structural-plan checks.
+
+When historical evidence is insufficient, the alert remains explicitly marked as not yet statistically qualified. It must not be presented as having a calibrated win probability or proven profitability.
+
+## Preformation and impulse observations
+
+The observation radar has three distinct states:
+- PRÉFORMATION / PRÉ-ALERTE: multi-factor compression and leading pressure are present, but no entry is authorized.
+- IMPULSION LIVE CONFIRMÉE: a fresh quote shows a sufficiently strong displacement and the detection has hard directional confirmation. This warns that a move is underway; it is not permission to chase an extended price.
+- ACHAT MAINTENANT / VENTE MAINTENANT: only the separate entry engine can issue these after the M1 trigger and structural plan pass.
+
+Telegram delivery is deduplicated and cooled down. A notification never authorizes automatic execution.
 
 ## Statistical qualification and rollout
 
-This is deliberately conservative. During the initial evidence-collection phase, Telegram may remain silent until the strategy has enough resolved observations. The sample is based on historical/observed OHLC candles, not verified MT5 executions. It does not fully model broker-specific spread history, commissions, latency or slippage. The Wilson lower bound is a descriptive uncertainty measure, not a guarantee of future performance.
+Historical samples use observed OHLC candles and approximate mid prices; they do not fully model broker-specific bid/ask history, commissions, latency or slippage. Wilson confidence bounds describe uncertainty in the observed sample and are not guarantees of future performance.
 
-Before using this as a live decision aid:
+Before treating the system as a live decision aid:
 - run historical backtests with out-of-sample periods and walk-forward validation;
 - include realistic spread, commission, swap and slippage assumptions;
-- compare the signal feed against the exact MT5 broker symbol and contract specification;
+- compare the feed against the exact MT5 broker symbol and contract specification;
 - run shadow/paper alerts and reconcile every result;
 - monitor feed outages, missing bars, duplicate alerts and Telegram delivery failures.
 
 ## Safety
 
-- `liveTrading` remains false.
+- liveTrading remains false.
 - No order API, MT5 trade operation or broker write permission is introduced.
 - A Telegram message is an analysis alert, not a guaranteed profitable instruction.
 - Do not increase position size based on a score or historical win rate alone.
