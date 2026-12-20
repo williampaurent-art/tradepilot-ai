@@ -277,6 +277,27 @@ export function isGenuinePrecursorAlert(detection, signal) {
   return true;
 }
 
+/**
+ * Telegram delivery gate for the observation radar.
+ * Genuine preformation alerts remain selective; objectively confirmed live
+ * impulses are also reported so fast moves are not silently discarded.
+ * An impulse notification is observational, never an instruction to chase
+ * an already-extended price or an automatic entry.
+ */
+export function isTelegramMomentumAlert(detection, signal) {
+  if (!detection || !["ACHAT", "VENTE"].includes(detection.direction)) return false;
+  if (detection.level === "IMPULSION") {
+    const quoteAge = Number(signal?.liveQuote?.quoteAgeSeconds);
+    const quality = signal?.dataQuality || {};
+    return signal?.ok === true &&
+      detection.hardImpulseConfirmation === true &&
+      Number(detection.score) >= 65 &&
+      Number.isFinite(quoteAge) && quoteAge >= 0 && quoteAge <= 60 &&
+      quality.M1?.ok === true && quality.M5?.ok === true;
+  }
+  return isGenuinePrecursorAlert(detection, signal);
+}
+
 export function buildEarlyMomentumMessage(symbol, detection, quote) {
   const heading = detection.level === "IMPULSION" ? "⚡ ACCÉLÉRATION LIVE CONFIRMÉE" : "👀 PRÉ-ALERTE — MOUVEMENT EN FORMATION";
   const direction = detection.direction === "ACHAT" ? "HAUSSE" : "BAISSE";
