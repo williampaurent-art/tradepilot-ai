@@ -214,13 +214,14 @@ export function detectEarlyMomentum(signal, options = {}) {
     // A precursor is an early warning, not proof of an impulse. Require an
     // objective live displacement, a directional breakout, or a confirmed
     // structural reversal before allowing the IMPULSION label / high score.
+    // "ACCELERATION LIVE CONFIRMEE" must mean the live quote is actually
+    // moving in that direction. A breakout or reversal pattern is evidence
+    // for a PRE-ALERT, never proof of a current price acceleration.
     const hardImpulseConfirmation =
-      (liveImpulse.available === true && liveImpulse.direction === direction &&
-        finite(liveImpulseMultiple) && liveImpulseMultiple >= 0.75) ||
-      breakDirection ||
-      matchingReversals.some(item =>
-        item.stage === "RETOURNEMENT_CONFIRME" || item.structureBreakConfirmed === true
-      );
+      liveImpulse.available === true &&
+      liveImpulse.direction === direction &&
+      finite(liveImpulseMultiple) &&
+      liveImpulseMultiple >= 0.75;
     const precursorOnly = matchingReversals.length > 0 &&
       matchingReversals.every(item => item.stage === "PRECURSEUR" || !item.stage);
     if (!hardImpulseConfirmation && (precursorOnly || matchingReversals.length > 0)) {
@@ -289,8 +290,13 @@ export function isTelegramMomentumAlert(detection, signal) {
   if (detection.level === "IMPULSION") {
     const quoteAge = Number(signal?.liveQuote?.quoteAgeSeconds);
     const quality = signal?.dataQuality || {};
+    const expectedDirection = detection.direction === "ACHAT" ? "HAUSSIER" : "BAISSIER";
+    const liveImpulse = signal?.market?.liveImpulse || {};
     return signal?.ok === true &&
       detection.hardImpulseConfirmation === true &&
+      liveImpulse.available === true &&
+      liveImpulse.direction === expectedDirection &&
+      Number.isFinite(Number(liveImpulse.atrMultiple)) && Number(liveImpulse.atrMultiple) >= 0.75 &&
       Number(detection.score) >= 65 &&
       Number.isFinite(quoteAge) && quoteAge >= 0 && quoteAge <= 60 &&
       quality.M1?.ok === true && quality.M5?.ok === true;
