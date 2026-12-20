@@ -480,7 +480,7 @@ test("scheduled cron persists early momentum state even when no alert qualifies"
   const end = workerSource.indexOf("const historyState", start);
   const block = workerSource.slice(start, end);
   assert.ok(block.includes("signal.earlyMomentum = earlyMomentum"));
-  assert.ok(block.includes("if (isGenuinePrecursorAlert(earlyMomentum, signal))"));
+  assert.ok(block.includes("if (isTelegramMomentumAlert(earlyMomentum, signal))"));
   assert.equal(block.split('await writeKV(env, "last_signal"').length - 1, 1);
   assert.ok(block.lastIndexOf('await writeKV(env, "last_signal"') > block.indexOf("if (isGenuinePrecursorAlert(earlyMomentum, signal))"));
 });
@@ -488,8 +488,8 @@ test("scheduled cron persists early momentum state even when no alert qualifies"
 test("health exposes a runtime fingerprint for the live quote impulse detector", () => {
   const health = workerSource.slice(workerSource.indexOf("async function handleHealth"), workerSource.indexOf("// Diagnostic des bougies"));
   assert.match(health, /id: "telegram-precursor-oracle-cooldown-v1"/);
-  assert.match(health, /liveQuoteImpulse: true/);
-  assert.match(health, /precursorOnlyTelegram: true/);
+  assert.match(health, /liveQuoteImpulse: true, confirmedImpulseTelegram: true/);
+  assert.match(health, /precursorOnlyTelegram: false/);
   assert.match(health, /oracleTelegramCooldownMs: 7200000/);
   assert.match(health, /realOrderExecution: false/);
 });
