@@ -15,7 +15,32 @@
 const $=id=>document.getElementById(id),SESSION_KEY='tradepilot_auth_session';let mode='login',cfg=null;
 const safeNext=()=>({builder:'/builder.html',portal:'/portal.html',academy:'/academy.html',bots:'/bots.html'}[new URLSearchParams(location.search).get('next')]||'/bots.html');
 function finishLogin(session){if(!session?.access_token)return false;localStorage.setItem(SESSION_KEY,JSON.stringify({access_token:session.access_token,refresh_token:session.refresh_token||'',expires_at:Date.now()+Number(session.expires_in||3600)*1000}));history.replaceState({},document.title,location.pathname+location.search);location.replace(safeNext());return true;}
-function handleAuthCallback(){const hash=new URLSearchParams(location.hash.replace(/^#/,' '));const error=hash.get('error_description')||hash.get('error');if(error){$('message').textContent=decodeURIComponent(error.replace(/\+/g,' '));return true;}const token=hash.get('access_token');if(token){finishLogin({access_token:token,refresh_token:hash.get('refresh_token'),expires_in:hash.get('expires_in')});return true;}return false;}
+async function handleAuthCallback(){
+  const params=new URLSearchParams(location.search);
+  const error=params.get('error_description')||params.get('error');
+  if(error){$('message').textContent=error;return true;}
+  const code=params.get('code');
+  if(code){
+    $('message').textContent='Finalisation de la connexion sécurisée…';
+    try{
+      if(!cfg)await config();
+      const verifier=sessionStorage.getItem('tradepilot_oauth_verifier');
+      if(!verifier)throw Error('La vérification de sécurité a expiré. Relance la connexion.');
+      sessionStorage.removeItem('tradepilot_oauth_verifier');
+      const response=await fetch(cfg.supabaseUrl+'/auth/v1/token?grant_type=pkce',{method:'POST',headers:{'content-type':'application/json','apikey':cfg.publishableKey},body:JSON.stringify({auth_code:code,code_verifier:verifier}),cache:'no-store'});
+      const data=await response.json();
+      if(!response.ok||!data.access_token)throw Error(data.msg||data.message||data.error_description||'Échange du code de connexion impossible.');
+      finishLogin(data);
+    }catch(e){$('message').textContent=e.message;}
+    return true;
+  }
+  const hash=new URLSearchParams(location.hash.replace(/^#/,''));
+  const hashError=hash.get('error_description')||hash.get('error');
+  if(hashError){$('message').textContent=hashError;return true;}
+  const token=hash.get('access_token');
+  if(token){finishLogin({access_token:token,refresh_token:hash.get('refresh_token'),expires_in:hash.get('expires_in')});return true;}
+  return false;
+}
 function showMode(next){mode=next;$('loginTab').classList.toggle('active',mode==='login');$('signupTab').classList.toggle('active',mode==='signup');$('title').textContent=mode==='login'?'Connexion':'Créer mon compte';$('submit').textContent=mode==='login'?'Se connecter':'Créer mon compte';$('password').autocomplete=mode==='login'?'current-password':'new-password';$('message').textContent='';$('resend').hidden=true;}
 $('loginTab').onclick=()=>showMode('login');$('signupTab').onclick=()=>showMode('signup');
 async function signInWithProvider(provider,button){
@@ -26,7 +51,12 @@ async function signInWithProvider(provider,button){
     if(!cfg)await config();
     const next=new URLSearchParams(location.search).get('next')||'bots';
     const callback=new URL('/auth.html?next='+encodeURIComponent(next),location.origin).toString();
-    const endpoint=cfg.supabaseUrl+'/auth/v1/authorize?provider='+encodeURIComponent(provider)+'&redirect_to='+encodeURIComponent(callback)+'&skip_http_redirect=true';
+    const random=new Uint8Array(32);crypto.getRandomValues(random);
+    const verifier=btoa(String.fromCharCode(...random)).replace(/\\+/g,'-').replace(/\\//g,'_').replace(/=+$/,'');
+    const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(verifier));
+    const challenge=btoa(String.fromCharCode(...new Uint8Array(digest))).replace(/\\+/g,'-').replace(/\\//g,'_').replace(/=+$/,'');
+    sessionStorage.setItem('tradepilot_oauth_verifier',verifier);
+    const endpoint=cfg.supabaseUrl+'/auth/v1/authorize?provider='+encodeURIComponent(provider)+'&redirect_to='+encodeURIComponent(callback)+'&code_challenge='+encodeURIComponent(challenge)+'&code_challenge_method=S256&skip_http_redirect=true';
     const response=await fetch(endpoint,{method:'GET',headers:{'apikey':cfg.publishableKey,'accept':'application/json'},cache:'no-store'});
     let data={};try{data=await response.json();}catch{}
     const redirectUrl=data.url||data.data?.url;
@@ -40,5 +70,5 @@ document.querySelectorAll('.social-btn').forEach(button=>button.addEventListener
 async function config(){const r=await fetch('/api/public-config',{cache:'no-store'});const d=await r.json();if(!r.ok||!d.ok)throw Error(d.error||'Configuration Supabase indisponible.');cfg=d;}
 $('authForm').onsubmit=async e=>{e.preventDefault();$('submit').disabled=true;$('resend').hidden=true;$('message').textContent='Connexion à Supabase…';try{if(!cfg)await config();const email=$('email').value.trim(),password=$('password').value;const callback=new URL('/auth.html?next='+encodeURIComponent(new URLSearchParams(location.search).get('next')||'bots'),location.origin).toString();const endpoint=mode==='login'?'/auth/v1/token?grant_type=password':'/auth/v1/signup?redirect_to='+encodeURIComponent(callback);const r=await fetch(cfg.supabaseUrl+endpoint,{method:'POST',headers:{'content-type':'application/json','apikey':cfg.publishableKey},body:JSON.stringify({email,password})});const d=await r.json();if(!r.ok){const message=d.msg||d.message||d.error_description||d.error||'Authentification refusée.';if(String(message).toLowerCase().includes('not confirmed')||String(message).toLowerCase().includes('email not confirmed'))$('resend').hidden=false;throw Error(message);}if(d.access_token){finishLogin(d);return;}if(mode==='signup'){$('message').textContent='Compte créé. Ouvre l’e-mail de confirmation envoyé par Supabase. Le lien te ramènera automatiquement sur TradePilot.';$('resend').hidden=false;}else throw Error('Aucune session reçue. Vérifie que ton adresse e-mail est confirmée.');}catch(err){$('message').textContent=err.message;}finally{$('submit').disabled=false;}};
 $('resend').onclick=async()=>{try{if(!cfg)await config();const email=$('email').value.trim();if(!email)throw Error('Saisis ton adresse e-mail.');const callback=new URL('/auth.html?next='+encodeURIComponent(new URLSearchParams(location.search).get('next')||'bots'),location.origin).toString();const r=await fetch(cfg.supabaseUrl+'/auth/v1/resend',{method:'POST',headers:{'content-type':'application/json','apikey':cfg.publishableKey},body:JSON.stringify({type:'signup',email,options:{emailRedirectTo:callback}})});const d=await r.json();if(!r.ok)throw Error(d.msg||d.message||d.error_description||'Renvoi impossible.');$('message').textContent='E-mail de confirmation renvoyé. Vérifie aussi les courriers indésirables.';}catch(e){$('message').textContent=e.message;}};
-if(!handleAuthCallback())config().catch(e=>$('message').textContent=e.message);
+handleAuthCallback().then(handled=>{if(!handled)config().catch(e=>$('message').textContent=e.message);});
 </script></body></html>
