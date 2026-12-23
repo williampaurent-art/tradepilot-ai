@@ -129,7 +129,9 @@ Les bots actifs sont évalués par le Cron toutes les trois minutes, par lots to
 - Les résultats Edge n'incluent pas spread, slippage ni commissions.
 - Les bots n'exécutent **aucun ordre réel**.
 - Les données OHLC dépendent de la source BiQuote ; les timeframes non fournis sont affichés comme indisponibles.
-- Le mode SaaS multi-utilisateur (auth + isolation) est préparé dans les migrations mais **pas encore activé en production**.
+- L'authentification Supabase, la création du compte et l'isolation par workspace sont implémentées dans le Worker. Leur activation commerciale reste conditionnée à la vérification des migrations D1 0001–0011, à des tests réels avec deux comptes distincts et à la validation des paramètres d'inscription en production.
+- La facturation récurrente (checkout, webhooks, portail de gestion et contrôle des droits Pro/Elite) n'est pas encore intégrée : les comptes provisionnés reçoivent actuellement le plan Free.
+- Le lancement public en France doit faire l'objet d'une validation juridique préalable, notamment concernant les communications commerciales liées au Forex et aux CFD.
 
 ---
 
@@ -137,7 +139,7 @@ Les bots actifs sont évalués par le Cron toutes les trois minutes, par lots to
 
 1. Modularisation complète de `src/index.js`
 2. Backtest historique côté serveur pour les bots
-3. Activation progressive de l'auth (Supabase / Cloudflare Access)
+3. Intégration de la facturation récurrente et des droits d'accès par plan
 4. Fallback data source
 5. Tests unitaires automatisés sur les indicateurs
 
