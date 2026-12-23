@@ -22,19 +22,20 @@ Hébergé sur Cloudflare Workers. Analyse technique multi-timeframe, alertes Tel
 - Calendrier économique + contexte macro (lorsque les clés sont configurées)
 
 ### Moteur autonome (Cron toutes les 3 minutes)
-- Analyse complète multi-timeframe
-- Scoring et confirmation de setup
-- Alertes Telegram uniquement sur signaux **CONFIRMÉS**
-- Contrôle anti-doublon + limite adaptative journalière
-- Suivi des résultats (TP/SL) → **TradePilot Edge**
-- Positions virtuelles X10 (papier)
-- **Exécution autonome des bots `active` toutes les 3 minutes** (signaux confirmés enregistrés par espace, jamais d'ordres réels)
+- Analyse principale du marché et gestion des alertes globales selon les filtres de confirmation.
+- Évaluation des bots clients actifs par rotation, avec un maximum de 20 bots par cycle ; le délai réel par bot dépend du nombre de bots actifs et de la disponibilité des données.
+- Les données XAUUSD sont contrôlées avant chaque analyse ; un flux insuffisant entraîne un report, pas un signal.
+- Les signaux directionnels qui passent le seuil configuré sont enregistrés dans l'historique D1 de l'espace client.
+- Anti-doublon par bot, bougie clôturée et direction.
+- Aucun ordre réel n'est envoyé. Le moteur des bots ne diffuse pas de notification Telegram individuelle.
 
 ### Bot Builder
-- Création de stratégies personnalisées (indicateurs, style, risque)
-- Mode local (localStorage) pour essayer sans compte
-- Mode cloud (D1) pour les utilisateurs authentifiés
-- Historique des signaux par bot
+- Création et modification de stratégies personnalisées (indicateurs, style, risque) après authentification.
+- Enregistrement cloud dans Cloudflare D1, isolé par espace client ; aucune sauvegarde locale présentée comme stockage SaaS.
+- La création exige un flux XAUUSD valide au moment de la validation.
+- Un bot nouvellement créé reste en brouillon ; l'utilisateur doit l'activer pour qu'il entre dans la rotation automatique.
+- Seul XAUUSD est activé pour les bots ; BTC/USD reste consultable dans le cockpit mais n'est pas activé dans le Bot Builder.
+- Historique cloud des signaux confirmés par bot.
 
 ### Assistant conversationnel
 - Powered by Cloudflare Workers AI (Llama 3.1)
@@ -120,7 +121,7 @@ Avant d'ouvrir les inscriptions :
 5. Vérifier `GET /health`, `GET /status` et `GET /api/public-config`, puis tester inscription, connexion, création, activation, analyse, historique et suppression avec deux comptes distincts.
 6. Vérifier que chaque compte ne voit que les bots de son propre espace et garder les ordres réels désactivés.
 
-Les bots actifs sont évalués par le Cron toutes les trois minutes, par lots tournants de 20 bots maximum pour préserver les limites CPU du Worker gratuit. Les signaux confirmés sont enregistrés dans D1, par espace. Les signaux propres aux clients ne sont pas envoyés au canal Telegram global.
+Le Cron se déclenche toutes les trois minutes. À chaque cycle, jusqu'à 20 bots actifs sont sélectionnés selon leur dernière date d'évaluation. Il s'agit d'une rotation, pas d'une garantie d'analyse individuelle toutes les trois minutes : la fréquence par bot dépend du nombre de bots actifs et des erreurs ou indisponibilités de données. Les signaux confirmés sont enregistrés dans D1, par espace. Le moteur des bots ne les envoie pas au canal Telegram global.
 
 ### Portail client (migration 0004)
 - Profil personnel lié au workspace authentifié
