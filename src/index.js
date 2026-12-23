@@ -7093,6 +7093,11 @@ async function handleWorkerRequest(request, env) {
     const url = new URL(request.url);
     const path = url.pathname.toLowerCase();
 
+    // Public SaaS entry point: keep the market cockpit available at /index.html.
+    if (request.method === "GET" && path === "/") {
+      return Response.redirect(new URL("/welcome.html", url.origin).toString(), 302);
+    }
+
     const upstreamRoutes = new Set([
       "/api/bot-market", "/gold", "/calendar", "/calendar-key-check",
       "/analyze", "/scalp", "/api/market-reference"
