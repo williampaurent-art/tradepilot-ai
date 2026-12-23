@@ -80,6 +80,13 @@ docs/                 → Documentation technique
 
 ---
 
+## Présentation publique
+
+- `/` redirige vers la page marketing française `/welcome.html`.
+- `/index.html` conserve le cockpit Market Intelligence.
+- `/auth.html?mode=signup` ouvre directement la création de compte.
+- La page marketing présente les capacités du produit sans promettre de rendement ni de précision prédictive garantie.
+
 ## Déploiement
 
 ```bash
