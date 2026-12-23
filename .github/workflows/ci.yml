@@ -25,6 +25,8 @@ jobs:
         run: node --input-type=module --check < src/index.js
       - name: Check deployment preflight script syntax
         run: node --check scripts/cloudflare-preflight.mjs
+      - name: Check SaaS production smoke script syntax
+        run: node --check scripts/saas-production-smoke.mjs
       - name: Check frontend JavaScript syntax
         run: |
           node --input-type=module <<'NODE'
