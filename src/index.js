@@ -6526,7 +6526,7 @@ async function handleSetBotStatus(request, env, botId) {
       WHERE id = ? AND workspace_id = ?
     `).bind(status, botId, access.workspace.id).run();
     if (!result.meta?.changes) return json({ ok: false, error: "Bot introuvable dans cet espace." }, 404);
-    return json({ ok: true, id: botId, status, execution: "ANALYSE MANUELLE UNIQUEMENT · AUCUN ORDRE RÉEL", liveTrading: false });
+    return json({ ok: true, id: botId, status, execution: "SURVEILLANCE AUTOMATIQUE · SIGNAUX UNIQUEMENT · AUCUN ORDRE RÉEL", liveTrading: false });
   } catch (error) {
     return json({ ok: false, error: "Impossible de modifier l'état du bot.", detail: error.message }, 503);
   }
