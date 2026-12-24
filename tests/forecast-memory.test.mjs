@@ -175,8 +175,10 @@ test("rolling learning profile is instrument-scoped and waits for 30 outcomes", 
       assert.match(sql,/bucket_rank=1/);
       assert.match(sql,/o\.horizon_minutes>0/);
       return {bind(instrument){assert.equal(instrument,"BTCUSD");return {async all(){return {results:[
-        {agent_name:"Trend & régime",horizon_minutes:15,evaluated:29,correct:23},
-        {agent_name:"Momentum RSI",horizon_minutes:15,evaluated:40,correct:30}
+        {agent_name:"Trend & régime",horizon_minutes:15,evaluated:99,correct:80},
+        {agent_name:"Momentum RSI",horizon_minutes:15,evaluated:100,correct:70},
+        {agent_name:"Momentum RSI faible",horizon_minutes:15,evaluated:100,correct:40},
+        {agent_name:"Momentum RSI incertain",horizon_minutes:15,evaluated:100,correct:55}
       ]};}};}};
     }
   };
@@ -184,14 +186,25 @@ test("rolling learning profile is instrument-scoped and waits for 30 outcomes", 
   assert.equal(profile.available,true);
   const trend=profile.agents.find(x=>x.name==="Trend & régime");
   const momentum=profile.agents.find(x=>x.name==="Momentum RSI");
-  assert.equal(trend.eligible,false);
+  assert.equal(trend.eligible,false,"99 outcomes must never change live weights");
   assert.equal(trend.weight,1);
   assert.equal(momentum.eligible,true);
-  assert.equal(momentum.accuracy,75);
+  assert.equal(momentum.accuracy,70);
   assert.equal(momentum.smoothedAccuracy,70);
   assert.equal(momentum.weight,1.15);
+  assert.equal(momentum.edge,"POSITIF");
+  assert.ok(momentum.confidence95.low>50);
+  const weak=profile.agents.find(x=>x.name==="Momentum RSI faible");
+  assert.equal(weak.eligible,true);
+  assert.equal(weak.edge,"NEGATIF");
+  assert.ok(weak.confidence95.high<50);
+  assert.ok(weak.weight<1);
+  const uncertain=profile.agents.find(x=>x.name==="Momentum RSI incertain");
+  assert.equal(uncertain.eligible,false);
+  assert.equal(uncertain.weight,1);
+  assert.equal(profile.minimumSamples,100);
   assert.match(profile.sampling,/non chevauchants/);
-  assert.match(profile.smoothing,/10 pseudo-observations/);
+  assert.match(profile.smoothing,/intervalle de Wilson/);
 });
 
 
