@@ -35,19 +35,34 @@ test("historical learning does not alter M5 agent scores below 30 matured outcom
   assert.equal(result.learning.adjustments.length,0);
 });
 
-test("historical learning applies a bounded weight at 30 matured outcomes",()=>{
+test("historical learning applies a bounded weight only after 100 outcomes with a significant edge",()=>{
   const baseline=forecastNextM5({results:healthyFrames(),quote,marketOpen:true,calendar,now});
   const result=forecastNextM5({
     results:healthyFrames(),quote,marketOpen:true,calendar,now,
     learningProfile:{available:true,instrument:"XAUUSD",agents:[
-      {name:"Trend & régime",horizonMinutes:15,evaluated:30,accuracy:80,weight:1.15,eligible:true,reliabilityLevel:"TENDANCE_PROVISOIRE"}
+      {name:"Trend & régime",horizonMinutes:15,evaluated:100,accuracy:70,weight:1.15,eligible:true,reliabilityLevel:"VALIDATION_STATISTIQUE",confidence95:{low:60,high:78},edge:"POSITIF"}
     ]}
   });
   const original=baseline.agents.find(agent=>agent.name==="Trend & régime");
   const adjusted=result.agents.find(agent=>agent.name==="Trend & régime");
-  assert.equal(adjusted.learning.evaluated,30);
+  assert.equal(adjusted.learning.evaluated,100);
   assert.equal(adjusted.learning.weight,1.15);
   assert.ok(adjusted.score>original.score);
   assert.equal(result.learning.status,"ADAPTATION_ACTIVE");
   assert.equal(result.learning.adjustments.length,1);
+});
+
+test("high-looking agent accuracy is ignored before the statistical sample threshold",()=>{
+  const baseline=forecastNextM5({results:healthyFrames(),quote,marketOpen:true,calendar,now});
+  const result=forecastNextM5({
+    results:healthyFrames(),quote,marketOpen:true,calendar,now,
+    learningProfile:{available:true,instrument:"XAUUSD",agents:[
+      {name:"Trend & régime",horizonMinutes:15,evaluated:99,accuracy:85,weight:1.15,eligible:false}
+    ]}
+  });
+  const original=baseline.agents.find(agent=>agent.name==="Trend & régime");
+  const adjusted=result.agents.find(agent=>agent.name==="Trend & régime");
+  assert.equal(adjusted.learning,undefined);
+  assert.equal(adjusted.score,original.score);
+  assert.equal(result.learning.adjustments.length,0);
 });
