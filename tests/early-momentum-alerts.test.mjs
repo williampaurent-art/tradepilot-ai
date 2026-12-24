@@ -198,7 +198,10 @@ test("detects a strong live Gold displacement even before candle indicators alig
 
 test("Telegram gate accepts a multi-factor compression precursor before displacement", () => {
   const signal = {
-    market: { marketPhase: "COMPRESSION", breakoutRetest: {},
+    ok: true,
+    dataQuality: { M1: { ok: true }, M5: { ok: true } },
+    liveQuote: { mid: 4025.4, spread: 0.2, quoteAgeSeconds: 2 },
+    market: { atrM1: 1.2, marketPhase: "COMPRESSION", breakoutRetest: {},
       liveImpulse: { available: false } },
     advancedIntelligence: { anticipation: {
       direction: "HAUSSIER", confluenceIndex: 61,
@@ -213,7 +216,10 @@ test("Telegram gate accepts a multi-factor compression precursor before displace
 
 test("Telegram gate rejects live impulses, breakouts and non-anticipatory alerts", () => {
   const base = {
-    market: { marketPhase: "COMPRESSION", breakoutRetest: {},
+    ok: true,
+    dataQuality: { M1: { ok: true }, M5: { ok: true } },
+    liveQuote: { mid: 4025.4, spread: 0.2, quoteAgeSeconds: 2 },
+    market: { atrM1: 1.2, marketPhase: "COMPRESSION", breakoutRetest: {},
       liveImpulse: { available: false } },
     advancedIntelligence: { anticipation: {
       direction: "HAUSSIER", confluenceIndex: 61,
@@ -237,20 +243,61 @@ test("Telegram gate rejects live impulses, breakouts and non-anticipatory alerts
 test("Telegram radar sends objectively confirmed live impulses without calling them entries", async () => {
   const signal = {
     ok: true,
-    liveQuote: { quoteAgeSeconds: 2 },
-    dataQuality: { M1: { ok: true }, M5: { ok: true } }
+    liveQuote: { mid: 4025.4, spread: 0.2, quoteAgeSeconds: 2 },
+    dataQuality: { M1: { ok: true }, M5: { ok: true } },
+    market: { atrM1: 1.2 }
   };
   const { isTelegramMomentumAlert } = await import("../src/early-momentum-alerts.js");
   assert.equal(isTelegramMomentumAlert({
     level: "IMPULSION", direction: "ACHAT", score: 82, hardImpulseConfirmation: true
-  }, { ...signal, market: { liveImpulse: { available: true, direction: "HAUSSIER", atrMultiple: 0.9 } } }), true);
+  }, { ...signal, market: { ...signal.market, liveImpulse: { available: true, direction: "HAUSSIER", atrMultiple: 0.9 } } }), true);
   assert.equal(isTelegramMomentumAlert({
     level: "IMPULSION", direction: "VENTE", score: 82, hardImpulseConfirmation: true
-  }, { ...signal, market: { liveImpulse: { available: true, direction: "HAUSSIER", atrMultiple: 1.2 } } }), false);
+  }, { ...signal, market: { ...signal.market, liveImpulse: { available: true, direction: "HAUSSIER", atrMultiple: 1.2 } } }), false);
   assert.equal(isTelegramMomentumAlert({
     level: "IMPULSION", direction: "VENTE", score: 82, hardImpulseConfirmation: false
   }, signal), false);
   assert.equal(isTelegramMomentumAlert({
     level: "IMPULSION", direction: "ACHAT", score: 82, hardImpulseConfirmation: true
   }, { ...signal, liveQuote: { quoteAgeSeconds: 120 }, market: { liveImpulse: { available: true, direction: "HAUSSIER", atrMultiple: 1 } } }), false);
+});
+
+
+test("Telegram gate blocks precursor alerts with stale quotes, wide spreads or bad candle quality", () => {
+  const signal = {
+    ok: true,
+    liveQuote: { mid: 4025.4, spread: 0.2, quoteAgeSeconds: 2 },
+    dataQuality: { M1: { ok: true }, M5: { ok: true } },
+    market: { atrM1: 1.2, marketPhase: "COMPRESSION", breakoutRetest: {}, liveImpulse: { available: false } },
+    advancedIntelligence: { anticipation: {
+      direction: "HAUSSIER", confluenceIndex: 61,
+      leadingEvidence: ["EMA pressure", "DI pressure", "liquidity pressure"],
+      volatility: { compression: true, pressure: true }
+    } }
+  };
+  const alert = { level: "PRE_ALERTE", direction: "ACHAT", score: 58, hardImpulseConfirmation: false };
+  assert.equal(isTelegramMomentumAlert(alert, signal), true);
+  assert.equal(isTelegramMomentumAlert(alert, { ...signal, liveQuote: { ...signal.liveQuote, quoteAgeSeconds: 90 } }), false);
+  assert.equal(isTelegramMomentumAlert(alert, { ...signal, liveQuote: { ...signal.liveQuote, spread: 0.5 } }), false);
+  assert.equal(isTelegramMomentumAlert(alert, { ...signal, dataQuality: { M1: { ok: true }, M5: { ok: false } } }), false);
+});
+
+test("Telegram gate blocks a precursor against the higher-timeframe bias", () => {
+  const signal = {
+    ok: true,
+    liveQuote: { mid: 4025.4, spread: 0.2, quoteAgeSeconds: 2 },
+    dataQuality: { M1: { ok: true }, M5: { ok: true } },
+    market: { atrM1: 1.2, marketPhase: "COMPRESSION", breakoutRetest: {}, liveImpulse: { available: false } },
+    advancedIntelligence: {
+      anticipation: {
+        direction: "HAUSSIER", confluenceIndex: 61,
+        leadingEvidence: ["EMA pressure", "DI pressure", "liquidity pressure"],
+        volatility: { compression: true, pressure: true }
+      },
+      alignment: { higherTimeframeBias: "BAISSIER" }
+    }
+  };
+  assert.equal(isTelegramMomentumAlert({
+    level: "PRE_ALERTE", direction: "ACHAT", score: 58, hardImpulseConfirmation: false
+  }, signal), false);
 });
