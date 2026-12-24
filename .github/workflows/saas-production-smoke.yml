@@ -1,0 +1,27 @@
+name: TradePilot SaaS production smoke check
+
+on:
+  workflow_dispatch:
+    inputs:
+      base_url:
+        description: Production Worker base URL
+        required: false
+        default: https://tradepilot-ai.williampaurent.workers.dev
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check smoke script syntax
+        run: node --check scripts/saas-production-smoke.mjs
+      - name: Run production smoke checks
+        env:
+          TRADEPILOT_BASE_URL: ${{ inputs.base_url }}
+        run: node scripts/saas-production-smoke.mjs

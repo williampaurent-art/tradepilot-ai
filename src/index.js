@@ -6526,7 +6526,7 @@ async function handleSetBotStatus(request, env, botId) {
       WHERE id = ? AND workspace_id = ?
     `).bind(status, botId, access.workspace.id).run();
     if (!result.meta?.changes) return json({ ok: false, error: "Bot introuvable dans cet espace." }, 404);
-    return json({ ok: true, id: botId, status, execution: "ANALYSE MANUELLE UNIQUEMENT · AUCUN ORDRE RÉEL", liveTrading: false });
+    return json({ ok: true, id: botId, status, execution: "SURVEILLANCE AUTOMATIQUE · SIGNAUX UNIQUEMENT · AUCUN ORDRE RÉEL", liveTrading: false });
   } catch (error) {
     return json({ ok: false, error: "Impossible de modifier l'état du bot.", detail: error.message }, 503);
   }
@@ -7092,6 +7092,11 @@ async function enforcePublicRateLimit(request, env, route, tier = "standard") {
 async function handleWorkerRequest(request, env) {
     const url = new URL(request.url);
     const path = url.pathname.toLowerCase();
+
+    // Public SaaS entry point: keep the market cockpit available at /index.html.
+    if (request.method === "GET" && path === "/") {
+      return Response.redirect(new URL("/welcome.html", url.origin).toString(), 302);
+    }
 
     const upstreamRoutes = new Set([
       "/api/bot-market", "/gold", "/calendar", "/calendar-key-check",
