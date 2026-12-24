@@ -32,9 +32,25 @@ export function buildOracleForecastAlert(forecast, options = {}) {
 
   const rankScore = Number(top.rankScore);
   const rankMargin = rankScore - Number(runnerUp.rankScore);
-  if (rankScore < minimumRankScore || rankMargin < minimumRankMargin) return null;
+  if (!Number.isFinite(rankScore) || rankScore < minimumRankScore || rankScore > 100 ||
+      !Number.isFinite(rankMargin) || rankMargin < minimumRankMargin) return null;
   if (!finite(forecast.reference?.price) || !finite(forecast.reference?.anchorTime)) return null;
   if (!finite(top.targetPrice) || !top.trigger || !top.invalidation) return null;
+
+  const referencePrice = Number(forecast.reference.price);
+  const targetPrice = Number(top.targetPrice);
+  const alignedAgents = Number(top.alignedAgents);
+  // A direction label and target must describe the same scenario. Reject
+  // inverted target prices and agent counts that cannot be reconciled with
+  // the available ensemble; never send a structurally contradictory forecast.
+  if (!Number.isFinite(alignedAgents) || alignedAgents < minimumAgents ||
+      alignedAgents > availableAgents ||
+      (top.direction === "HAUSSIER" && targetPrice <= referencePrice) ||
+      (top.direction === "BAISSIER" && targetPrice >= referencePrice)) return null;
+  if (top.targetZone && (!finite(top.targetZone.low) || !finite(top.targetZone.high) ||
+      Number(top.targetZone.low) > Number(top.targetZone.high) ||
+      (top.direction === "HAUSSIER" && Number(top.targetZone.high) <= referencePrice) ||
+      (top.direction === "BAISSIER" && Number(top.targetZone.low) >= referencePrice))) return null;
 
   return {
     id: [forecast.instrument || "XAUUSD", forecast.reference.anchorTime, top.direction].join(":"),
@@ -42,14 +58,14 @@ export function buildOracleForecastAlert(forecast, options = {}) {
     direction: top.direction,
     generatedAt: forecast.generatedAt || new Date().toISOString(),
     anchorTime: Number(forecast.reference.anchorTime),
-    referencePrice: Number(forecast.reference.price),
-    targetPrice: Number(top.targetPrice),
+    referencePrice,
+    targetPrice,
     targetZone: top.targetZone || null,
     trigger: String(top.trigger),
     invalidation: String(top.invalidation),
     rankScore,
     rankMargin,
-    alignedAgents: Number(top.alignedAgents) || 0,
+    alignedAgents,
     availableAgents,
     quoteAgeSeconds: quoteAge,
     horizonMinutes: Array.isArray(top.horizonMinutes) ? top.horizonMinutes : [5, 15, 60, 240],

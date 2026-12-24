@@ -91,3 +91,32 @@ test("Oracle Telegram cooldown allows a first alert and legacy records without s
   assert.equal(shouldSendOracleForecastAlert(alert, null, { now: 100000 }), true);
   assert.equal(shouldSendOracleForecastAlert(alert, { forecastId: "older" }, { now: 100000 }), true);
 });
+
+
+test("Oracle refuses a bullish scenario with a downside target or too few aligned agents", () => {
+  const inverted = forecast({
+    scenarios: [
+      { direction: "HAUSSIER", rankScore: 82, alignedAgents: 8, targetPrice: 3650, trigger: "Cassure M5", invalidation: "Sous support" },
+      { direction: "BAISSIER", rankScore: 60, alignedAgents: 2, targetPrice: 3640, trigger: "Perte M5", invalidation: "Au-dessus résistance" }
+    ]
+  });
+  assert.equal(buildOracleForecastAlert(inverted), null);
+  const weakEnsemble = forecast({
+    scenarios: [
+      { direction: "BAISSIER", rankScore: 82, alignedAgents: 2, targetPrice: 3650, trigger: "Perte M5", invalidation: "Au-dessus résistance" },
+      { direction: "NEUTRE", rankScore: 60, alignedAgents: 8, targetPrice: 3670, trigger: "Range", invalidation: "Cassure" }
+    ]
+  });
+  assert.equal(buildOracleForecastAlert(weakEnsemble), null);
+});
+
+test("Oracle refuses target zones that contradict the forecast direction", () => {
+  const inconsistentZone = forecast({
+    scenarios: [
+      { direction: "BAISSIER", rankScore: 82, alignedAgents: 8, targetPrice: 3650,
+        targetZone: { low: 3680, high: 3690 }, trigger: "Perte M5", invalidation: "Au-dessus résistance" },
+      { direction: "NEUTRE", rankScore: 60, alignedAgents: 2, targetPrice: 3670, trigger: "Range", invalidation: "Cassure" }
+    ]
+  });
+  assert.equal(buildOracleForecastAlert(inconsistentZone), null);
+});
