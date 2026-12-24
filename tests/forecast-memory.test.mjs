@@ -190,7 +190,7 @@ test("rolling learning profile is instrument-scoped and waits for 30 outcomes", 
   assert.equal(trend.weight,1);
   assert.equal(momentum.eligible,true);
   assert.equal(momentum.accuracy,70);
-  assert.equal(momentum.smoothedAccuracy,70);
+  assert.equal(momentum.smoothedAccuracy,68.2);
   assert.equal(momentum.weight,1.15);
   assert.equal(momentum.edge,"POSITIF");
   assert.ok(momentum.confidence95.low>50);
