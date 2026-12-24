@@ -442,22 +442,26 @@ export async function readForecastLearningProfile(env, instrument="XAUUSD") {
       const evaluated=Number(row.evaluated||0);
       const correct=Number(row.correct||0);
       const accuracy=evaluated?correct/evaluated:null;
-      // Ten neutral pseudo-observations shrink small samples toward 50%.
+      // Ten neutral pseudo-observations shrink the point estimate toward 50%.
       const smoothedAccuracy=evaluated?(correct+5)/(evaluated+10):null;
-      const eligible=evaluated>=MIN_PROVISIONAL_SAMPLE && finite(smoothedAccuracy);
+      // A point estimate is not enough: only adapt after at least 100
+      // non-overlapping outcomes and a 95% Wilson interval wholly away from 50%.
+      const confidence95=wilsonInterval(correct,evaluated);
+      const edge=confidence95?.low>50?"POSITIF":confidence95?.high<50?"NEGATIF":"NON_CONCLUANT";
+      const eligible=evaluated>=MIN_VALIDATED_SAMPLE && edge!=="NON_CONCLUANT" && finite(smoothedAccuracy);
       const weight=eligible?Math.max(0.75,Math.min(1.15,1+(smoothedAccuracy-0.5))):1;
       return {
         name:String(row.agent_name),horizonMinutes:Number(row.horizon_minutes),
         evaluated,accuracy:accuracy===null?null:Number((accuracy*100).toFixed(1)),
         smoothedAccuracy:smoothedAccuracy===null?null:Number((smoothedAccuracy*100).toFixed(1)),
-        weight:Number(weight.toFixed(3)),eligible,
+        confidence95,edge,weight:Number(weight.toFixed(3)),eligible,
         reliabilityLevel:reliabilityLevel(evaluated),
         reliabilityLabel:reliabilityLabel(evaluated)
       };
     });
-    return {available:true,instrument,sampleWindow:200,minimumSamples:MIN_PROVISIONAL_SAMPLE,
+    return {available:true,instrument,sampleWindow:200,minimumSamples:MIN_VALIDATED_SAMPLE,
       sampling:"Un seul résultat par agent et par bloc temporel de la durée de l'horizon ; échantillons non chevauchants.",
-      smoothing:"Lissage bayésien simple avec 10 pseudo-observations neutres à 50 % ; pondération bornée entre 0,75 et 1,15.",
+      smoothing:"Lissage bayésien simple avec 10 pseudo-observations neutres à 50 %. Adaptation uniquement à partir de 100 résultats et si l'intervalle de Wilson à 95 % est entièrement au-dessus ou au-dessous de 50 % ; pondération bornée entre 0,75 et 1,15.",
       agents};
   } catch(error) {
     return {available:false,instrument,reason:"LEARNING_PROFILE_QUERY_ERROR",
