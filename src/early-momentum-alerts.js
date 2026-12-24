@@ -256,7 +256,8 @@ export function detectEarlyMomentum(signal, options = {}) {
 export function isGenuinePrecursorAlert(detection, signal) {
   if (!detection || detection.level !== "PRE_ALERTE" ||
       detection.hardImpulseConfirmation === true ||
-      !["ACHAT", "VENTE"].includes(detection.direction)) return false;
+      !["ACHAT", "VENTE"].includes(detection.direction) ||
+      !Number.isFinite(Number(detection.score)) || Number(detection.score) < 55) return false;
   const direction = detection.direction === "ACHAT" ? "HAUSSIER" : "BAISSIER";
   const market = signal?.market || {};
   const anticipation = signal?.advancedIntelligence?.anticipation || {};
@@ -287,6 +288,29 @@ export function isGenuinePrecursorAlert(detection, signal) {
  */
 export function isTelegramMomentumAlert(detection, signal) {
   if (!detection || !["ACHAT", "VENTE"].includes(detection.direction)) return false;
+
+  // Telegram is fail-closed: a plausible pattern is not enough when the
+  // quote, spread or execution-timeframe candles cannot be trusted.
+  const quote = signal?.liveQuote || {};
+  const market = signal?.market || {};
+  const quality = signal?.dataQuality || {};
+  const quoteAge = Number(quote.quoteAgeSeconds);
+  const mid = Number(quote.mid);
+  const spread = Number(quote.spread);
+  const atr = Number(market.atrM1);
+  if (signal?.ok !== true ||
+      quality.M1?.ok !== true || quality.M5?.ok !== true ||
+      !Number.isFinite(quoteAge) || quoteAge < 0 || quoteAge > 60 ||
+      !Number.isFinite(mid) || mid <= 0 ||
+      !Number.isFinite(spread) || spread < 0 ||
+      !Number.isFinite(atr) || atr <= 0 || spread / atr > 0.3) return false;
+
+  if (detection.level === "PRE_ALERTE") {
+    const higherBias = String(signal?.advancedIntelligence?.alignment?.higherTimeframeBias || "");
+    const expectedDirection = detection.direction === "ACHAT" ? "HAUSSIER" : "BAISSIER";
+    if (["HAUSSIER", "BAISSIER"].includes(higherBias) && higherBias !== expectedDirection) return false;
+    return isGenuinePrecursorAlert(detection, signal);
+  }
   if (detection.level === "IMPULSION") {
     const quoteAge = Number(signal?.liveQuote?.quoteAgeSeconds);
     const quality = signal?.dataQuality || {};
