@@ -308,11 +308,59 @@ function normalizeBars(payload) {
 // RECUPERATION DES BOUGIES
 // --------------------------------------------------
 
-async function fetchCandles(timeframe, limit = 200) {
+async function fetchUltimaMt5Quote(env) {
+  if (!env?.TP_STATE) throw new Error("Stockage du flux Ultima MT5 indisponible.");
+  const quote = await env.TP_STATE.get("ultima_mt5:quote", "json");
+  if (!quote) throw new Error("Aucune cotation reçue depuis Ultima Markets MT5. Lance le TradePilot Bridge.");
+  const ageSeconds = (Date.now() - Number(quote.timestampMs || 0)) / 1000;
+  if (!Number.isFinite(ageSeconds) || ageSeconds < -5 || ageSeconds > CONFIG.LIVE_QUOTE_MAX_AGE_SECONDS) {
+    throw new Error("Cotation Ultima Markets MT5 périmée. Aucun signal immédiat autorisé.");
+  }
+  if (!Number.isFinite(quote.bid) || !Number.isFinite(quote.ask) || quote.bid <= 0 || quote.ask < quote.bid) {
+    throw new Error("Cotation Ultima Markets MT5 invalide.");
+  }
+  return {
+    bid:Number(quote.bid), ask:Number(quote.ask), mid:(Number(quote.bid)+Number(quote.ask))/2,
+    spread:Number(quote.ask)-Number(quote.bid), reportedSpread:null, spreadSource:"ASK_MINUS_BID",
+    timestamp:quote.timestamp, quoteAgeSeconds:Number(Math.max(0,ageSeconds).toFixed(1)),
+    marketState:"open", source:"Ultima Markets MT5 Standard"
+  };
+}
+
+async function fetchUltimaMt5Candles(env, timeframe, limit) {
+  const tf = TIMEFRAMES[timeframe];
+  if (!env?.TP_STATE) throw new Error("Stockage du flux Ultima MT5 indisponible.");
+  const stored = await env.TP_STATE.get("ultima_mt5:bars:"+timeframe, "json");
+  if (!stored || !Array.isArray(stored.bars)) throw new Error("Historique "+timeframe+" Ultima MT5 indisponible. Lance le TradePilot Bridge.");
+  const now = Date.now();
+  const bars = stored.bars.map(bar => ({
+    time:Number(bar.time), open:Number(bar.open), high:Number(bar.high),
+    low:Number(bar.low), close:Number(bar.close), isOpen:false
+  })).filter(bar => Number.isFinite(bar.time) && bar.time > 0 &&
+    [bar.open,bar.high,bar.low,bar.close].every(Number.isFinite) &&
+    bar.high >= Math.max(bar.open,bar.close,bar.low) &&
+    bar.low <= Math.min(bar.open,bar.close,bar.high) &&
+    bar.time + tf.ms <= now);
+  bars.sort((a,b)=>a.time-b.time);
+  const unique = [];
+  for (const bar of bars) {
+    if (unique.length && unique[unique.length-1].time === bar.time) unique[unique.length-1] = bar;
+    else unique.push(bar);
+  }
+  if (unique.length < 55) throw new Error("Historique Ultima MT5 insuffisant pour "+timeframe+": "+unique.length+" bougies clôturées.");
+  unique.sourceIntegrity = inspectSourceCandleSequence(unique);
+  return unique.slice(-Math.min(limit, CONFIG.MAX_CANDLES));
+}
+
+async function fetchCandles(timeframe, limit = 200, env = null) {
   const tf = TIMEFRAMES[timeframe];
 
   if (!tf) {
     throw new Error(`Timeframe non pris en charge : ${timeframe}`);
+  }
+  if (env?.MT5_BRIDGE_SECRET) {
+    await fetchUltimaMt5Quote(env);
+    return fetchUltimaMt5Candles(env, timeframe, limit);
   }
 
   const url = new URL(CONFIG.SOURCE_URL);
@@ -355,7 +403,8 @@ async function fetchCandles(timeframe, limit = 200) {
   return selected;
 }
 
-async function fetchLiveQuote() {
+async function fetchLiveQuote(env = null) {
+  if (env?.MT5_BRIDGE_SECRET) return await fetchUltimaMt5Quote(env);
   const url = new URL(`https://biquote.io/api/${CONFIG.SYMBOL}`);
   // Garder le dernier tick disponible permet de distinguer un marché fermé
   // d'une panne ou d'un flux inconnu. Il n'est jamais utilisé comme cours live
@@ -1944,8 +1993,8 @@ async function getSignal(settings, env, recordStatistics = false) {
 
   try {
     [m1, m5, m15, liveQuote] = await Promise.all([
-      fetchCandles("M1"), fetchCandles("M5"),
-      fetchCandles("M15"), fetchLiveQuote()
+      fetchCandles("M1", 200, env), fetchCandles("M5", 200, env),
+      fetchCandles("M15", 200, env), fetchLiveQuote(env)
     ]);
   } catch (error) {
     return { ok:false, instrument:CONFIG.SYMBOL, signal:"ATTENDRE", score:0,
@@ -2014,7 +2063,7 @@ async function getSignal(settings, env, recordStatistics = false) {
   const higherFrames = ["H1","H4","D1"];
   const higherResults = await Promise.all(higherFrames.map(async timeframe=>{
     try {
-      const bars=await fetchCandles(timeframe,250);
+      const bars=await fetchCandles(timeframe,250,env);
       return {timeframe,ok:true,analysis:buildDashboardFrame(timeframe,bars,{allowStale:allowHistoricalContext})};
     } catch(error) {
       return {timeframe,ok:false,error:error.message};
@@ -2795,7 +2844,7 @@ async function updateEdgeOutcomes(env) {
   );
   if (!pending.length) return { checked: 0, updated: 0, error: null };
   let bars;
-  try { bars = await fetchCandles("M1", 250); }
+  try { bars = await fetchCandles("M1", 250, env); }
   catch (error) { return { checked: pending.length, updated: 0, error: error.message }; }
 
   let updated = 0;
@@ -3173,8 +3222,8 @@ async function processActiveCustomerBots(env) {
         let marketPromise = marketByTimeframe.get(config.timeframe);
         if (!marketPromise) {
           marketPromise = Promise.all([
-            fetchCandles(config.timeframe, 220),
-            fetchLiveQuote()
+            fetchCandles(config.timeframe, 220, env),
+            fetchLiveQuote(env)
           ]).then(([bars, quote]) => ({ bars, quote, quality: inspectDataQuality(bars, config.timeframe) }));
           marketByTimeframe.set(config.timeframe, marketPromise);
         }
@@ -4983,7 +5032,7 @@ async function handleDashboardData(env) {
   // contextual forecasts but never qualify as live entry data.
   let quote = null, quoteError = null;
   try {
-    quote = await fetchLiveQuote();
+    quote = await fetchLiveQuote(env);
   } catch (error) {
     quoteError = error.message;
   }
@@ -4993,7 +5042,7 @@ async function handleDashboardData(env) {
   const timeframes = Object.keys(TIMEFRAMES);
   const results = await Promise.all(timeframes.map(async timeframe => {
     try {
-      const bars = await fetchCandles(timeframe, 250);
+      const bars = await fetchCandles(timeframe, 250, env);
       const analysis = buildDashboardFrame(timeframe, bars, { allowStale: allowHistoricalContext });
       const dataUsable = analysis.dataQuality?.ok === true;
       return {
@@ -5564,12 +5613,12 @@ async function handleStrategyBacktest(request, env) {
   let m1, m5, m15, h1, h4, d1;
   try {
     [m1, m5, m15, h1, h4, d1] = await Promise.all([
-      fetchCandles("M1", 250),
-      fetchCandles("M5", 250),
-      fetchCandles("M15", 250),
-      fetchCandles("H1", 250).catch(() => []),
-      fetchCandles("H4", 250).catch(() => []),
-      fetchCandles("D1", 250).catch(() => [])
+      fetchCandles("M1", 250, env),
+      fetchCandles("M5", 250, env),
+      fetchCandles("M15", 250, env),
+      fetchCandles("H1", 250, env).catch(() => []),
+      fetchCandles("H4", 250, env).catch(() => []),
+      fetchCandles("D1", 250, env).catch(() => [])
     ]);
   } catch (error) {
     return json({
@@ -6372,7 +6421,7 @@ async function handleBotAnalyze(request, env) {
 
   try {
     const [bars, quote] = await Promise.all([
-      fetchCandles(config.timeframe, 220), fetchLiveQuote()
+      fetchCandles(config.timeframe, 220, env), fetchLiveQuote(env)
     ]);
     const quality = inspectDataQuality(bars, config.timeframe);
     if (!quality.ok) {
@@ -6390,12 +6439,12 @@ async function handleBotAnalyze(request, env) {
   }
 }
 
-async function handleBotMarket(request) {
+async function handleBotMarket(request, env) {
   const url = new URL(request.url);
   const timeframe = String(url.searchParams.get("timeframe") || "M5").toUpperCase();
   if (!["M1","M5","M15","H1","H4"].includes(timeframe)) return json({ok:false,error:"Unité de temps non prise en charge."},400);
   try {
-    const [bars,quote] = await Promise.all([fetchCandles(timeframe,200),fetchLiveQuote()]);
+    const [bars,quote] = await Promise.all([fetchCandles(timeframe,200,env),fetchLiveQuote(env)]);
     const quality = inspectDataQuality(bars,timeframe);
     if (!quality.ok) return json({ok:false,error:"Qualité ou fraîcheur des bougies insuffisante.",dataQuality:quality},503);
     return json({ok:true,instrument:CONFIG.SYMBOL,timeframe,quote:{bid:quote.bid,ask:quote.ask,mid:quote.mid,spread:quote.spread,timestamp:quote.timestamp,ageSeconds:quote.quoteAgeSeconds,source:quote.source},candles:{count:bars.length,lastCandleOpenedAt:new Date(bars[bars.length-1].time).toISOString(),lastClosedAt:new Date(bars[bars.length-1].time+TIMEFRAMES[timeframe].ms).toISOString()},dataQuality:quality,checkedAt:new Date().toISOString()});
@@ -6446,7 +6495,7 @@ async function handleCreateBot(request, env) {
   const input = parsed.value;
   try {
     const c = validateBotConfig(input);
-    const [marketBars, marketQuote] = await Promise.all([fetchCandles(c.timeframe, 200), fetchLiveQuote()]);
+    const [marketBars, marketQuote] = await Promise.all([fetchCandles(c.timeframe, 200, env), fetchLiveQuote(env)]);
     const marketQuality = inspectDataQuality(marketBars, c.timeframe);
     if (!marketQuality.ok) return json({ ok: false, error: "Création bloquée : données XAUUSD insuffisamment fraîches ou incomplètes.", dataQuality: marketQuality }, 503);
     const id = "bot_" + crypto.randomUUID();
@@ -6482,7 +6531,7 @@ async function handleUpdateBot(request, env, botId) {
       "SELECT id, status, created_at FROM trading_bots WHERE id = ? AND workspace_id = ? LIMIT 1"
     ).bind(botId, access.workspace.id).first();
     if (!existing) return json({ ok: false, error: "Bot introuvable dans cet espace." }, 404);
-    const [bars, quote] = await Promise.all([fetchCandles(c.timeframe, 200), fetchLiveQuote()]);
+    const [bars, quote] = await Promise.all([fetchCandles(c.timeframe, 200, env), fetchLiveQuote(env)]);
     const quality = inspectDataQuality(bars, c.timeframe);
     if (!quality.ok) return json({ ok: false, error: "Modification bloquée : données XAUUSD insuffisamment fraîches ou incomplètes.", dataQuality: quality }, 503);
     const bot = buildBotDraft(c, botId);
@@ -6561,7 +6610,7 @@ async function handleAnalyzeStoredBot(request, env, botId) {
     if (row.status !== "active") return json({ ok: false, error: "Active ce bot avant de lancer une analyse." }, 409);
     const config = validateBotConfig(JSON.parse(row.strategy_json));
     const [bars, quote] = await Promise.all([
-      fetchCandles(config.timeframe, 220), fetchLiveQuote()
+      fetchCandles(config.timeframe, 220, env), fetchLiveQuote(env)
     ]);
     const quality = inspectDataQuality(bars, config.timeframe);
     if (!quality.ok) return json({ ok: false, error: "Données XAUUSD insuffisamment fraîches ou continues.", dataQuality: quality }, 503);
@@ -6654,7 +6703,7 @@ async function handleHealth(env) {
 }
 
 // Diagnostic des bougies : /gold?timeframe=M1
-async function handleGold(request) {
+async function handleGold(request, env) {
   const url = new URL(request.url);
   const timeframe = (
     url.searchParams.get("timeframe") || "M1"
@@ -6668,7 +6717,7 @@ async function handleGold(request) {
     }, 400);
   }
 
-  const bars = await fetchCandles(timeframe, 200);
+  const bars = await fetchCandles(timeframe, 200, env);
   const quality = inspectDataQuality(bars, timeframe);
 
   return json({
@@ -7086,6 +7135,95 @@ async function enforcePublicRateLimit(request, env, route, tier = "standard") {
 }
 
 // --------------------------------------------------
+// ULTIMA MARKETS MT5 STANDARD PRICE BRIDGE
+// Read-only market data ingestion; no order execution.
+// --------------------------------------------------
+function constantTimeEqual(a, b) {
+  const left = new TextEncoder().encode(String(a || ""));
+  const right = new TextEncoder().encode(String(b || ""));
+  if (left.length !== right.length) return false;
+  let diff = 0;
+  for (let i = 0; i < left.length; i++) diff |= left[i] ^ right[i];
+  return diff === 0;
+}
+
+async function handleUltimaMt5Ingest(request, env) {
+  const secret = String(env.MT5_BRIDGE_SECRET || "");
+  if (secret.length < 32) return json({ ok:false, error:"MT5_BRIDGE_SECRET non configuré (minimum 32 caractères)." }, 503);
+  const supplied = request.headers.get("x-tradepilot-bridge-key") || "";
+  if (!constantTimeEqual(supplied, secret)) return json({ ok:false, error:"Authentification du bridge refusée." }, 401);
+  if (!env.TP_STATE) return json({ ok:false, error:"Stockage KV TP_STATE indisponible." }, 503);
+  const parsed = await readBoundedJson(request, 96_000);
+  if (!parsed.ok) return json({ ok:false, error:parsed.error }, parsed.status);
+  const p = parsed.value;
+  const symbol = String(p?.symbol || "").toUpperCase();
+  if (!symbol.startsWith("XAUUSD")) return json({ ok:false, error:"Le bridge est réservé au symbole XAUUSD Ultima Markets.", receivedSymbol:symbol }, 400);
+  const bid = Number(p.bid), ask = Number(p.ask), timestamp = Number(p.timestamp);
+  if (![bid,ask,timestamp].every(Number.isFinite) || bid <= 0 || ask < bid || timestamp <= 0) {
+    return json({ ok:false, error:"Cotation MT5 invalide." }, 400);
+  }
+  const now = Date.now();
+  if (timestamp > now + 30_000 || now - timestamp > 60_000) {
+    return json({ ok:false, error:"Horodatage MT5 hors fenêtre de sécurité." }, 400);
+  }
+  const quote = {
+    provider:"Ultima Markets MT5 Standard",
+    symbol, bid, ask, mid:(bid+ask)/2, spread:ask-bid,
+    digits:Number.isInteger(Number(p.digits)) ? Number(p.digits) : 2,
+    point:Number.isFinite(Number(p.point)) ? Number(p.point) : null,
+    timestamp:new Date(timestamp).toISOString(),
+    timestampMs:timestamp,
+    receivedAt:new Date(now).toISOString(),
+    ageSeconds:Math.max(0,Number(((now-timestamp)/1000).toFixed(2))),
+    serverTime:String(p.serverTime || ""),
+    marketState:"open"
+  };
+  const timeframes = ["M1","M5","M15","H1","H4","D1"];
+  const bars = {};
+  for (const tf of timeframes) {
+    const input = p.candles?.[tf];
+    if (!Array.isArray(input)) continue;
+    const valid = input.slice(-300).map(x => ({
+      time:Number(x.time), open:Number(x.open), high:Number(x.high),
+      low:Number(x.low), close:Number(x.close), volume:Number(x.volume || 0)
+    })).filter(x => Number.isFinite(x.time) && x.time > 0 &&
+      [x.open,x.high,x.low,x.close].every(Number.isFinite) &&
+      x.high >= Math.max(x.open,x.close,x.low) &&
+      x.low <= Math.min(x.open,x.close,x.high));
+    if (valid.length) bars[tf] = valid;
+  }
+  await env.TP_STATE.put("ultima_mt5:quote", JSON.stringify(quote), { expirationTtl: 120 });
+  for (const [tf, rows] of Object.entries(bars)) {
+    await env.TP_STATE.put("ultima_mt5:bars:"+tf, JSON.stringify({
+      provider:quote.provider, symbol, timeframe:tf, receivedAt:quote.receivedAt, bars:rows
+    }), { expirationTtl: 86_400 });
+  }
+  await env.TP_STATE.put("ultima_mt5:status", JSON.stringify({
+    connected:true, provider:quote.provider, symbol, receivedAt:quote.receivedAt,
+    timeframes:Object.keys(bars), candleCounts:Object.fromEntries(Object.entries(bars).map(([k,v])=>[k,v.length]))
+  }), { expirationTtl: 300 });
+  return json({ ok:true, accepted:true, provider:quote.provider, symbol, quoteAgeSeconds:quote.ageSeconds, timeframes:Object.keys(bars), receivedAt:quote.receivedAt }, 202);
+}
+
+async function handleUltimaMt5Market(request, env) {
+  if (!env.TP_STATE) return json({ ok:false, error:"Stockage MT5 indisponible." }, 503);
+  const quote = await env.TP_STATE.get("ultima_mt5:quote", "json");
+  const status = await env.TP_STATE.get("ultima_mt5:status", "json");
+  if (!quote) return json({ ok:false, connected:false, source:"Ultima Markets MT5 Standard", error:"Aucune cotation reçue. Installe et lance le TradePilot Bridge dans MT5." }, 503);
+  const ageSeconds = (Date.now() - Number(quote.timestampMs || 0)) / 1000;
+  const timeframe = String(new URL(request.url).searchParams.get("timeframe") || "M1").toUpperCase();
+  if (!["M1","M5","M15","H1","H4","D1"].includes(timeframe)) return json({ ok:false, error:"Timeframe non pris en charge." }, 400);
+  const stored = await env.TP_STATE.get("ultima_mt5:bars:"+timeframe, "json");
+  const fresh = Number.isFinite(ageSeconds) && ageSeconds >= -5 && ageSeconds <= 15;
+  return json({
+    ok:fresh, connected:fresh, provider:quote.provider, symbol:quote.symbol,
+    quote:{ bid:quote.bid, ask:quote.ask, mid:quote.mid, spread:quote.spread, timestamp:quote.timestamp, ageSeconds:Number(Math.max(0,ageSeconds).toFixed(2)), marketState:fresh?"open":"stale" },
+    timeframe, candles:stored?.bars || [], candleCount:stored?.bars?.length || 0,
+    status:status || null, error:fresh?null:"Cotation MT5 périmée : aucun signal immédiat ne doit être généré."
+  }, fresh?200:503);
+}
+
+// --------------------------------------------------
 // CLOUDFLARE WORKER
 // --------------------------------------------------
 
@@ -7095,7 +7233,7 @@ async function handleWorkerRequest(request, env) {
 
     const upstreamRoutes = new Set([
       "/api/bot-market", "/gold", "/calendar", "/calendar-key-check",
-      "/analyze", "/scalp", "/api/market-reference"
+      "/analyze", "/scalp", "/api/market-reference", "/api/mt5/market"
     ]);
     const publicApiRoutes = new Set([
       "/api/public-config", "/signal-history", "/x10",
@@ -7113,7 +7251,7 @@ async function handleWorkerRequest(request, env) {
     if (
       request.method !== "GET" &&
       !(request.method === "POST" &&
-        (path === "/telegram-test" || path === "/assistant-chat" || path === "/api/bots" || path === "/api/bot-analyze" || path === "/api/portal/profile" || path === "/api/portal/partner-click" || path === "/api/portal/academy-progress" || path === "/api/portal/broker-request" || path === "/api/partner/webhook" || customerBotPost))
+        (path === "/telegram-test" || path === "/assistant-chat" || path === "/api/bots" || path === "/api/bot-analyze" || path === "/api/portal/profile" || path === "/api/portal/partner-click" || path === "/api/portal/academy-progress" || path === "/api/portal/broker-request" || path === "/api/partner/webhook" || path === "/api/mt5/ingest" || customerBotPost))
     ) {
       return json({
         ok: false,
@@ -7135,7 +7273,7 @@ async function handleWorkerRequest(request, env) {
       }
 
       if (path === "/api/bot-market" && request.method === "GET") {
-        return await handleBotMarket(request);
+        return await handleBotMarket(request, env);
       }
 
       if (path === "/api/public-config" && request.method === "GET") {
@@ -7164,6 +7302,8 @@ async function handleWorkerRequest(request, env) {
         return await handleUpdateBot(request, env, botId);
       }
 
+      if (path === "/api/mt5/ingest" && request.method === "POST") return await handleUltimaMt5Ingest(request, env);
+      if (path === "/api/mt5/market" && request.method === "GET") return await handleUltimaMt5Market(request, env);
       if (path === "/api/partner/webhook" && request.method === "POST") return await handlePartnerWebhook(request, env);
       if (path === "/api/partner/dashboard" && request.method === "GET") return await handlePartnerDashboard(request, env);
       if (path === "/api/portal" && request.method === "GET") {
@@ -7264,7 +7404,7 @@ async function handleWorkerRequest(request, env) {
       }
 
       if (path === "/gold") {
-        return await handleGold(request);
+        return await handleGold(request, env);
       }
 
       if (path === "/calendar") {
