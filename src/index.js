@@ -403,7 +403,8 @@ async function fetchCandles(timeframe, limit = 200, env = null) {
   return selected;
 }
 
-async function fetchLiveQuote(env = null) {\n  if (env?.MT5_BRIDGE_SECRET) return await fetchUltimaMt5Quote(env);
+async function fetchLiveQuote(env = null) {
+  if (env?.MT5_BRIDGE_SECRET) return await fetchUltimaMt5Quote(env);
   const url = new URL(`https://biquote.io/api/${CONFIG.SYMBOL}`);
   // Garder le dernier tick disponible permet de distinguer un marché fermé
   // d'une panne ou d'un flux inconnu. Il n'est jamais utilisé comme cours live
@@ -3221,8 +3222,8 @@ async function processActiveCustomerBots(env) {
         let marketPromise = marketByTimeframe.get(config.timeframe);
         if (!marketPromise) {
           marketPromise = Promise.all([
-            fetchCandles(config.timeframe, 220),
-            fetchLiveQuote()
+            fetchCandles(config.timeframe, 220, env),
+            fetchLiveQuote(env)
           ]).then(([bars, quote]) => ({ bars, quote, quality: inspectDataQuality(bars, config.timeframe) }));
           marketByTimeframe.set(config.timeframe, marketPromise);
         }
