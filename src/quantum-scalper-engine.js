@@ -21,6 +21,9 @@ const DEFAULTS = Object.freeze({
   minimumStopAtrMultiple: 0.75,
   maximumStopAtrMultiple: 1.8,
   alertCooldownMinutes: 6,
+  fixedXauDistance: 5,
+  targetProbabilityPct: 98,
+  minimumCalibrationSample: 100,
   requiredTimeframes: ["M1", "M5", "M15", "H1"]
 });
 
@@ -183,6 +186,47 @@ function adaptiveTradePlan({ direction, quote, frames, setupScore, options }) {
   };
 }
 
+function fixedDistanceTradePlan({ direction, quote, distance }) {
+  const entry = direction === "BUY" ? quote?.ask : quote?.bid;
+  if (!finite(entry) || entry <= 0 || !finite(distance) || distance <= 0) {
+    return { ok: false, reasons: ["Prix d'entrée ou distance fixe invalide."] };
+  }
+  const sign = direction === "BUY" ? 1 : -1;
+  return {
+    ok: true,
+    entry: round(entry),
+    stopLoss: round(entry - sign * distance),
+    takeProfit: round(entry + sign * distance),
+    stopDistance: distance,
+    targetDistance: distance,
+    rewardRisk: 1,
+    method: "XAUUSD : distance fixe de 5.00 unités de cours au TP et au SL.",
+    priceUnit: "USD per troy ounce (XAUUSD quote)",
+    note: "Les 5.00 représentent une variation du cours du Gold, pas un montant de gain/perte du compte. Spread, commission et slippage restent à déduire."
+  };
+}
+
+function qualifyXauCalibration(calibration, options) {
+  const sampleSize = calibration?.sampleSize;
+  const lowerBound = calibration?.wilsonLowerBound;
+  const valid = calibration?.strategyId === "XAUUSD_FIXED_5_TP_SL_V1" &&
+    calibration?.outOfSample === true &&
+    calibration?.costAdjusted === true &&
+    Number.isInteger(sampleSize) && sampleSize >= options.minimumCalibrationSample &&
+    finite(lowerBound) && lowerBound >= options.targetProbabilityPct / 100;
+  return {
+    status: valid ? "QUALIFIED" : "NOT_VALIDATED",
+    targetProbabilityPct: options.targetProbabilityPct,
+    empiricalWinProbabilityPct: null,
+    wilsonLowerBoundPct: finite(lowerBound) ? round(lowerBound * 100, 2) : null,
+    sampleSize: Number.isInteger(sampleSize) ? sampleSize : 0,
+    requiredSampleSize: options.minimumCalibrationSample,
+    strategyId: "XAUUSD_FIXED_5_TP_SL_V1",
+    reason: valid ? "Borne basse Wilson hors-échantillon et coûts inclus au seuil requis."
+      : "Aucune preuve hors-échantillon suffisante ne démontre encore le seuil de 98 %."
+  };
+}
+
 /**
  * Builds a candidate alert. "setupScore" is an evidence/confluence index,
  * not a win probability. A candidate is rejected unless data and spread pass.
@@ -241,23 +285,34 @@ export function buildQuantumScalpingSignal({
     reasons.push("Structure M15 opposée ou non alignée : entrée interdite.");
   }
   const tradePlan = direction !== "NEUTRAL" && !reasons.length
-    ? adaptiveTradePlan({ direction, quote, frames, setupScore, options: config })
+    ? (symbol === "XAUUSD"
+      ? fixedDistanceTradePlan({ direction, quote, distance: config.fixedXauDistance })
+      : adaptiveTradePlan({ direction, quote, frames, setupScore, options: config }))
     : null;
   if (tradePlan && !tradePlan.ok) reasons.push(...tradePlan.reasons);
-  const confirmed = reasons.length === 0 && tradePlan?.ok === true;
+  const technicalCandidate = reasons.length === 0 && tradePlan?.ok === true;
+  const probabilityQualification = symbol === "XAUUSD"
+    ? qualifyXauCalibration(config.calibration, config)
+    : null;
+  const statisticallyQualified = symbol !== "XAUUSD" || probabilityQualification.status === "QUALIFIED";
+  const confirmed = technicalCandidate && statisticallyQualified;
+  const paperOnly = technicalCandidate && !statisticallyQualified;
   return {
     ok: true,
-    status: confirmed ? "CONFIRMED" : "WAIT",
+    status: confirmed ? "CONFIRMED" : paperOnly ? "PAPER_ONLY" : "WAIT",
     instrument: symbol,
-    direction: confirmed ? direction : "NEUTRAL",
+    direction: technicalCandidate ? direction : "NEUTRAL",
     setupScore,
     scoreMeaning: "Indice de confluence heuristique, jamais une probabilité de gain.",
+    probabilityQualification,
     familyVotes: families,
     evidence: evidence.slice(0, 12),
-    blockers: reasons,
-    tradePlan: confirmed ? tradePlan : null,
-    alertPolicy: { mode: "FREQUENT_SELECTIVE", cooldownMinutes: config.alertCooldownMinutes, emitOnlyOnConfirmedSetup: true },
-    execution: "SIGNALS_ONLY",
+    blockers: paperOnly
+      ? ["Configuration techniquement candidate, mais probabilité de réussite de 98 % non démontrée : simulation uniquement."]
+      : reasons,
+    tradePlan: technicalCandidate ? tradePlan : null,
+    alertPolicy: { mode: "FREQUENT_SELECTIVE", cooldownMinutes: config.alertCooldownMinutes, emitOnlyOnConfirmedSetup: confirmed },
+    execution: paperOnly ? "PAPER_ONLY" : "SIGNALS_ONLY",
     liveTrading: false
   };
 }

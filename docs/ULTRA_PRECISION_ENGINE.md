@@ -1,5 +1,12 @@
 # TradePilot — XAUUSD alert policy
 
+## Fixed TP/SL precision policy
+- The XAUUSD Quantum Scalper uses a fixed +5.00 / -5.00 price movement from the executable entry quote (BUY at ask, SELL at bid). It is not a $5 account profit/loss target.
+- ATR does not change those distances. ATR, spread, volatility, structure, data quality and macro conditions are used to reject unsuitable entries.
+- A technical setup without validated statistical evidence is PAPER_ONLY and must not be presented as a proven 98% opportunity.
+- CONFIRMED requires a matching cost-adjusted out-of-sample calibration for strategy XAUUSD_FIXED_5_TP_SL_V1, at least 100 observations and a Wilson 95% lower bound of at least 98%. If that evidence is absent, stale, in-sample, or mismatched, the engine abstains from an actionable entry.
+
+
 ## Product contract
 
 - Instrument: XAUUSD for the primary gold entry engine; BTC/USD has its independent observation radar.

@@ -1,5 +1,14 @@
 # Quantum Scalper — research, validation and safety gates
 
+## XAUUSD fixed-distance precision mode
+- Gold entry price uses the executable side: BUY at ask, SELL at bid.
+- Take profit is exactly 5.00 XAUUSD price units from entry; stop loss is exactly 5.00 price units in the opposite direction. These are movements in the quoted gold price, not $5 of account P&L.
+- This is a fixed 1:1 price-distance plan. It is not widened or narrowed when ATR changes. Volatility, spread, quote freshness, M1/M5/M15/H1 confluence and macro risk remain entry filters; if the fixed distance is unsuitable for current conditions, the engine must abstain.
+- A technically valid setup without matching empirical evidence is labelled PAPER_ONLY. It is not an actionable entry alert.
+- Promotion to CONFIRMED requires a matching XAUUSD_FIXED_5_TP_SL_V1 calibration, at least 100 out-of-sample observations, cost-adjusted results, and a Wilson 95% lower confidence bound of at least 98%. No technical score is interpreted as a win probability.
+- The calibration must be generated from untouched chronological out-of-sample data using the same fixed distances and realistic spread, commission, slippage and executable bid/ask prices. A caller-supplied calibration object is a gate input, not proof by itself; it must be populated only by the validated research pipeline.
+
+
 ## Product configuration
 - Instruments: XAUUSD and BTC/USD.
 - Horizon: M1 trigger, M5 execution context, M15 confirmation, H1 directional context.

@@ -247,7 +247,7 @@ export async function replayQuantumScalperPointInTime({
         // adverse stop-market fills when a historical bar gaps through the stop.
         return { open: prices.open ?? bar.open, high: prices.high, low: prices.low, close: prices.close };
       });
-    const outcome = signal?.status === "CONFIRMED"
+    const outcome = ["CONFIRMED", "PAPER_ONLY"].includes(signal?.status)
       ? evaluateQuantumTradeOutcome({
           signal, candles: futureM1.slice(0, maxOutcomeBars),
           maxBars: maxOutcomeBars, roundTripCost: costAtDecision

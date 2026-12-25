@@ -29,20 +29,72 @@ test("fails closed when quotes or required frames are missing", () => {
   assert.equal(result.liveTrading, false);
 });
 
-test("produces a directional adaptive plan only with complete fresh market data", () => {
+test("builds a fixed five-dollar XAUUSD paper candidate without inventing a 98% probability", () => {
   const result = buildQuantumScalpingSignal({
     instrument: "XAUUSD",
     results: bullishResults,
     marketOpen: true,
     quote: { bid: 3678.9, ask: 3679.1, mid: 3679, quoteAgeSeconds: 2, marketState: "open" }
   });
-  assert.equal(result.status, "CONFIRMED");
+  assert.equal(result.status, "PAPER_ONLY");
   assert.equal(result.direction, "BUY");
-  assert.ok(result.tradePlan.stopLoss < result.tradePlan.entry);
-  assert.ok(result.tradePlan.takeProfit > result.tradePlan.entry);
-  assert.ok(result.tradePlan.rewardRisk >= 1.2 && result.tradePlan.rewardRisk <= 1.8);
-  assert.equal(result.execution, "SIGNALS_ONLY");
+  assert.equal(result.tradePlan.entry, 3679.1);
+  assert.equal(result.tradePlan.stopLoss, 3674.1);
+  assert.equal(result.tradePlan.takeProfit, 3684.1);
+  assert.equal(result.tradePlan.stopDistance, 5);
+  assert.equal(result.tradePlan.targetDistance, 5);
+  assert.equal(result.tradePlan.rewardRisk, 1);
+  assert.equal(result.probabilityQualification.status, "NOT_VALIDATED");
+  assert.equal(result.probabilityQualification.empiricalWinProbabilityPct, null);
+  assert.equal(result.execution, "PAPER_ONLY");
   assert.equal(result.liveTrading, false);
+});
+
+test("promotes XAUUSD only with matching cost-adjusted out-of-sample 98% Wilson evidence", () => {
+  const result = buildQuantumScalpingSignal({
+    instrument: "XAUUSD",
+    results: bullishResults,
+    marketOpen: true,
+    quote: { bid: 3678.9, ask: 3679.1, mid: 3679, quoteAgeSeconds: 2, marketState: "open" },
+    options: { calibration: {
+      strategyId: "XAUUSD_FIXED_5_TP_SL_V1",
+      sampleSize: 5000,
+      wilsonLowerBound: 0.981,
+      outOfSample: true,
+      costAdjusted: true
+    } }
+  });
+  assert.equal(result.status, "CONFIRMED");
+  assert.equal(result.probabilityQualification.status, "QUALIFIED");
+  assert.equal(result.probabilityQualification.wilsonLowerBoundPct, 98.1);
+  assert.equal(result.tradePlan.stopDistance, 5);
+  assert.equal(result.tradePlan.targetDistance, 5);
+});
+
+test("does not accept in-sample, non-cost-adjusted or undersized calibration", () => {
+  const result = buildQuantumScalpingSignal({
+    instrument: "XAUUSD", results: bullishResults, marketOpen: true,
+    quote: { bid: 3678.9, ask: 3679.1, mid: 3679, quoteAgeSeconds: 2, marketState: "open" },
+    options: { calibration: {
+      strategyId: "XAUUSD_FIXED_5_TP_SL_V1",
+      sampleSize: 99,
+      wilsonLowerBound: 0.999,
+      outOfSample: false,
+      costAdjusted: false
+    } }
+  });
+  assert.equal(result.status, "PAPER_ONLY");
+  assert.equal(result.probabilityQualification.status, "NOT_VALIDATED");
+});
+
+test("keeps the existing adaptive plan for BTC/USD", () => {
+  const result = buildQuantumScalpingSignal({
+    instrument: "BTC/USD", results: bullishResults, marketOpen: true,
+    quote: { bid: 3678.9, ask: 3679.1, mid: 3679, quoteAgeSeconds: 2, marketState: "open" }
+  });
+  assert.equal(result.status, "CONFIRMED");
+  assert.ok(result.tradePlan.stopDistance !== 5);
+  assert.equal(result.probabilityQualification, null);
 });
 
 test("blocks stale quotes", () => {
