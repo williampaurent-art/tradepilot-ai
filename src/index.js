@@ -1992,7 +1992,7 @@ async function getSignal(settings, env, recordStatistics = false) {
 
   try {
     [m1, m5, m15, liveQuote] = await Promise.all([
-      fetchCandles("M1"), fetchCandles("M5"),
+      fetchCandles("M1", 200, env), fetchCandles("M5", 200, env),
       fetchCandles("M15", 200, env), fetchLiveQuote(env)
     ]);
   } catch (error) {
@@ -5041,7 +5041,7 @@ async function handleDashboardData(env) {
   const timeframes = Object.keys(TIMEFRAMES);
   const results = await Promise.all(timeframes.map(async timeframe => {
     try {
-      const bars = await fetchCandles(timeframe, 250);
+      const bars = await fetchCandles(timeframe, 250, env);
       const analysis = buildDashboardFrame(timeframe, bars, { allowStale: allowHistoricalContext });
       const dataUsable = analysis.dataQuality?.ok === true;
       return {
@@ -5612,7 +5612,7 @@ async function handleStrategyBacktest(request, env) {
   let m1, m5, m15, h1, h4, d1;
   try {
     [m1, m5, m15, h1, h4, d1] = await Promise.all([
-      fetchCandles("M1", 250),
+      fetchCandles("M1", 250, env),
       fetchCandles("M5", 250, env),
       fetchCandles("M15", 250, env),
       fetchCandles("H1", 250, env).catch(() => []),
@@ -7232,7 +7232,7 @@ async function handleWorkerRequest(request, env) {
 
     const upstreamRoutes = new Set([
       "/api/bot-market", "/gold", "/calendar", "/calendar-key-check",
-      "/analyze", "/scalp", "/api/market-reference"
+      "/analyze", "/scalp", "/api/market-reference", "/api/mt5/market"
     ]);
     const publicApiRoutes = new Set([
       "/api/public-config", "/signal-history", "/x10",
@@ -7272,7 +7272,7 @@ async function handleWorkerRequest(request, env) {
       }
 
       if (path === "/api/bot-market" && request.method === "GET") {
-        return await handleBotMarket(request);
+        return await handleBotMarket(request, env);
       }
 
       if (path === "/api/public-config" && request.method === "GET") {
@@ -7403,7 +7403,7 @@ async function handleWorkerRequest(request, env) {
       }
 
       if (path === "/gold") {
-        return await handleGold(request);
+        return await handleGold(request, env);
       }
 
       if (path === "/calendar") {
