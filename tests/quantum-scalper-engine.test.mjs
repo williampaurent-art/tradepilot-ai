@@ -90,7 +90,7 @@ test("does not accept in-sample, non-cost-adjusted or undersized calibration", (
 test("keeps the existing adaptive plan for BTC/USD", () => {
   const result = buildQuantumScalpingSignal({
     instrument: "BTC/USD", results: bullishResults, marketOpen: true,
-    quote: { bid: 60000, ask: 60000.1, mid: 60000.05, quoteAgeSeconds: 2, marketState: "open" }
+    quote: { bid: 3678.9, ask: 3679.1, mid: 3679, quoteAgeSeconds: 2, marketState: "open" }
   });
   assert.equal(result.status, "CONFIRMED");
   assert.ok(result.tradePlan.stopDistance !== 5);
