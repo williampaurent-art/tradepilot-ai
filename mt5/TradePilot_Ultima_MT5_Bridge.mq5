@@ -10,7 +10,7 @@
 input string IngestUrl = "https://tradepilot-ai.williampaurent.workers.dev/api/mt5/ingest";
 input string BridgeSecret = "PASTE_THE_MT5_BRIDGE_SECRET_HERE";
 input int    SendEverySeconds = 2;
-input int    BarsPerTimeframe = 180;
+input int    BarsPerTimeframe = 100;
 input int    HttpTimeoutMs = 5000;
 
 string TfName(const ENUM_TIMEFRAMES tf)
