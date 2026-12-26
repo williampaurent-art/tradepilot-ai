@@ -1,3 +1,4 @@
+// Regression coverage for isolated, persistable shadow-trade snapshots.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { updateIndependentShadowStrategies } from "../src/independent-shadow-strategies.js";
