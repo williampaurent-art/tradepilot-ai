@@ -22,6 +22,13 @@ function candidateDirection(strategy, market) {
 }
 function resolveTrades(trades, candles, now) {
   for (const trade of trades) {
+    // Backfill the R ledger for already-resolved shadow records created before this metric version.
+    if (!Number.isFinite(trade.rMultiple) && trade.outcome === "WIN" &&
+        Number.isFinite(trade.targetDistance) && Number.isFinite(trade.stopDistance) && trade.stopDistance > 0) {
+      trade.rMultiple = Number((trade.targetDistance / trade.stopDistance).toFixed(4));
+    } else if (!Number.isFinite(trade.rMultiple) && trade.outcome === "LOSS") {
+      trade.rMultiple = -1;
+    }
     if (trade.outcome !== "PENDING") continue;
     const bars = candles.filter(bar => Number(bar.time) >= trade.firstEligibleBarTime &&
       Number(bar.time) + 60000 <= trade.expiresAt && Number(bar.time) + 60000 <= now)
