@@ -46,5 +46,5 @@ test("does not describe historical hit rate as calibrated probability", () => {
     stopDistance: 0.5, targetDistance: 0.5, horizon: 2,
     minimumSamples: 5
   });
-  assert.match(result.probabilityDisclaimer, /pas une probabilité prédictive garantie/);
+  assert.match(result.probabilityDisclaimer, /non des probabilités prédictives calibrées/);
 });
