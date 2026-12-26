@@ -37,6 +37,7 @@ const factorySource = workerSource
   .replace('import { evaluateDualScenarios } from "./dual-scenario-engine.js";', "")
   .replace('import { buildSniperLearningInsights } from "./sniper-learning-insights.js";', "")
   .replace('import { createMovementStudy, updateMovementStudies, summarizeMovementStudies } from "./price-movement-study.js";', "")
+  .replace('import { consumeWorkspaceRateLimitD1, cleanupExpiredWorkspaceRateLimits } from "./workspace-rate-limit.js";', "")
   .replace('import { getGoldNewsIntelligence, getFallbackGoldCalendar } from "./gold-intelligence.js";', "")
   .replace('import { fetchXausMarketReference } from "./xaus-market-data.js";', "")
   .replace('import { inspectMarketDataQuality, inspectSourceCandleSequence } from "./market-data-quality.js";', "")
