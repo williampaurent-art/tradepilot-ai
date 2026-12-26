@@ -1,5 +1,7 @@
 import { resolveEdgeCandleTouch, calculateEdgeR, edgeScoreBucket, buildEdgePerformanceGroup } from "../src/edge-outcome.js";
 import { evaluateDualScenarios } from "../src/dual-scenario-engine.js";
+import { buildSniperLearningInsights } from "../src/sniper-learning-insights.js";
+import { createMovementStudy, updateMovementStudies, summarizeMovementStudies } from "../src/price-movement-study.js";
 import { runMultiAgentAnalysis } from "../src/multi-agent-engine.js";
 import { evaluateEconomicCalendarGate } from "../src/economic-calendar-gate.js";
 import { forecastNextM5 } from "../src/m5-forecast-engine.js";
