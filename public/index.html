@@ -463,10 +463,90 @@ body.btc-mode main > section:not(#fast-cockpit):not(#bot-builder-entry):not(#mar
 /* Scalping Intelligence · multi-timeframe candle wall */
 .scalp-intel{border:1px solid rgba(105,217,237,.28);background:linear-gradient(145deg,rgba(13,29,46,.98),rgba(7,16,28,.98))}
 .scalp-intel-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap}.scalp-intel-actions{display:flex;gap:8px;flex-wrap:wrap}.scalp-intel-kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:9px;margin:14px 0}.scalp-intel-kpi{padding:10px;border:1px solid var(--line);border-radius:10px;background:rgba(4,12,22,.55);min-width:0}.scalp-intel-kpi label{display:block;color:var(--muted);font-size:9px;letter-spacing:.7px;text-transform:uppercase}.scalp-intel-kpi strong{display:block;font-size:17px;margin-top:4px;overflow-wrap:anywhere}.scalp-intel-chartgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px}.scalp-intel-chartcard{border:1px solid rgba(145,161,185,.18);border-radius:12px;background:#0b1422;padding:10px;min-width:0;overflow:hidden}.scalp-intel-charthead{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:7px}.scalp-intel-charthead strong{font-size:13px}.scalp-intel-charthead span{font-size:9px;color:var(--muted)}.scalp-intel-chart{height:185px;width:100%;touch-action:pan-y}.scalp-intel-meta{font-size:9px;color:var(--muted);margin-top:7px;line-height:1.4}.scalp-intel-decision{padding:13px;border:1px solid rgba(243,200,107,.25);border-radius:11px;background:rgba(4,12,22,.55);min-width:180px}.scalp-intel-decision strong{display:block;font-size:20px;margin-top:4px}.scalp-intel-sub{font-size:10px;color:var(--muted);line-height:1.5;margin-top:5px}@media(max-width:760px){.scalp-intel-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.scalp-intel-chartgrid{grid-template-columns:1fr}.scalp-intel-chart{height:190px}.scalp-intel{padding:12px}}
+
+/* TradePilot UI refresh — clearer hierarchy, thumb-friendly mobile navigation */
+.mobile-dock{display:none}
+@media(max-width:700px){
+ html{scroll-padding-top:12px;scroll-padding-bottom:90px}
+ body{padding-bottom:calc(82px + env(safe-area-inset-bottom))}
+ .wrap{padding:10px 11px 22px}
+ .top{align-items:center;gap:8px;padding-bottom:12px}
+ .brand{gap:9px}.logo{width:37px;height:37px;border-radius:11px;font-size:19px}
+ .brand h1{font-size:16px}.sub{font-size:9px;letter-spacing:1px}
+ .topright{width:auto;flex:1;justify-content:flex-end;gap:6px}
+ .topright .pill{flex:0 1 auto;padding:6px 8px;font-size:9px}
+ .topright .btn{flex:0 0 auto;padding:8px 10px;font-size:10px}
+ .mainnav{display:none!important}
+ .mobile-dock{position:fixed;z-index:1000;left:9px;right:9px;bottom:calc(8px + env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px;padding:7px 5px 6px;border:1px solid rgba(243,200,107,.22);border-radius:17px;background:rgba(8,14,24,.94);backdrop-filter:blur(22px);box-shadow:0 12px 40px rgba(0,0,0,.48)}
+ .mobile-dock a{min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:5px 2px;border-radius:11px;color:#8999b0;text-decoration:none;font-size:9px;font-weight:750;letter-spacing:.1px;transition:background .16s ease,color .16s ease}
+ .mobile-dock a .dock-icon{font-size:17px;line-height:1.05;font-weight:800}
+ .mobile-dock a.active{color:var(--gold);background:rgba(243,200,107,.12)}
+ .mobile-dock a:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+ .executive{margin-bottom:11px}
+ .exec-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .exec-kpi{padding:9px}.exec-kpi label{font-size:8px;letter-spacing:.8px}
+ .exec-kpi strong{font-size:13px}
+ .exec-foot{gap:5px}.exec-tag{font-size:9px;padding:5px 7px}
+ .fast-cockpit{padding:12px;margin:9px 0 12px;border-radius:14px}
+ .fast-topline{align-items:flex-start;font-size:9px}
+ .oracle-market-picker{display:flex;align-items:center;gap:5px;flex-wrap:wrap;justify-content:flex-end}
+ .oracle-market-picker label{font-size:8px}
+ .fast-main{grid-template-columns:1fr 1.15fr;gap:7px;margin-top:10px}
+ .fast-pricebox,.fast-call{padding:10px}
+ .fast-pricebox strong{font-size:27px}
+ .fast-call>strong{font-size:20px}
+ .fast-scorebox{grid-column:1/-1;grid-template-columns:repeat(3,1fr);padding:8px}
+ .fast-scorebox strong{font-size:15px;margin-top:4px}
+ .fast-m5-projection{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+ .fast-m5-projection>div{padding:8px}
+ .fast-m5-projection label{font-size:8px}
+ .fast-m5-projection strong{font-size:13px}
+ .fast-bottom{align-items:flex-start;flex-direction:column}
+ .fast-actions{width:100%}.fast-actions a{flex:1;text-align:center}
+ .fast-radar{margin-top:10px}
+ .section{margin:11px 0}
+ .sectionhead{align-items:flex-start}
+ .sectionhead h2{font-size:14px}
+ .card{padding:12px;border-radius:14px}
+ .hero .card:first-child .price{font-size:38px}
+ .metrics{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .metric{padding:8px 7px}
+ .metric label{font-size:8px}
+ .metric strong{font-size:12px}
+ .chartbox{height:250px}
+ .chart-toolbar{gap:5px}
+ .chart-toolbar button,.chart-tools button{padding:7px;font-size:10px}
+ .scalp-intel-chartgrid{grid-template-columns:1fr 1fr}
+ .scalp-intel-chart{height:125px}
+ .scalp-intel-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .tfgrid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .foot{padding-bottom:12px}
+}
+@media(max-width:390px){
+ .topright .pill{display:none}
+ .fast-main{grid-template-columns:1fr}
+ .fast-scorebox{grid-column:auto}
+ .exec-grid{gap:5px}
+ .exec-kpi{padding:8px}
+ .exec-kpi strong{font-size:12px}
+ .mobile-dock{left:6px;right:6px}
+ .mobile-dock a{font-size:8px}
+}
+@media(min-width:701px){
+ .mobile-dock{display:none!important}
+}
+
 </style></head>
 <body><main class="wrap">
 <header class="top"><div class="brand"><div class="logo">T</div><div><h1>TradePilot AI</h1><div class="sub">MARKET INTELLIGENCE · XAUUSD</div></div></div><div class="topright"><label class="global-market-label" for="globalMarketSelect">ACTIF</label><select id="globalMarketSelect" class="global-market-select" aria-label="Choisir le marché à analyser"><option value="XAUUSD">🥇 OR · XAU/USD</option><option value="BTCUSD">₿ BTC/USD</option></select><span class="pill"><i id="statusDot" class="dot"></i><span id="marketStatus">Vérification du marché</span></span><button class="btn" id="focusToggle" type="button" aria-pressed="false">◈ Vue cockpit</button><button class="btn primary" id="refresh">↻ Actualiser</button></div></header>
 <nav class="mainnav" aria-label="Navigation principale"><a href="#market-view">COCKPIT</a><a href="#marketAlert">ALERTES</a><a href="#m5-forecast">ORACLE M5</a><a href="#scalping-intelligence">SCALPING</a><a href="#timeframe-view">MULTI-TF</a><a href="#deep-analysis">ANALYSE</a><a href="#macro-view">MACRO</a><a href="#assistantPanel">ASSISTANT IA</a><a class="bot-builder-tab" href="/builder.html" aria-label="Créer un bot de trading" title="Créer un bot de trading">＋ CRÉER MON BOT</a><a href="/bots.html" aria-label="Consulter mes bots" title="Consulter mes bots">MES BOTS</a><a href="/portal.html">ESPACE CLIENT</a><a href="#operations">CONTRÔLE</a></nav>
+<nav class="mobile-dock" aria-label="Navigation rapide mobile">
+ <a href="#fast-cockpit" data-dock="market" class="active"><span class="dock-icon">⌂</span><span>Marché</span></a>
+ <a href="#oracleIntelligencePanel" data-dock="oracle"><span class="dock-icon">◉</span><span>Oracle</span></a>
+ <a href="#scalping-intelligence" data-dock="scalp"><span class="dock-icon">⌁</span><span>Scalping</span></a>
+ <a href="#timeframe-view" data-dock="frames"><span class="dock-icon">▥</span><span>Unités</span></a>
+ <a href="#market-view" data-dock="chart"><span class="dock-icon">⌗</span><span>Graphique</span></a>
+</nav>
 <section id="fast-cockpit" class="fast-cockpit" aria-label="Cockpit de scalping XAUUSD">
  <div class="fast-topline"><div><span class="fast-live-dot"></span><span id="fastMarketState">SYNCHRONISATION DU MARCHÉ</span><span class="fast-symbol" id="fastSymbolLabel">XAUUSD · ORACLE DESK</span></div><div class="oracle-market-picker"><label for="oracleMarketSelect">MARCHÉ ORACLE</label><select id="oracleMarketSelect" aria-label="Marché analysé par Oracle"><option value="XAUUSD">XAU/USD · OR</option><option value="BTCUSD">BTC/USD · BITCOIN</option></select><span id="fastUpdated">—</span></div></div>
  <div class="fast-main">
@@ -1750,5 +1830,25 @@ $("oracleMarketSelect")?.addEventListener("change",()=>{chartUserNavigated=false
  $("chartZoomIn")?.addEventListener("click",()=>zoomProChart(.72));$("chartZoomOut")?.addEventListener("click",()=>zoomProChart(1.38));$("chartZoomReset")?.addEventListener("click",()=>{if(proChart&&window.__tpBars?.length){const n=window.__tpBars.length;proChart.timeScale().setVisibleLogicalRange({from:Math.max(0,n-chartWindow),to:n+4});}});
 [["toggleEma20","ema20"],["toggleEma50","ema50"],["toggleEma200","ema200"],["toggleBollinger","bollinger"],["toggleVolume","volume"],["toggleRsi","rsi"],["toggleMacd","macd"]].forEach(([id,key])=>$(id)?.addEventListener("click",()=>setChartToggle(id,key)));
 refresh();refreshLiveTick();liveTickTimer=setInterval(refreshLiveTick,5000);setInterval(refresh,60000);setInterval(()=>loadProChart(true),60000);const resizeProChart=(chart,node)=>{if(!chart||!node)return;chart.applyOptions({width:Math.max(280,node.clientWidth||280),height:Math.max(120,node.clientHeight||120)});};window.addEventListener("resize",()=>{resizeProChart(proChart,$("chart"));if(rsiChart&&$("rsiPanel").style.display!=="none")resizeProChart(rsiChart,$("rsiChart"));if(macdChart&&$("macdPanel").style.display!=="none")resizeProChart(macdChart,$("macdChart"));});
+
+
+/* Thumb navigation: keep the current destination visibly selected. */
+(()=>{
+ const dock=document.querySelector(".mobile-dock");
+ if(!dock)return;
+ const links=[...dock.querySelectorAll("a[data-dock]")];
+ const targets=links.map(a=>({a,node:document.querySelector(a.getAttribute("href"))})).filter(x=>x.node);
+ const activate=(link)=>{
+  links.forEach(a=>{const on=a===link;a.classList.toggle("active",on);if(on)a.setAttribute("aria-current","location");else a.removeAttribute("aria-current");});
+ };
+ links.forEach(a=>a.addEventListener("click",()=>activate(a)));
+ if("IntersectionObserver" in window){
+  const observer=new IntersectionObserver(entries=>{
+   const visible=entries.filter(e=>e.isIntersecting).sort((a,b)=>b.intersectionRatio-a.intersectionRatio)[0];
+   if(visible){const match=targets.find(x=>x.node===visible.target);if(match)activate(match.a);}
+  },{rootMargin:"-18% 0px -62% 0px",threshold:[0,.15,.35,.6]});
+  targets.forEach(x=>observer.observe(x.node));
+ }
+})();
 
 </script></body></html>
