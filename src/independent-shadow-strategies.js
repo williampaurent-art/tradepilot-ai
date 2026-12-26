@@ -64,7 +64,7 @@ export function updateIndependentShadowStrategies(previous = {}, observation = {
     const old = state.strategies?.[strategy.id] || {};
     const trades = Array.isArray(old.trades) ? old.trades.slice() : [];
     resolveTrades(trades, candles, now);
-    const pending = trades.some(x => x.outcome === "PENDING");
+    const pending = trades.some(x => x.outcome === "PENDING" && x.instrument === instrument);
     const direction = eligible ? candidateDirection(strategy, market) : null;
     const candleTime = Math.floor(now / 60000) * 60000;
     const key = instrument + "_" + candleTime;
