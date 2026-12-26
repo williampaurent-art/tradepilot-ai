@@ -60,3 +60,55 @@ export function buildEdgePerformanceGroup(items) {
     averageR: averageR === null ? null : Number(averageR.toFixed(3)),
     expectancyR: averageR === null ? null : Number(averageR.toFixed(3)) };
 }
+
+/**
+ * Retrospective instrument and score-band breakdowns.
+ * Missing instrument metadata is assigned to the caller's legacy default,
+ * never guessed from price values. Scores remain descriptive, not probabilities.
+ */
+export function buildEdgeInstrumentBreakdown(items, defaultInstrument = "UNKNOWN") {
+  const alerts = (Array.isArray(items) ? items : []).filter(item => item?.alertSent === true);
+  const groups = new Map();
+  for (const item of alerts) {
+    const rawInstrument = String(item.instrument || defaultInstrument || "UNKNOWN")
+      .trim().toUpperCase().replace(/\\s+/g, "").replace("/", "");
+    const instrument = rawInstrument || "UNKNOWN";
+    if (!groups.has(instrument)) groups.set(instrument, []);
+    groups.get(instrument).push(item);
+  }
+
+  const quality = sample => sample < 30
+    ? "ÉCHANTILLON INSUFFISANT"
+    : sample < 100
+      ? "ÉCHANTILLON EN CONSTRUCTION"
+      : "ÉCHANTILLON PLUS ÉTOFFÉ";
+
+  return Object.fromEntries([...groups.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([instrument, group]) => {
+    const wins = group.filter(item => item.edgeOutcome?.status === "WIN");
+    const losses = group.filter(item => item.edgeOutcome?.status === "LOSS");
+    const scored = [...wins, ...losses];
+    const overall = buildEdgePerformanceGroup(scored);
+    const scoreGroups = {};
+    for (const item of scored) {
+      const bucket = edgeScoreBucket(item.score);
+      if (bucket) (scoreGroups[bucket] ||= []).push(item);
+    }
+    const byScore = Object.fromEntries(Object.entries(scoreGroups)
+      .sort(([a], [b]) => Number(a.split("-")[0]) - Number(b.split("-")[0]))
+      .map(([bucket, rows]) => [bucket, {
+        ...buildEdgePerformanceGroup(rows),
+        sampleQuality: quality(rows.length)
+      }]));
+
+    return [instrument, {
+      ...overall,
+      instrument,
+      alertsTracked: group.length,
+      pending: group.filter(item => !item.edgeOutcome || item.edgeOutcome.status === "PENDING").length,
+      ambiguous: group.filter(item => item.edgeOutcome?.status === "AMBIGUOUS").length,
+      expired: group.filter(item => item.edgeOutcome?.status === "EXPIRED").length,
+      sampleQuality: quality(overall.sample),
+      byScore
+    }];
+  }));
+}
