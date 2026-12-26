@@ -1796,7 +1796,7 @@ async function updateSniperStatistics(env, signal, m1, settings = {}) {
           : mid + stop - spread / 2,
         targetMove: target,
         stopMove: stop,
-        // Étude directionnelle indépendante du TP/SL du signal.
+        // Étude indépendante : compare +5/+10 points dans les deux sens, sans modifier le TP/SL du signal.
         movementStudy: createMovementStudy(mid, now),
         outcome: "PENDING",
         resolution: null
