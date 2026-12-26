@@ -70,7 +70,26 @@ function resolveTrades(trades, candles, now) {
       if (tp) { trade.outcome = "WIN"; trade.rMultiple = Number((trade.targetDistance / trade.stopDistance).toFixed(4)); trade.resolution = "TP"; trade.resolvedAt = Number(bar.time); break; }
     }
     if (trade.outcome === "PENDING" && now >= trade.expiresAt) {
-      trade.outcome = "TIMEOUT"; trade.resolution = "MAX_HOLD"; trade.resolvedAt = trade.expiresAt;
+      trade.outcome = "TIMEOUT";
+      trade.resolvedAt = trade.expiresAt;
+      const mark = bars[bars.length - 1];
+      const close = Number(mark?.close);
+      if (mark && Number.isFinite(close) && Number.isFinite(trade.entryMid) &&
+          Number.isFinite(trade.stopDistance) && trade.stopDistance > 0) {
+        const signedMove = (close - trade.entryMid) * (trade.direction === "BUY" ? 1 : -1);
+        const spreadCost = Number.isFinite(trade.spreadAtEntry) && trade.spreadAtEntry >= 0
+          ? trade.spreadAtEntry : null;
+        const grossR = signedMove / trade.stopDistance;
+        const spreadCostR = spreadCost === null ? null : spreadCost / trade.stopDistance;
+        trade.grossRMultiple = Number(grossR.toFixed(4));
+        trade.timeoutSpreadCostR = spreadCostR === null ? null : Number(spreadCostR.toFixed(4));
+        trade.rMultiple = spreadCostR === null ? null : Number((grossR - spreadCostR).toFixed(4));
+        trade.timeoutClosePrice = close;
+        trade.resolution = spreadCostR === null ? "MAX_HOLD_MARK_TO_MARKET_NO_SPREAD" : "MAX_HOLD_MARK_TO_MARKET_ENTRY_SPREAD_PROXY";
+      } else {
+        trade.rMultiple = null;
+        trade.resolution = "MAX_HOLD_UNPRICED";
+      }
     }
   }
 }
@@ -131,7 +150,7 @@ function summarize(strategy, trades) {
       minimumResolvedTrades: 30,
       resolvedDirectionalTrades: scored.length,
       pendingTrades: pending,
-      timeoutsExcludedFromR: timeouts,
+      timeoutsExcludedFromR: trades.filter(x => x.outcome === "TIMEOUT" && !Number.isFinite(x.rMultiple)).length,
       confidenceIntervalAppliesTo: "WIN_RATE_TP_SL_ONLY",
       caveat: "L'intervalle de confiance décrit uniquement le taux TP/SL observé; il ne prouve pas un avantage futur. Les TIMEOUT restent hors expectancy faute de prix de clôture mark-to-market."
     },
@@ -197,7 +216,7 @@ export function updateIndependentShadowStrategies(previous = {}, observation = {
   next.summary = Object.fromEntries(STRATEGIES.map(strategy => [
     strategy.id, summarize(strategy, next.strategies[strategy.id].trades)
   ]));
-  next.method = "Entrées virtuelles autonomes à partir de règles M1/M5/M15 et score, TP/SL ATR propres à chaque stratégie; spread d'entrée intégré de façon prudente; bougie touchant TP et SL classée LOSS; timeout non gagnant.";
+  next.method = "Entrées virtuelles autonomes à partir de règles M1/M5/M15 et score, TP/SL ATR propres à chaque stratégie; spread d'entrée intégré de façon prudente; bougie touchant TP et SL classée LOSS; timeout valorisé au dernier close M1 complet si disponible; sinon non valorisé.";
   next.disclaimer = "Journal d'observation indépendant des alertes confirmées, mais basé sur les mêmes instantanés d'analyse. OHLC M1 approximatif; commissions et slippage non disponibles. Aucun ordre réel.";
   next.liveTrading = false;
   return next;
