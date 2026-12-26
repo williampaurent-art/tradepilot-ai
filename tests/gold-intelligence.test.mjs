@@ -149,3 +149,23 @@ test("gold news intelligence aggregates keyless Google News RSS with GDELT", asy
     assert.ok(result.articles.some(article => article.url === "https://example.com/gold-yields" && article.source === "Reuters"));
   } finally { globalThis.fetch = originalFetch; }
 });
+
+
+test("empty news feeds report missing evidence without falsely marking configured Workers AI unavailable", async () => {
+  const originalFetch = globalThis.fetch;
+  let aiCalls = 0;
+  globalThis.fetch = async () => new Response("upstream unavailable", { status: 503 });
+  const env = {
+    TP_STATE: fakeKV(),
+    AI: { run: async () => { aiCalls++; return { response: "should not run without evidence" }; } }
+  };
+  try {
+    const result = await getGoldNewsIntelligence(env, { forceRefresh: true });
+    assert.equal(result.ok, false);
+    assert.equal(result.status, "UNAVAILABLE");
+    assert.equal(result.articleCount, 0);
+    assert.equal(result.aiSynthesis.status, "NO_EVIDENCE");
+    assert.match(result.aiSynthesis.reason, /aucune actualité exploitable/i);
+    assert.equal(aiCalls, 0);
+  } finally { globalThis.fetch = originalFetch; }
+});
