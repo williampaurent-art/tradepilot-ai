@@ -25,6 +25,8 @@ test("virtual trade resolves TP and SL conservatively as a loss", () => {
  assert.equal(resolved.summary.SHADOW_STRICT_MTF_V1.expectancyR,-1);
  assert.equal(resolved.summary.SHADOW_STRICT_MTF_V1.netR,-1);
  assert.equal(resolved.summary.SHADOW_STRICT_MTF_V1.maxDrawdownR,1);
+ assert.equal(opened.strategies.SHADOW_STRICT_MTF_V1.trades[0].outcome,"PENDING");
+ assert.equal(opened.summary.SHADOW_STRICT_MTF_V1.pending,1);
  assert.equal(resolved.summary.SHADOW_STRICT_MTF_V1.performanceByRegime.TREND.trades,1);
 });
 test("a clean TP records positive R, expectancy and profit factor", () => {
@@ -101,4 +103,15 @@ test("early momentum still rejects an opposing M5 or M15 trend", () => {
    liveQuote:quote
  },[],120000);
  assert.ok(m15.entryDiagnostics.SHADOW_EARLY_MOMENTUM_V1.reasons.includes("M15_OPPOSES_EARLY_DIRECTION"));
+});
+
+test("resolving a shadow trade never mutates the previous persisted snapshot", () => {
+ const previous=updateIndependentShadowStrategies({}, {instrument:"BTCUSD",score:85,market,liveQuote:quote}, [], 120000);
+ const snapshot=JSON.stringify(previous);
+ const resolved=updateIndependentShadowStrategies(previous, {instrument:"BTCUSD",score:85,market,liveQuote:quote}, [
+   {time:180000,high:105,low:99,open:100,close:104}
+ ], 240000);
+ assert.equal(JSON.stringify(previous),snapshot);
+ assert.equal(previous.strategies.SHADOW_STRICT_MTF_V1.trades[0].outcome,"PENDING");
+ assert.equal(resolved.strategies.SHADOW_STRICT_MTF_V1.trades[0].outcome,"WIN");
 });
