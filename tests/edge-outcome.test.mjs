@@ -73,3 +73,31 @@ test("legacy outcomes with null resolved price use the recorded TP or SL", async
   ]);
   assert.equal(group.averageR, 0);
 });
+
+test("Edge performance is separated by instrument and score band with sample quality labels", async () => {
+  const { buildEdgeInstrumentBreakdown } = await import("../src/edge-outcome.js");
+  const items = [
+    { instrument: "XAUUSD", alertSent: true, signal: "ACHAT", score: 85, entry: 100, stopPrice: 90, targetPrice: 110, edgeOutcome: { status: "WIN", resolvedPrice: 110 } },
+    { instrument: "XAUUSD", alertSent: true, signal: "VENTE", score: 85, entry: 100, stopPrice: 110, targetPrice: 90, edgeOutcome: { status: "LOSS", resolvedPrice: 110 } },
+    { instrument: "BTC/USD", alertSent: true, signal: "ACHAT", score: 65, entry: 100, stopPrice: 90, targetPrice: 110, edgeOutcome: { status: "WIN", resolvedPrice: 110 } },
+    { instrument: "BTC/USD", alertSent: true, signal: "ACHAT", score: 65, entry: 100, stopPrice: 90, targetPrice: 110, edgeOutcome: { status: "PENDING" } }
+  ];
+  const result = buildEdgeInstrumentBreakdown(items, "XAUUSD");
+  assert.deepEqual(Object.keys(result), ["BTCUSD", "XAUUSD"]);
+  assert.equal(result.XAUUSD.sample, 2);
+  assert.equal(result.XAUUSD.winRate, 50);
+  assert.equal(result.XAUUSD.sampleQuality, "ÉCHANTILLON INSUFFISANT");
+  assert.equal(result.XAUUSD.byScore["80-89"].sample, 2);
+  assert.equal(result.BTCUSD.sample, 1);
+  assert.equal(result.BTCUSD.pending, 1);
+  assert.equal(result.BTCUSD.byScore["60-69"].sample, 1);
+  assert.equal(result.BTCUSD.byScore["60-69"].sampleQuality, "ÉCHANTILLON INSUFFISANT");
+});
+
+test("legacy Edge records use the explicit default instrument without mixing new instruments", async () => {
+  const { buildEdgeInstrumentBreakdown } = await import("../src/edge-outcome.js");
+  const result = buildEdgeInstrumentBreakdown([
+    { alertSent: true, signal: "ACHAT", entry: 100, stopPrice: 90, targetPrice: 110, edgeOutcome: { status: "WIN", resolvedPrice: 110 } }
+  ], "XAUUSD");
+  assert.equal(result.XAUUSD.sample, 1);
+});
