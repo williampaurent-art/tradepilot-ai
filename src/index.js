@@ -587,6 +587,8 @@ async function runBtcShadowStrategies(env) {
   let stored = null;
   try { stored = JSON.parse(await readKV(env, key) || "null"); } catch {}
   const previous = stored?.shadowStrategies || {};
+  // Capture before resolving: persistence detection must compare the old journal to the new one.
+  const previousTrades = JSON.stringify(previous.strategies || {});
   const next = updateIndependentShadowStrategies(previous, {
     instrument: "BTCUSD",
     score: anticipation.confluenceIndex,
@@ -613,7 +615,6 @@ async function runBtcShadowStrategies(env) {
     }])),
     entryDiagnostics: next.entryDiagnostics || {}
   };
-  const previousTrades = JSON.stringify(previous.strategies || {});
   const nextTrades = JSON.stringify(next.strategies || {});
   // Keep the diagnostic heartbeat to one KV write per 15-minute bucket;
   // trade journal changes are still persisted immediately.
