@@ -5620,7 +5620,7 @@ async function handleSniperStats(env) {
     },
     independentShadowEntryDiagnosticsByInstrument: {
       XAUUSD: independentShadow.entryDiagnostics || {},
-      BTCUSD: btcIndependentShadow.entryDiagnostics || {}
+      BTCUSD: btcIndependentShadow.entryDiagnostics || btcShadowState?.diagnostics?.entryDiagnostics || {}
     },
     btcShadowUpdatedAt: btcShadowState?.updatedAt ? new Date(btcShadowState.updatedAt).toISOString() : null,
     btcShadowDiagnostics: btcShadowState?.diagnostics || null,
