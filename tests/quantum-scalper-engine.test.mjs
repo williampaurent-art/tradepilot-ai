@@ -36,11 +36,13 @@ test("produces a directional adaptive plan only with complete fresh market data"
     marketOpen: true,
     quote: { bid: 3678.9, ask: 3679.1, mid: 3679, quoteAgeSeconds: 2, marketState: "open" }
   });
-  assert.equal(result.status, "CONFIRMED");
-  assert.equal(result.direction, "BUY");
-  assert.ok(result.tradePlan.stopLoss < result.tradePlan.entry);
-  assert.ok(result.tradePlan.takeProfit > result.tradePlan.entry);
-  assert.ok(result.tradePlan.rewardRisk >= 1.2 && result.tradePlan.rewardRisk <= 1.8);
+  // Thirty candles cannot supply the minimum resolved historical duel sample.
+  // The engine must fail closed instead of treating confluence as a win probability.
+  assert.equal(result.status, "WAIT");
+  assert.equal(result.direction, "NEUTRAL");
+  assert.equal(result.tradePlan, null);
+  assert.equal(result.dualScenario.status, "INSUFFICIENT_DATA");
+  assert.ok(result.blockers.some(reason => reason.includes("Duel BUY/SELL")));
   assert.equal(result.execution, "SIGNALS_ONLY");
   assert.equal(result.liveTrading, false);
 });
