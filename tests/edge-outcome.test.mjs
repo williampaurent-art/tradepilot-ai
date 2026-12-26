@@ -65,3 +65,11 @@ test("empty performance groups stay null rather than showing a misleading zero w
   const { buildEdgePerformanceGroup } = await import("../src/edge-outcome.js");
   assert.deepEqual(buildEdgePerformanceGroup([]), { sample: 0, wins: 0, losses: 0, winRate: null, averageR: null, expectancyR: null });
 });
+test("legacy outcomes with null resolved price use the recorded TP or SL", async () => {
+  const { buildEdgePerformanceGroup } = await import("../src/edge-outcome.js");
+  const group = buildEdgePerformanceGroup([
+    { signal: "ACHAT", entry: 100, stopPrice: 90, targetPrice: 110, edgeOutcome: { status: "WIN", resolvedPrice: null } },
+    { signal: "ACHAT", entry: 100, stopPrice: 90, targetPrice: 110, edgeOutcome: { status: "LOSS", resolvedPrice: null } }
+  ]);
+  assert.equal(group.averageR, 0);
+});
