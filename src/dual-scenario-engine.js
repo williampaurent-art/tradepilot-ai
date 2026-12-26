@@ -1,11 +1,10 @@
 /**
  * Dual Scenario Decision Engine.
  *
- * Replays BUY and SELL virtual trades over the same historical M1 windows.
- * A win is counted only when TP is touched before SL. If both barriers are
- * touched in one candle, the outcome is ambiguous and excluded (no optimistic
- * intrabar ordering is invented). This is a historical hit-rate estimate,
- * not a calibrated future probability.
+ * Replays BUY and SELL virtual trades on identical chronological M1 windows.
+ * Candidate TP/SL scales are selected on an older calibration segment, then
+ * must pass a newer untouched validation segment. Intrabar double touches are
+ * excluded. Results are historical diagnostics, never calibrated probabilities.
  */
 const finite = value => typeof value === "number" && Number.isFinite(value);
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
@@ -41,60 +40,111 @@ function summarize(outcomes) {
   };
 }
 
+function evaluateWindowSet(candles, first, last, stop, target, horizon) {
+  const buyOutcomes = [], sellOutcomes = [];
+  for (let i = first; i < last; i++) {
+    buyOutcomes.push(replayDirection(candles, i, "BUY", stop, target, horizon));
+    sellOutcomes.push(replayDirection(candles, i, "SELL", stop, target, horizon));
+  }
+  const buy = summarize(buyOutcomes), sell = summarize(sellOutcomes);
+  const edgePoints = finite(buy.historicalWinRate) && finite(sell.historicalWinRate)
+    ? Number(Math.abs(buy.historicalWinRate - sell.historicalWinRate).toFixed(1)) : 0;
+  const direction = buy.historicalWinRate > sell.historicalWinRate ? "BUY"
+    : sell.historicalWinRate > buy.historicalWinRate ? "SELL" : "NONE";
+  return { buy, sell, edgePoints, direction };
+}
+
 /**
- * Compare both directions on identical historical M1 entry windows.
- * Input distances are in quoted instrument price units, not account currency.
+ * stopDistance/targetDistance are the structurally approved base plan.
+ * Candidate scales only reduce those distances (never widen the approved plan).
  */
 export function evaluateDualScenarios({
   candles = [], stopDistance, targetDistance, horizon = 20,
   minimumSamples = 20, minimumWinRate = 55, minimumEdgePoints = 8,
-  maxWindows = 180
+  maxWindows = 180, candidateScales = [0.6, 0.8, 1]
 } = {}) {
   const valid = Array.isArray(candles) ? candles.filter(c =>
     finite(c?.open) && finite(c?.high) && finite(c?.low) && finite(c?.close) &&
     c.high >= c.low && c.high >= Math.max(c.open, c.close) &&
     c.low <= Math.min(c.open, c.close)
   ) : [];
-  const stop = Number(stopDistance), target = Number(targetDistance);
+  const baseStop = Number(stopDistance), baseTarget = Number(targetDistance);
   const lookahead = Math.floor(clamp(Number(horizon) || 20, 1, 120));
-  if (!finite(stop) || !finite(target) || stop <= 0 || target <= 0 || valid.length < lookahead + 2) {
+  const scales = [...new Set((Array.isArray(candidateScales) ? candidateScales : [])
+    .map(Number).filter(x => finite(x) && x > 0 && x <= 1))].sort((a,b) => a-b);
+  if (!finite(baseStop) || !finite(baseTarget) || baseStop <= 0 || baseTarget <= 0 ||
+      !scales.length || valid.length < lookahead + 42) {
     return {
-      status: "INSUFFICIENT_DATA", selected: "NONE",
-      buy: summarize([]), sell: summarize([]),
-      reasons: ["Historique M1 ou distances TP/SL insuffisants."],
-      methodology: "Replay historique des deux scénarios sur fenêtres identiques."
+      status: "INSUFFICIENT_DATA", selected: "NONE", selectedScale: null,
+      buy: summarize([]), sell: summarize([]), candidates: [],
+      reasons: ["Historique M1 insuffisant pour calibrer puis valider les scénarios."]
     };
   }
+
   const first = Math.max(0, valid.length - lookahead - Math.max(1, Math.floor(maxWindows)));
-  const buyOutcomes = [], sellOutcomes = [];
-  for (let i = first; i < valid.length - lookahead; i++) {
-    buyOutcomes.push(replayDirection(valid, i, "BUY", stop, target, lookahead));
-    sellOutcomes.push(replayDirection(valid, i, "SELL", stop, target, lookahead));
+  const last = valid.length - lookahead;
+  const windowCount = last - first;
+  const split = first + Math.floor(windowCount * 0.7);
+  const calibration = [], validations = [];
+  for (const scale of scales) {
+    const stop = Number((baseStop * scale).toFixed(4));
+    const target = Number((baseTarget * scale).toFixed(4));
+    const train = evaluateWindowSet(valid, first, split, stop, target, lookahead);
+    const test = evaluateWindowSet(valid, split, last, stop, target, lookahead);
+    const trainBestRate = train.direction === "BUY" ? train.buy.historicalWinRate
+      : train.direction === "SELL" ? train.sell.historicalWinRate : null;
+    const trainSamplesOK = train.buy.samples >= minimumSamples && train.sell.samples >= minimumSamples;
+    const trainEligible = trainSamplesOK && train.edgePoints >= minimumEdgePoints &&
+      finite(trainBestRate) && trainBestRate >= minimumWinRate;
+    const testSamplesOK = test.buy.samples >= Math.max(8, Math.floor(minimumSamples * 0.4)) &&
+      test.sell.samples >= Math.max(8, Math.floor(minimumSamples * 0.4));
+    const testBestRate = train.direction === "BUY" ? test.buy.historicalWinRate
+      : train.direction === "SELL" ? test.sell.historicalWinRate : null;
+    const validated = trainEligible && testSamplesOK &&
+      test.direction === train.direction && test.edgePoints >= minimumEdgePoints &&
+      finite(testBestRate) && testBestRate >= minimumWinRate;
+    const row = {
+      scale, stopDistance: stop, targetDistance: target,
+      calibration: train, validation: test,
+      calibrationEligible: trainEligible, validated,
+      selectedDirection: validated ? train.direction : "NONE"
+    };
+    calibration.push(row);
+    if (trainEligible) validations.push(row);
   }
-  const buy = summarize(buyOutcomes), sell = summarize(sellOutcomes);
+
+  // Selection is made on calibration data only; validation can reject it but
+  // never promote a different candidate, avoiding tuning on the test segment.
+  validations.sort((a,b) => {
+    const ar = a.calibration.direction === "BUY" ? a.calibration.buy.historicalWinRate : a.calibration.sell.historicalWinRate;
+    const br = b.calibration.direction === "BUY" ? b.calibration.buy.historicalWinRate : b.calibration.sell.historicalWinRate;
+    return (br + b.calibration.edgePoints * 0.25) - (ar + a.calibration.edgePoints * 0.25);
+  });
+  const chosen = validations[0] || null;
+  const selected = chosen?.validated ? chosen.selectedDirection : "NONE";
   const reasons = [];
-  if (buy.samples < minimumSamples || sell.samples < minimumSamples) {
-    reasons.push("Pas assez de résultats historiques résolus pour comparer les deux directions.");
-  }
-  const buyRate = buy.historicalWinRate, sellRate = sell.historicalWinRate;
-  const edge = finite(buyRate) && finite(sellRate) ? Math.abs(buyRate - sellRate) : 0;
-  let selected = "NONE";
-  if (!reasons.length && edge >= minimumEdgePoints) {
-    const winner = buyRate > sellRate ? "BUY" : "SELL";
-    const rate = winner === "BUY" ? buyRate : sellRate;
-    if (rate >= minimumWinRate) selected = winner;
-    else reasons.push("Le meilleur scénario n'atteint pas le seuil historique minimal.");
-  } else if (!reasons.length) {
-    reasons.push("Avantage historique trop faible entre BUY et SELL.");
-  }
+  if (!chosen) reasons.push("Aucun réglage ne présente un avantage historique suffisant sur la période de calibration.");
+  else if (!chosen.validated) reasons.push("Le meilleur réglage de calibration n'est pas confirmé sur la période de validation indépendante.");
+  const outputCandidate = chosen || calibration.sort((a,b) => b.calibration.edgePoints - a.calibration.edgePoints)[0] || null;
+  const buy = outputCandidate?.validation.buy || summarize([]);
+  const sell = outputCandidate?.validation.sell || summarize([]);
   return {
     status: selected === "NONE" ? "NO_EDGE" : "EDGE_FOUND",
-    selected, buy, sell,
-    edgePoints: Number(edge.toFixed(1)),
+    selected,
+    selectedScale: selected === "NONE" ? null : chosen.scale,
+    stopDistance: selected === "NONE" ? null : chosen.stopDistance,
+    targetDistance: selected === "NONE" ? null : chosen.targetDistance,
+    buy, sell,
+    edgePoints: outputCandidate?.validation.edgePoints ?? 0,
     horizonCandles: lookahead,
-    stopDistance: stop, targetDistance: target,
-    sampleMethod: "Fenêtres M1 historiques identiques; TP avant SL; cas intrabar ambigus exclus.",
-    probabilityDisclaimer: "Le taux historique observé n'est pas une probabilité prédictive garantie ni calibrée.",
+    calibrationWindows: split - first,
+    validationWindows: last - split,
+    candidates: calibration.map(({scale,stopDistance,targetDistance,calibration:train,validation:test,calibrationEligible,validated,selectedDirection}) => ({
+      scale, stopDistance, targetDistance, calibration: train, validation: test,
+      calibrationEligible, validated, selectedDirection
+    })),
+    sampleMethod: "Sélection chronologique sur 70% des fenêtres anciennes, validation sur les 30% récentes; TP avant SL; cas intrabar ambigus exclus.",
+    probabilityDisclaimer: "Les taux observés sont historiques, dépendants des fenêtres et non des probabilités prédictives calibrées.",
     reasons
   };
 }
