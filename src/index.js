@@ -593,22 +593,45 @@ async function runBtcShadowStrategies(env) {
     market,
     liveQuote: quote
   }, m1?.bars || [], Date.now());
+  const quoteValid = Number.isFinite(Number(quote?.mid)) && Number(quote.mid) > 0 &&
+    Number.isFinite(Number(quote?.spread)) && Number(quote.spread) >= 0;
+  const diagnostics = {
+    checkedAt: Date.now(),
+    data: Object.fromEntries(series.map(item => [item.timeframe, {
+      ok: item.result.ok,
+      candles: Array.isArray(item.bars) ? item.bars.length : 0,
+      reason: item.result.ok ? null : item.result.analysis?.dataQuality?.reason || "DATA_QUALITY_FAILED"
+    }])),
+    quote: { ok: quoteValid, spread: quoteValid ? Number(quote.spread) : null, mid: quoteValid ? Number(quote.mid) : null },
+    score: Number.isFinite(Number(anticipation.confluenceIndex)) ? Number(anticipation.confluenceIndex) : null,
+    direction: anticipation.direction || null,
+    trends: market,
+    eligibleForEntry: quoteValid && Number.isFinite(Number(market.atrM1)) && Number(market.atrM1) > 0 &&
+      Number(quote.spread) <= Number(market.atrM1) * 0.3,
+    strategyCounts: Object.fromEntries(Object.entries(next.summary || {}).map(([id, row]) => [id, {
+      trades: row.trades, pending: row.pending, wins: row.wins, losses: row.losses, timeouts: row.timeouts
+    }]))
+  };
   const previousTrades = JSON.stringify(previous.strategies || {});
   const nextTrades = JSON.stringify(next.strategies || {});
-  // Persist only when a virtual entry opens or an outcome resolves. This
-  // avoids a new KV write every three-minute Cron cycle.
-  if (previousTrades !== nextTrades) {
+  // Keep the diagnostic heartbeat to one KV write per 15-minute bucket;
+  // trade journal changes are still persisted immediately.
+  const diagnosticBucket = Math.floor(Date.now() / (15 * 60 * 1000));
+  const shouldPersistDiagnostics = stored?.diagnosticBucket !== diagnosticBucket;
+  if (previousTrades !== nextTrades || shouldPersistDiagnostics) {
     await writeKV(env, key, {
       version: 1,
       instrument: "BTCUSD",
       updatedAt: Date.now(),
+      diagnosticBucket,
+      diagnostics,
       shadowStrategies: next
     }, SNIPER_STATS.SAMPLE_TTL_SECONDS);
   }
   return {
     ok: true, instrument: "BTCUSD", score: anticipation.confluenceIndex,
-    direction: anticipation.direction, summary: next.summary,
-    updatedAt: previousTrades !== nextTrades ? new Date().toISOString() : stored?.updatedAt ? new Date(stored.updatedAt).toISOString() : null
+    direction: anticipation.direction, diagnostics, summary: next.summary,
+    updatedAt: previousTrades !== nextTrades || shouldPersistDiagnostics ? new Date().toISOString() : stored?.updatedAt ? new Date(stored.updatedAt).toISOString() : null
   };
 }
 
@@ -5595,6 +5618,7 @@ async function handleSniperStats(env) {
       BTCUSD: btcIndependentShadow.summary || {}
     },
     btcShadowUpdatedAt: btcShadowState?.updatedAt ? new Date(btcShadowState.updatedAt).toISOString() : null,
+    btcShadowDiagnostics: btcShadowState?.diagnostics || null,
     independentShadowMethod: independentShadow.method || null,
     independentShadowDisclaimer: independentShadow.disclaimer || null,
     independentShadowUpdatedAt: state?.shadowStrategies?.updatedAt ? new Date(state.shadowStrategies.updatedAt).toISOString() : null,
