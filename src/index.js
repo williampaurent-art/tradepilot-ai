@@ -17,7 +17,7 @@ import { detectEarlyMomentum, buildEarlyMomentumMessage, measureLiveQuoteImpulse
 import { buildOracleForecastAlert, shouldSendOracleForecastAlert, buildOracleForecastTelegramMessage } from "./oracle-forecast-telegram-alerts.js";
 import { resolveEdgeCandleTouch, edgeScoreBucket, buildEdgePerformanceGroup, buildEdgeInstrumentBreakdown } from "./edge-outcome.js";
 
-import { buildSniperLearningInsights } from "./sniper-learning-insights.js";
+import { buildSniperLearningInsights, filterSniperSamplesByInstrument, normalizeInstrumentCode } from "./sniper-learning-insights.js";
 import { buildQuantumResearchLedger } from "./quantum-research-ledger.js";
 import { updateIndependentShadowStrategies } from "./independent-shadow-strategies.js";
 import { createMovementStudy, updateMovementStudies, summarizeMovementStudies } from "./price-movement-study.js";
@@ -1820,6 +1820,7 @@ async function updateSniperStatistics(env, signal, m1, settings = {}) {
   const direction = signal.signal === "ACHAT" ? "BUY" :
     signal.signal === "VENTE" ? "SELL" : null;
   const regime = signal.market?.marketRegime || "INDETERMINE";
+  const instrument = normalizeInstrumentCode(signal.instrument || CONFIG.SYMBOL || "UNKNOWN");
 
   // On n'entraîne le journal que sur les configurations techniques
   // qui auraient franchi le filtre pré-statistique. Les analyses /analyze
@@ -1833,7 +1834,6 @@ async function updateSniperStatistics(env, signal, m1, settings = {}) {
     Number.isFinite(Number(signal.liveQuote?.spread))
   ) {
     const sampleWindow = Math.floor(now / SNIPER_STATS.SAMPLE_INTERVAL_MS);
-    const instrument = String(signal.instrument || CONFIG.SYMBOL || "UNKNOWN").toUpperCase().replace("/", "");
     const sampleId = instrument + "_" + direction + "_" + regime + "_" + sampleWindow;
     const exists = samples.some(sample => sample.id === sampleId);
 
@@ -1900,11 +1900,13 @@ async function updateSniperStatistics(env, signal, m1, settings = {}) {
     shadowStrategies
   }, SNIPER_STATS.SAMPLE_TTL_SECONDS);
 
+  // Never mix Gold and BTC outcomes: each instrument calibrates only against its own journal.
+  const instrumentSamples = filterSniperSamplesByInstrument(samples, instrument);
   const stats = direction
-    ? getSniperBucketStats(samples, direction, regime)
+    ? getSniperBucketStats(instrumentSamples, direction, regime)
     : null;
   const learningAdjustment = direction
-    ? getSniperLearningAdjustment(samples, direction, regime)
+    ? getSniperLearningAdjustment(instrumentSamples, direction, regime)
     : null;
 
   if (stats) {
@@ -3172,7 +3174,7 @@ async function processX10Virtual(env, signal) {
   state.openPosition = {
     id: "X10-" + Date.now(),
     engine: "TRADEPILOT_X10_AGGRESSIVE_VIRTUAL",
-    instrument: CONFIG.SYMBOL,
+    instrument: requestedInstrument,
     direction: currentDirection,
     status: "OPEN",
     entryPrice,
@@ -5578,11 +5580,14 @@ async function handleStatus(env) {
   });
 }
 
-async function handleSniperStats(env) {
+async function handleSniperStats(request, env) {
+  const requestedInstrument = normalizeInstrumentCode(new URL(request.url).searchParams.get("symbol") || CONFIG.SYMBOL);
+  if (!["XAUUSD", "BTCUSD"].includes(requestedInstrument)) return json({ ok:false, error:"Instrument non pris en charge.", supported:["XAUUSD","BTCUSD"] }, 400);
   const raw = await readKV(env, SNIPER_STATS.KEY);
   let state;
   try { state = raw ? JSON.parse(raw) : null; } catch { state = null; }
   const samples = Array.isArray(state?.samples) ? state.samples : [];
+  const instrumentSamples = filterSniperSamplesByInstrument(samples, requestedInstrument);
   const independentShadow = state?.shadowStrategies || updateIndependentShadowStrategies({}, {}, [], Date.now());
   let btcShadowState = null;
   try { btcShadowState = JSON.parse(await readKV(env, "btc_shadow_strategies_v1") || "null"); } catch {}
@@ -5591,7 +5596,7 @@ async function handleSniperStats(env) {
   const buckets = [];
   for (const direction of ["BUY", "SELL"]) {
     for (const regime of ["TENDANCE", "RANGE", "TRANSITION", "INDETERMINE"]) {
-      const stats = getSniperBucketStats(samples, direction, regime);
+      const stats = getSniperBucketStats(instrumentSamples, direction, regime);
       if (stats.samples > 0) buckets.push(stats);
     }
   }
@@ -5606,14 +5611,16 @@ async function handleSniperStats(env) {
       sampleRetentionDays: SNIPER_STATS.SAMPLE_TTL_SECONDS / 86400
     },
     storageConfigured: Boolean(env.TP_STATE),
-    totalSamples: samples.length,
-    pending: samples.filter(sample => sample.outcome === "PENDING").length,
-    resolved: samples.filter(sample => ["WIN", "LOSS"].includes(sample.outcome)).length,
-    timeouts: samples.filter(sample => sample.outcome === "TIMEOUT").length,
+    totalSamples: instrumentSamples.length,
+    totalSamplesAllInstruments: samples.length,
+    unclassifiedLegacySamples: samples.filter(sample => !sample.instrument).length,
+    pending: instrumentSamples.filter(sample => sample.outcome === "PENDING").length,
+    resolved: instrumentSamples.filter(sample => ["WIN", "LOSS"].includes(sample.outcome)).length,
+    timeouts: instrumentSamples.filter(sample => sample.outcome === "TIMEOUT").length,
     buckets,
-    learning: buildSniperLearningInsights(samples),
-    movementStudy: summarizeMovementStudies(samples),
-    researchLab: buildQuantumResearchLedger(samples),
+    learning: buildSniperLearningInsights(samples, requestedInstrument),
+    movementStudy: summarizeMovementStudies(instrumentSamples),
+    researchLab: buildQuantumResearchLedger(instrumentSamples),
     independentShadowStrategies: independentShadow.summary || {},
     independentShadowStrategiesByInstrument: {
       XAUUSD: independentShadow.summary || {},
@@ -7402,7 +7409,7 @@ async function handleWorkerRequest(request, env) {
       }
 
       if (path === "/sniper-stats") {
-        return await handleSniperStats(env);
+        return await handleSniperStats(request, env);
       }
 
       if (path === "/scalp") {
