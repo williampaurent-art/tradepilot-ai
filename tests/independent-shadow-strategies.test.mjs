@@ -72,3 +72,30 @@ test("entry diagnostics mark a strategy blocked while its prior virtual trade is
  assert.equal(next.entryDiagnostics.SHADOW_STRICT_MTF_V1.eligible,false);
  assert.ok(next.entryDiagnostics.SHADOW_STRICT_MTF_V1.reasons.includes("STRATEGY_ALREADY_HAS_PENDING_TRADE"));
 });
+
+test("early momentum may enter when M5 and M15 are neutral but do not oppose M1", () => {
+ const r=updateIndependentShadowStrategies({}, {
+   instrument:"BTCUSD", score:83,
+   market:{trendM1:"BULLISH",trendM5:"NEUTRAL",trendM15:"NEUTRAL",atrM1:29.31,adxM1:{adx:48.23}},
+   liveQuote:{mid:49318.55,spread:0.1}
+ }, [], 120000);
+ assert.equal(r.entryDiagnostics.SHADOW_EARLY_MOMENTUM_V1.eligible,true);
+ assert.equal(r.entryDiagnostics.SHADOW_EARLY_MOMENTUM_V1.direction,"BUY");
+ assert.equal(r.summary.SHADOW_EARLY_MOMENTUM_V1.trades,1);
+ assert.equal(r.entryDiagnostics.SHADOW_STRICT_MTF_V1.eligible,false);
+ assert.equal(r.entryDiagnostics.SHADOW_CONSERVATIVE_V1.eligible,false);
+});
+test("early momentum still rejects an opposing M5 or M15 trend", () => {
+ const m5=updateIndependentShadowStrategies({}, {
+   instrument:"BTCUSD",score:90,
+   market:{...market,trendM5:"BEARISH"},
+   liveQuote:quote
+ },[],120000);
+ assert.ok(m5.entryDiagnostics.SHADOW_EARLY_MOMENTUM_V1.reasons.includes("M5_OPPOSES_EARLY_DIRECTION"));
+ const m15=updateIndependentShadowStrategies({}, {
+   instrument:"BTCUSD",score:90,
+   market:{...market,trendM15:"BEARISH"},
+   liveQuote:quote
+ },[],120000);
+ assert.ok(m15.entryDiagnostics.SHADOW_EARLY_MOMENTUM_V1.reasons.includes("M15_OPPOSES_EARLY_DIRECTION"));
+});
