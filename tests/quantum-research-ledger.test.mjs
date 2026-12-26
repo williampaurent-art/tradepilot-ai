@@ -12,7 +12,7 @@ test("independent shadow journal is instrument-isolated and exposes gross-only b
   {instrument:"XAUUSD",outcome:"WIN",rMultiple:1.5,resolvedAt:Date.parse("2026-12-01T10:01:00Z"),spreadAtEntry:0.1},
   {instrument:"XAUUSD",outcome:"LOSS",rMultiple:-1,resolvedAt:Date.parse("2026-12-01T11:01:00Z"),spreadAtEntry:0.1},
   {instrument:"BTCUSD",outcome:"WIN",rMultiple:2,resolvedAt:Date.parse("2026-12-02T10:01:00Z")},
-  {instrument:"XAUUSD",outcome:"TIMEOUT",resolvedAt:Date.parse("2026-12-02T10:01:00Z")},
+  {instrument:"XAUUSD",outcome:"TIMEOUT",rMultiple:0.25,resolvedAt:Date.parse("2026-12-02T10:01:00Z")},\n  {instrument:"XAUUSD",outcome:"TIMEOUT",rMultiple:null,resolvedAt:Date.parse("2026-12-03T10:01:00Z")},
   {instrument:"XAUUSD",outcome:"PENDING"}
  ]}}};
  const gold=buildIndependentShadowJournalLedger(state,"XAUUSD");
