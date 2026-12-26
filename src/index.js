@@ -3614,7 +3614,6 @@ async function scheduledCheck(env, ctx) {
     };
 
     signal.x10Virtual = x10Virtual;
-    await writeKV(env, "last_signal", signal, 7 * 86400);
 
     // Independent observation channel: never upgrades an entry or sends orders.
     const earlyMomentum = detectEarlyMomentum(signal);
