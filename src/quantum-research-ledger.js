@@ -50,14 +50,14 @@ export function buildIndependentShadowJournalLedger(shadowState = {}, instrument
   const trades=Array.isArray(entry?.trades)?entry.trades:[];
   const scoped=trades.filter(t=>String(t?.instrument||"").toUpperCase().replace("/","")===requested);
   const dailyMap=new Map();
-  let wins=0,losses=0,timeouts=0,pending=0,missingR=0,spreadTotal=0,spreadCount=0;
+  let wins=0,losses=0,timeouts=0,pending=0,missingR=0,spreadTotal=0,spreadCount=0,valuedTimeouts=0;
   for(const t of scoped){
    if(t.outcome==="PENDING"){pending++;continue;}
-   if(t.outcome==="TIMEOUT"){timeouts++;continue;}
-   if(t.outcome!=="WIN"&&t.outcome!=="LOSS")continue;
+   if(t.outcome==="TIMEOUT"){timeouts++;if(!Number.isFinite(t.rMultiple)){missingR++;continue;}valuedTimeouts++;}
+   if(t.outcome!=="WIN"&&t.outcome!=="LOSS"&&t.outcome!=="TIMEOUT")continue;
    if(Number.isFinite(Number(t.spreadAtEntry))&&Number(t.spreadAtEntry)>=0){spreadTotal+=Number(t.spreadAtEntry);spreadCount++;}
    if(!Number.isFinite(t.rMultiple)){missingR++;continue;}
-   if(t.outcome==="WIN")wins++;else losses++;
+   if(t.outcome==="WIN")wins++;else if(t.outcome==="LOSS")losses++;
    const ts=Number(t.resolvedAt);
    if(!Number.isFinite(ts)) {missingR++;continue;}
    const period=new Date(ts).toISOString().slice(0,10);
@@ -68,7 +68,7 @@ export function buildIndependentShadowJournalLedger(shadowState = {}, instrument
   const daily=[...dailyMap.values()].sort((a,b)=>a.period.localeCompare(b.period)).map(row=>({...row,grossR:Number(row.grossR.toFixed(4))}));
   strategies[id]={
    status:scoped.length?"GROSS_ONLY_COST_DATA_MISSING":"COLLECTING",
-   trades:scoped.length,wins,losses,timeouts,pending,missingR,
+   trades:scoped.length,wins,losses,timeouts,valuedTimeouts,pending,missingR,
    resolvedDirectionalTrades:wins+losses,
    averageEntrySpread:spreadCount?Number((spreadTotal/spreadCount).toFixed(5)):null,
    daily
