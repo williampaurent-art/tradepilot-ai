@@ -29,9 +29,9 @@ function resolveTrades(trades, candles, now) {
     for (const bar of bars) {
       const tp = trade.direction === "BUY" ? Number(bar.high) >= trade.targetPrice : Number(bar.low) <= trade.targetPrice;
       const sl = trade.direction === "BUY" ? Number(bar.low) <= trade.stopPrice : Number(bar.high) >= trade.stopPrice;
-      if (tp && sl) { trade.outcome = "LOSS"; trade.resolution = "AMBIGUOUS_SL_FIRST"; trade.resolvedAt = Number(bar.time); break; }
-      if (sl) { trade.outcome = "LOSS"; trade.resolution = "SL"; trade.resolvedAt = Number(bar.time); break; }
-      if (tp) { trade.outcome = "WIN"; trade.resolution = "TP"; trade.resolvedAt = Number(bar.time); break; }
+      if (tp && sl) { trade.outcome = "LOSS"; trade.rMultiple = -1; trade.resolution = "AMBIGUOUS_SL_FIRST"; trade.resolvedAt = Number(bar.time); break; }
+      if (sl) { trade.outcome = "LOSS"; trade.rMultiple = -1; trade.resolution = "SL"; trade.resolvedAt = Number(bar.time); break; }
+      if (tp) { trade.outcome = "WIN"; trade.rMultiple = Number((trade.targetDistance / trade.stopDistance).toFixed(4)); trade.resolution = "TP"; trade.resolvedAt = Number(bar.time); break; }
     }
     if (trade.outcome === "PENDING" && now >= trade.expiresAt) {
       trade.outcome = "TIMEOUT"; trade.resolution = "MAX_HOLD"; trade.resolvedAt = trade.expiresAt;
@@ -43,13 +43,54 @@ function summarize(strategy, trades) {
   const losses = trades.filter(x => x.outcome === "LOSS").length;
   const timeouts = trades.filter(x => x.outcome === "TIMEOUT").length;
   const pending = trades.filter(x => x.outcome === "PENDING").length;
+  const scored = trades.filter(x => Number.isFinite(x.rMultiple));
   const resolved = wins + losses + timeouts;
-  return { id: strategy.id, status: trades.length ? "COLLECTING" : "WAITING_FOR_SETUP",
+  const rValues = scored.map(x => x.rMultiple);
+  const grossProfitR = rValues.filter(x => x > 0).reduce((a,b)=>a+b,0);
+  const grossLossR = Math.abs(rValues.filter(x => x < 0).reduce((a,b)=>a+b,0));
+  let equity = 0, peak = 0, maxDrawdownR = 0;
+  let winStreak = 0, lossStreak = 0, maxWinStreak = 0, maxLossStreak = 0;
+  for (const trade of scored.slice().sort((a,b)=>Number(a.resolvedAt)-Number(b.resolvedAt))) {
+    equity += trade.rMultiple;
+    peak = Math.max(peak,equity);
+    maxDrawdownR = Math.max(maxDrawdownR,peak-equity);
+    if (trade.rMultiple > 0) { winStreak++; lossStreak=0; }
+    else { lossStreak++; winStreak=0; }
+    maxWinStreak=Math.max(maxWinStreak,winStreak);
+    maxLossStreak=Math.max(maxLossStreak,lossStreak);
+  }
+  const durations = scored.filter(x=>Number.isFinite(x.createdAt)&&Number.isFinite(x.resolvedAt)).map(x=>(x.resolvedAt-x.createdAt)/60000);
+  const byRegime = {};
+  for (const trade of scored) {
+    const key = trade.regime || "UNKNOWN";
+    const row = byRegime[key] || (byRegime[key]={trades:0,wins:0,losses:0,netR:0});
+    row.trades++;
+    if (trade.rMultiple>0) row.wins++;
+    if (trade.rMultiple<0) row.losses++;
+    row.netR += trade.rMultiple;
+  }
+  for (const row of Object.values(byRegime)) {
+    row.netR=Number(row.netR.toFixed(3));
+    row.expectancyR=Number((row.netR/row.trades).toFixed(3));
+    row.winRate=Number((row.wins/row.trades*100).toFixed(1));
+  }
+  return {
+    id: strategy.id, status: trades.length ? "COLLECTING" : "WAITING_FOR_SETUP",
     trades: trades.length, wins, losses, timeouts, pending,
     winRateIncludingTimeouts: resolved ? Number((wins / resolved * 100).toFixed(1)) : null,
+    scoredTrades: scored.length,
+    expectancyR: scored.length ? Number((rValues.reduce((a,b)=>a+b,0)/scored.length).toFixed(3)) : null,
+    netR: scored.length ? Number(rValues.reduce((a,b)=>a+b,0).toFixed(3)) : null,
+    profitFactor: grossLossR ? Number((grossProfitR/grossLossR).toFixed(3)) : grossProfitR ? "INFINITY_NO_LOSSES" : null,
+    maxDrawdownR: scored.length ? Number(maxDrawdownR.toFixed(3)) : null,
+    averageDurationMinutes: durations.length ? Number((durations.reduce((a,b)=>a+b,0)/durations.length).toFixed(1)) : null,
+    maxWinStreak, maxLossStreak,
     averageSpreadAtEntry: trades.length ? Number((trades.reduce((n,x)=>n+x.spreadAtEntry,0)/trades.length).toFixed(4)) : null,
+    performanceByRegime: byRegime,
     tpModel: "ATR_MULTIPLE", stopAtr: strategy.stopAtr, targetAtr: strategy.targetAtr,
-    independentEntryRule: strategy.mode };
+    independentEntryRule: strategy.mode,
+    accountingNote: "R brut indicatif: TP=targetDistance/stopDistance, SL=-1R; TIMEOUT exclu de l'expectancy faute de clôture mark-to-market. Spread intégré aux niveaux simulés; commissions et slippage non disponibles."
+  };
 }
 export function updateIndependentShadowStrategies(previous = {}, observation = {}, candles = [], now = Date.now()) {
   const state = previous && typeof previous === "object" ? previous : {};
@@ -82,7 +123,10 @@ export function updateIndependentShadowStrategies(previous = {}, observation = {
         targetDistance, stopDistance,
         targetPrice: Number((mid + sign * (targetDistance + spread / 2)).toFixed(4)),
         stopPrice: Number((mid - sign * (stopDistance - spread / 2)).toFixed(4)),
-        atrAtEntry: atr, outcome: "PENDING", resolution: null
+        atrAtEntry: atr,
+        regime: String(market.regime || market.marketPhase ||
+          (market.adxM1?.adx >= 20 && market.trendM1 === market.trendM15 ? "TREND" : "MIXED")).toUpperCase(),
+        outcome: "PENDING", resolution: null
       });
     }
     next.strategies[strategy.id] = { trades: trades.slice(-400) };
