@@ -147,6 +147,7 @@ export function updateIndependentShadowStrategies(previous = {}, observation = {
     const duplicate = trades.some(x => x.entryKey === key);
     if (pending) assessment.reasons.push("STRATEGY_ALREADY_HAS_PENDING_TRADE");
     if (duplicate) assessment.reasons.push("ENTRY_ALREADY_RECORDED_FOR_THIS_MINUTE");
+    if (pending || duplicate) assessment.eligible = false;
     if (direction && !pending && !duplicate) {
       const sign = direction === "BUY" ? 1 : -1;
       const stopDistance = Number((atr * strategy.stopAtr).toFixed(4));
