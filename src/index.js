@@ -5505,6 +5505,7 @@ async function handleSniperStats(env) {
   let state;
   try { state = raw ? JSON.parse(raw) : null; } catch { state = null; }
   const samples = Array.isArray(state?.samples) ? state.samples : [];
+  const independentShadow = state?.shadowStrategies || updateIndependentShadowStrategies({}, {}, [], Date.now());
   const buckets = [];
   for (const direction of ["BUY", "SELL"]) {
     for (const regime of ["TENDANCE", "RANGE", "TRANSITION", "INDETERMINE"]) {
@@ -5531,9 +5532,10 @@ async function handleSniperStats(env) {
     learning: buildSniperLearningInsights(samples),
     movementStudy: summarizeMovementStudies(samples),
     researchLab: buildQuantumResearchLedger(samples),
-    independentShadowStrategies: state?.shadowStrategies?.summary || {},
-    independentShadowMethod: state?.shadowStrategies?.method || null,
-    independentShadowDisclaimer: state?.shadowStrategies?.disclaimer || null,
+    independentShadowStrategies: independentShadow.summary || {},
+    independentShadowMethod: independentShadow.method || null,
+    independentShadowDisclaimer: independentShadow.disclaimer || null,
+    independentShadowUpdatedAt: state?.shadowStrategies?.updatedAt ? new Date(state.shadowStrategies.updatedAt).toISOString() : null,
     updatedAt: state?.updatedAt ? new Date(state.updatedAt).toISOString() : null,
     note: "Résultats simulés sur OHLC M1, spread d'entrée pris en compte de façon prudente; commissions, slippage et prix bid/ask historiques ne sont pas disponibles. Aucun taux n'est garanti."
   });
