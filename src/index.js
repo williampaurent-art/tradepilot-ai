@@ -610,7 +610,8 @@ async function runBtcShadowStrategies(env) {
       Number(quote.spread) <= Number(market.atrM1) * 0.3,
     strategyCounts: Object.fromEntries(Object.entries(next.summary || {}).map(([id, row]) => [id, {
       trades: row.trades, pending: row.pending, wins: row.wins, losses: row.losses, timeouts: row.timeouts
-    }]))
+    }])),
+    entryDiagnostics: next.entryDiagnostics || {}
   };
   const previousTrades = JSON.stringify(previous.strategies || {});
   const nextTrades = JSON.stringify(next.strategies || {});
@@ -5616,6 +5617,10 @@ async function handleSniperStats(env) {
     independentShadowStrategiesByInstrument: {
       XAUUSD: independentShadow.summary || {},
       BTCUSD: btcIndependentShadow.summary || {}
+    },
+    independentShadowEntryDiagnosticsByInstrument: {
+      XAUUSD: independentShadow.entryDiagnostics || {},
+      BTCUSD: btcIndependentShadow.entryDiagnostics || {}
     },
     btcShadowUpdatedAt: btcShadowState?.updatedAt ? new Date(btcShadowState.updatedAt).toISOString() : null,
     btcShadowDiagnostics: btcShadowState?.diagnostics || null,
