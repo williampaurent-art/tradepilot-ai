@@ -30,7 +30,7 @@ test("no entries are opened when quote spread is excessive", () => {
 
 test("a pending Gold trade does not block a separate BTC challenger entry", () => {
  const gold=updateIndependentShadowStrategies({}, {instrument:"XAUUSD",score:85,market,liveQuote:quote}, [], 120000);
- const btc=updateIndependentShadowStrategies(gold, {instrument:"BTCUSD",score:85,market,liveQuote:{mid:50000,spread:5}}, [], 180000);
+ const btc=updateIndependentShadowStrategies(gold, {instrument:"BTCUSD",score:85,market:{...market,atrM1:100},liveQuote:{mid:50000,spread:5}}, [], 180000);
  assert.equal(btc.summary.SHADOW_STRICT_MTF_V1.trades,2);
  assert.equal(btc.summary.SHADOW_STRICT_MTF_V1.pending,2);
  assert.equal(btc.strategies.SHADOW_STRICT_MTF_V1.trades[0].instrument,"XAUUSD");
