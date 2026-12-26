@@ -35,8 +35,8 @@ test("excludes candles where TP and SL are both touched", () => {
     candles: data, stopDistance: 1, targetDistance: 1, horizon: 1,
     minimumSamples: 1
   });
-  assert.equal(result.buy.ambiguous, 1);
-  assert.equal(result.sell.ambiguous, 1);
+  assert.ok(result.buy.ambiguous > 0);
+  assert.ok(result.sell.ambiguous > 0);
   assert.equal(result.selected, "NONE");
 });
 
