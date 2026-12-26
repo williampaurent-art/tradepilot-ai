@@ -14,7 +14,7 @@ import { fetchXausMarketReference } from "./xaus-market-data.js";
 import { inspectMarketDataQuality, inspectSourceCandleSequence } from "./market-data-quality.js";
 import { detectEarlyMomentum, buildEarlyMomentumMessage, measureLiveQuoteImpulse, isGenuinePrecursorAlert, isTelegramMomentumAlert } from "./early-momentum-alerts.js";
 import { buildOracleForecastAlert, shouldSendOracleForecastAlert, buildOracleForecastTelegramMessage } from "./oracle-forecast-telegram-alerts.js";
-import { resolveEdgeCandleTouch, calculateEdgeR, edgeScoreBucket, buildEdgePerformanceGroup } from "./edge-outcome.js";
+import { resolveEdgeCandleTouch, edgeScoreBucket, buildEdgePerformanceGroup } from "./edge-outcome.js";
 
 const CONFIG = {
   SERVICE: "TradePilot AI",
