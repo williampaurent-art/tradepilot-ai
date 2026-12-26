@@ -2889,7 +2889,7 @@ async function appendSignalHistory(env, signal, state) {
     id: Date.now() + "-" + Math.random().toString(36).slice(2, 8),
     timestamp: new Date().toISOString(),
     signal: signal.signal || "ATTENDRE",
-    score: signal.score ?? 0,
+    score: signal.score ?? null,
     alertLevel: signal.alertLevel || "NONE",
     state,
     alertSent: false,
