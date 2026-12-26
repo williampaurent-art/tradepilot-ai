@@ -3357,7 +3357,7 @@ async function runCryptoEarlyMomentumRadar(env) {
     const unavailable = { ok: false, instrument: "BTCUSD", level: "NONE", direction: "NEUTRE",
       score: 0, notificationSent: false, reason: String(error?.message || error),
       execution: "AUCUN ORDRE REEL", entryAllowed: false, generatedAt: new Date().toISOString() };
-    await writeKV(env, "btc_early_momentum_state", unavailable, 7 * 86400);
+    await writeKVCoalesced(env, "btc_early_momentum_state", unavailable, 7 * 86400);
     return unavailable;
   }
   const byTf = new Map(results.filter(item => item.ok).map(item => [item.timeframe, item]));
@@ -3370,7 +3370,7 @@ async function runCryptoEarlyMomentumRadar(env) {
       score: 0, notificationSent: false, reason: "Couverture M1/M5/M15 incomplète.",
       dataQuality: quality, execution: "AUCUN ORDRE REEL", entryAllowed: false,
       generatedAt: new Date().toISOString() };
-    await writeKV(env, "btc_early_momentum_state", unavailable, 7 * 86400);
+    await writeKVCoalesced(env, "btc_early_momentum_state", unavailable, 7 * 86400);
     return unavailable;
   }
   const market = {
@@ -3491,7 +3491,7 @@ async function runCryptoEarlyMomentumRadar(env) {
     state.notificationStatus = "OBSERVATION_ONLY_NOT_A_PRECURSOR";
     state.notificationSent = false;
   }
-  await writeKV(env, "btc_early_momentum_state", state, 7 * 86400);
+  await writeKVCoalesced(env, "btc_early_momentum_state", state, 7 * 86400);
   return state;
 }
 
@@ -3514,7 +3514,7 @@ async function scheduledCheck(env, ctx) {
     const unavailable = { ok: false, instrument: "BTCUSD", level: "NONE",
       reason: String(error?.message || error), execution: "AUCUN ORDRE REEL",
       entryAllowed: false, generatedAt: new Date().toISOString() };
-    await writeKV(env, "btc_early_momentum_state", unavailable, 7 * 86400);
+    await writeKVCoalesced(env, "btc_early_momentum_state", unavailable, 7 * 86400);
     return unavailable;
   }).then(async btcEarlyMomentum => {
     await writeKVCoalesced(env, "btc_early_momentum_cron", {
