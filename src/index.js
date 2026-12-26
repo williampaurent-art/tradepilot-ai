@@ -577,11 +577,11 @@ async function runBtcShadowStrategies(env) {
   const anticipation = analyzeMarketAnticipation(results, true, calendar);
   const m1 = byTimeframe.get("M1");
   const market = {
-    trendM1: byTimeframe.get("M1")?.result.analysis.trend?.direction,
-    trendM5: byTimeframe.get("M5")?.result.analysis.trend?.direction,
-    trendM15: byTimeframe.get("M15")?.result.analysis.trend?.direction,
-    atrM1: m1?.result.analysis.indicators?.atr14,
-    adxM1: { adx: m1?.result.analysis.indicators?.adx14 }
+    trendM1: byTimeframe.get("M1")?.result.ok === true ? byTimeframe.get("M1").result.analysis.trend?.direction : null,
+    trendM5: byTimeframe.get("M5")?.result.ok === true ? byTimeframe.get("M5").result.analysis.trend?.direction : null,
+    trendM15: byTimeframe.get("M15")?.result.ok === true ? byTimeframe.get("M15").result.analysis.trend?.direction : null,
+    atrM1: m1?.result.ok === true ? m1.result.analysis.indicators?.atr14 : null,
+    adxM1: { adx: m1?.result.ok === true ? m1.result.analysis.indicators?.adx14 : null }
   };
   const key = "btc_shadow_strategies_v1";
   let stored = null;
