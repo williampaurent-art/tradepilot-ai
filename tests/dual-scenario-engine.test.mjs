@@ -25,6 +25,8 @@ test("replays both sides on the same historical windows", () => {
   assert.equal(result.sell.samples > 10, true);
   assert.equal(result.selected, "BUY");
   assert.equal(result.status, "EDGE_FOUND");
+  assert.ok(result.calibrationLastWindowEndIndex < result.validationFirstWindowStartIndex,
+    "calibration replay candles must finish before validation starts");
 });
 
 test("excludes candles where TP and SL are both touched", () => {
