@@ -14,7 +14,7 @@ import { fetchXausMarketReference } from "./xaus-market-data.js";
 import { inspectMarketDataQuality, inspectSourceCandleSequence } from "./market-data-quality.js";
 import { detectEarlyMomentum, buildEarlyMomentumMessage, measureLiveQuoteImpulse, isGenuinePrecursorAlert, isTelegramMomentumAlert } from "./early-momentum-alerts.js";
 import { buildOracleForecastAlert, shouldSendOracleForecastAlert, buildOracleForecastTelegramMessage } from "./oracle-forecast-telegram-alerts.js";
-import { resolveEdgeCandleTouch, calculateEdgeR } from "./edge-outcome.js";
+import { resolveEdgeCandleTouch, edgeScoreBucket, buildEdgePerformanceGroup } from "./edge-outcome.js";
 
 const CONFIG = {
   SERVICE: "TradePilot AI",
@@ -2854,36 +2854,26 @@ function buildEdgeStats(items) {
   const ambiguous = alerts.filter(item => item.edgeOutcome?.status === "AMBIGUOUS");
   const expired = alerts.filter(item => item.edgeOutcome?.status === "EXPIRED");
   const scored = [...wins, ...losses];
-  const rValues = scored.map(item => {
-    const entry = Number(item.entry), stop = Number(item.stopPrice);
-    const fallbackExit = item.edgeOutcome.status === "WIN" ? Number(item.targetPrice) : stop;
-    const resolvedPrice = Number.isFinite(Number(item.edgeOutcome.resolvedPrice))
-      ? Number(item.edgeOutcome.resolvedPrice) : fallbackExit;
-    return calculateEdgeR({
-      isBuy: item.signal === "ACHAT", entry, stop, resolvedPrice
-    });
-  }).filter(Number.isFinite);
-  const averageR = rValues.length ? rValues.reduce((sum, value) => sum + value, 0) / rValues.length : null;
-  const bySide = side => {
-    const group = scored.filter(item => item.signal === side);
-    const groupWins = group.filter(item => item.edgeOutcome.status === "WIN").length;
-    return { sample: group.length, wins: groupWins, losses: group.length - groupWins,
-      winRate: group.length ? Number((groupWins / group.length * 100).toFixed(1)) : null };
-  };
+  const bySide = side => buildEdgePerformanceGroup(scored.filter(item => item.signal === side));
+  const scoreGroups = {};
+  for (const item of scored) {
+    const bucket = edgeScoreBucket(item.score);
+    if (bucket) (scoreGroups[bucket] ||= []).push(item);
+  }
+  const byScore = Object.fromEntries(Object.entries(scoreGroups)
+    .sort(([a], [b]) => Number(a.split("-")[0]) - Number(b.split("-")[0]))
+    .map(([bucket, group]) => [bucket, buildEdgePerformanceGroup(group)]));
+  const overall = buildEdgePerformanceGroup(scored);
   return {
     ok: true, instrument: CONFIG.SYMBOL, generatedAt: new Date().toISOString(),
-    methodology: "Alertes Telegram confirmées uniquement. Première bougie M1 complète après l'alerte. Premier contact TP/SL ; si les deux sont touchés dans la même bougie, résultat ambigu exclu. Un stop franchi à l'ouverture est compté au prix d'ouverture défavorable. Spread, slippage et frais non simulés.",
-    sample: scored.length, wins: wins.length, losses: losses.length,
-    winRate: scored.length ? Number((wins.length / scored.length * 100).toFixed(1)) : null,
-    averageR: averageR === null ? null : Number(averageR.toFixed(3)),
-    expectancyR: averageR === null ? null : Number(averageR.toFixed(3)),
+    methodology: "Alertes Telegram confirmées uniquement. Première bougie M1 complète après l'alerte. Premier contact TP/SL ; si les deux sont touchés dans la même bougie, résultat ambigu exclu. Un stop franchi à l'ouverture est compté au prix d'ouverture défavorable. Spread, slippage et frais non simulés. Les tranches de score sont descriptives et ne représentent pas des probabilités.",
+    sample: overall.sample, wins: overall.wins, losses: overall.losses,
+    winRate: overall.winRate, averageR: overall.averageR, expectancyR: overall.expectancyR,
     pending: pending.length, ambiguous: ambiguous.length, expired: expired.length,
-    alertsTracked: alerts.length,
-    bySide: { buy: bySide("ACHAT"), sell: bySide("VENTE") },
+    alertsTracked: alerts.length, bySide: { buy: bySide("ACHAT"), sell: bySide("VENTE") }, byScore,
     confidenceLabel: scored.length < 30 ? "ÉCHANTILLON INSUFFISANT" : scored.length < 100 ? "ÉCHANTILLON EN CONSTRUCTION" : "ÉCHANTILLON PLUS ÉTOFFÉ"
   };
 }
-
 async function handleEdgeStats(env) {
   const raw = await readKV(env, SIGNAL_HISTORY_KEY);
   let items = [];
@@ -2899,7 +2889,7 @@ async function appendSignalHistory(env, signal, state) {
     id: Date.now() + "-" + Math.random().toString(36).slice(2, 8),
     timestamp: new Date().toISOString(),
     signal: signal.signal || "ATTENDRE",
-    score: signal.score ?? 0,
+    score: signal.score ?? null,
     alertLevel: signal.alertLevel || "NONE",
     state,
     alertSent: false,

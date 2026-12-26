@@ -39,3 +39,37 @@ test("invalid inputs do not produce an outcome or R multiple", () => {
   assert.equal(resolveEdgeCandleTouch({ isBuy: true, target: 110, stop: 90, bar: { high: 111, low: 89, open: NaN } }), null);
   assert.equal(calculateEdgeR({ isBuy: true, entry: 100, stop: 100, resolvedPrice: 90 }), null);
 });
+
+test("score buckets are descriptive and reject invalid scores", async () => {
+  const { edgeScoreBucket } = await import("../src/edge-outcome.js");
+  assert.equal(edgeScoreBucket(59), "0-59");
+  assert.equal(edgeScoreBucket(60), "60-69");
+  assert.equal(edgeScoreBucket(79.9), "70-79");
+  assert.equal(edgeScoreBucket(80), "80-89");
+  assert.equal(edgeScoreBucket(100), "90-100");
+  assert.equal(edgeScoreBucket(101), null);
+  assert.equal(edgeScoreBucket("unknown"), null);
+});
+
+test("performance groups calculate win rate and expectancy R from resolved exits", async () => {
+  const { buildEdgePerformanceGroup } = await import("../src/edge-outcome.js");
+  const group = buildEdgePerformanceGroup([
+    { signal: "ACHAT", entry: 100, stopPrice: 90, targetPrice: 110, edgeOutcome: { status: "WIN", resolvedPrice: 110 } },
+    { signal: "VENTE", entry: 100, stopPrice: 110, targetPrice: 90, edgeOutcome: { status: "LOSS", resolvedPrice: 115 } },
+    { signal: "ACHAT", entry: 100, stopPrice: 90, targetPrice: 110, edgeOutcome: { status: "PENDING" } }
+  ]);
+  assert.deepEqual(group, { sample: 2, wins: 1, losses: 1, winRate: 50, averageR: -0.25, expectancyR: -0.25 });
+});
+
+test("empty performance groups stay null rather than showing a misleading zero win rate", async () => {
+  const { buildEdgePerformanceGroup } = await import("../src/edge-outcome.js");
+  assert.deepEqual(buildEdgePerformanceGroup([]), { sample: 0, wins: 0, losses: 0, winRate: null, averageR: null, expectancyR: null });
+});
+test("legacy outcomes with null resolved price use the recorded TP or SL", async () => {
+  const { buildEdgePerformanceGroup } = await import("../src/edge-outcome.js");
+  const group = buildEdgePerformanceGroup([
+    { signal: "ACHAT", entry: 100, stopPrice: 90, targetPrice: 110, edgeOutcome: { status: "WIN", resolvedPrice: null } },
+    { signal: "ACHAT", entry: 100, stopPrice: 90, targetPrice: 110, edgeOutcome: { status: "LOSS", resolvedPrice: null } }
+  ]);
+  assert.equal(group.averageR, 0);
+});
