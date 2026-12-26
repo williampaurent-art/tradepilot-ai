@@ -19,6 +19,7 @@ import { resolveEdgeCandleTouch, edgeScoreBucket, buildEdgePerformanceGroup, bui
 
 import { buildSniperLearningInsights } from "./sniper-learning-insights.js";
 import { createMovementStudy, updateMovementStudies, summarizeMovementStudies } from "./price-movement-study.js";
+import { consumeWorkspaceRateLimitD1, cleanupExpiredWorkspaceRateLimits } from "./workspace-rate-limit.js";
 
 const CONFIG = {
   SERVICE: "TradePilot AI",
@@ -85,18 +86,9 @@ function withCors(response, request, env) {
 }
 // Fixed-window KV counter per workspace and route. KV is approximate; strict enforcement should use Cloudflare Rate Limiting.
 async function consumeWorkspaceRateLimit(env, workspaceId, route, limit, windowSeconds) {
-  if (!env.TP_STATE || !workspaceId) return { ok: false, status: 503, reason: "RATE_LIMITER_UNAVAILABLE" };
-  const now = Date.now(), windowMs = windowSeconds * 1000, bucket = Math.floor(now / windowMs);
-  const key = "workspace_rate:" + route + ":" + workspaceId + ":" + bucket;
-  try {
-    const previous = Number(await env.TP_STATE.get(key) || 0);
-    if (!Number.isFinite(previous) || previous >= limit) return { ok: false, status: 429, reason: "RATE_LIMIT" };
-    await env.TP_STATE.put(key, String(previous + 1), { expirationTtl: windowSeconds * 2 });
-    return { ok: true, remaining: Math.max(0, limit - previous - 1) };
-  } catch {
-    return { ok: false, status: 503, reason: "RATE_LIMITER_UNAVAILABLE" };
-  }
+  return consumeWorkspaceRateLimitD1(env, workspaceId, route, limit, windowSeconds);
 }
+
 function workspaceRateLimitResponse(env, workspaceId, route, limit, windowSeconds) {
   return consumeWorkspaceRateLimit(env, workspaceId, route, limit, windowSeconds).then(rate => {
     if (rate.ok) return null;
@@ -3502,6 +3494,8 @@ async function runCryptoEarlyMomentumRadar(env) {
 
 async function scheduledCheck(env, ctx) {
   const cycleStartedAt = Date.now();
+  // Prune expired D1 rate-limit buckets; this query runs on the existing 3-minute cron.
+  await cleanupExpiredWorkspaceRateLimits(env, cycleStartedAt);
   await saveCronStatus(env, "RUNNING", {
     cycleStartedAt: new Date(cycleStartedAt).toISOString(),
     cycleStartedAtMs: cycleStartedAt
