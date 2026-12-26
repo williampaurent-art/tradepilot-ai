@@ -233,6 +233,11 @@ test("workspace rate limits use D1 atomically, isolate tenants and fail closed w
   assert.equal(blocked.ok, false); assert.equal(blocked.status, 429);
   assert.equal((await security.consumeWorkspaceRateLimit(env, "workspace-b", "assistant", 2, 600, now)).ok, true);
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM workspace_rate_limits").get().n, 2);
+  db.prepare("INSERT INTO workspace_rate_limits (workspace_id,route,window_bucket,request_count,expires_at) VALUES (?,?,?,?,?)")
+    .run("workspace-a", "expired", 1, 1, now - 1);
+  const cleanup = await cleanupExpiredWorkspaceRateLimits(env, now);
+  assert.equal(cleanup.ok, true);
+  assert.equal(cleanup.deleted, 1);
   const unavailable = await security.consumeWorkspaceRateLimit({}, "workspace-a", "assistant", 2, 600, now);
   assert.equal(unavailable.ok, false); assert.equal(unavailable.status, 503);
   db.close();
