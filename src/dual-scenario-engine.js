@@ -85,12 +85,31 @@ export function evaluateDualScenarios({
   const last = valid.length - lookahead;
   const windowCount = last - first;
   const split = first + Math.floor(windowCount * 0.7);
+
+  // Purge one full lookahead horizon between calibration and validation.
+  // The final calibration replay must finish before the first validation
+  // entry candle, otherwise the two datasets share future price information.
+  const calibrationEnd = split - lookahead;
+  const validationStart = split;
+  const minimumCalibrationWindows = Math.max(1, Math.ceil(Number(minimumSamples) || 1));
+  const minimumValidationWindows = Math.max(8, Math.floor((Number(minimumSamples) || 1) * 0.4));
+  if (calibrationEnd - first < minimumCalibrationWindows ||
+      last - validationStart < minimumValidationWindows) {
+    return {
+      status: "INSUFFICIENT_DATA", selected: "NONE", selectedScale: null,
+      buy: summarize([]), sell: summarize([]), candidates: [],
+      calibrationWindows: Math.max(0, calibrationEnd - first),
+      validationWindows: Math.max(0, last - validationStart),
+      reasons: ["Historique M1 insuffisant après séparation indépendante des périodes de calibration et de validation."]
+    };
+  }
+
   const calibration = [], validations = [];
   for (const scale of scales) {
     const stop = Number((baseStop * scale).toFixed(4));
     const target = Number((baseTarget * scale).toFixed(4));
-    const train = evaluateWindowSet(valid, first, split, stop, target, lookahead);
-    const test = evaluateWindowSet(valid, split, last, stop, target, lookahead);
+    const train = evaluateWindowSet(valid, first, calibrationEnd, stop, target, lookahead);
+    const test = evaluateWindowSet(valid, validationStart, last, stop, target, lookahead);
     const trainBestRate = train.direction === "BUY" ? train.buy.historicalWinRate
       : train.direction === "SELL" ? train.sell.historicalWinRate : null;
     const trainSamplesOK = train.buy.samples >= minimumSamples && train.sell.samples >= minimumSamples;
@@ -137,8 +156,10 @@ export function evaluateDualScenarios({
     buy, sell,
     edgePoints: outputCandidate?.validation.edgePoints ?? 0,
     horizonCandles: lookahead,
-    calibrationWindows: split - first,
-    validationWindows: last - split,
+    calibrationWindows: calibrationEnd - first,
+    validationWindows: last - validationStart,
+    calibrationLastWindowEndIndex: calibrationEnd - 1 + lookahead,
+    validationFirstWindowStartIndex: validationStart,
     candidates: calibration.map(({scale,stopDistance,targetDistance,calibration:train,validation:test,calibrationEligible,validated,selectedDirection}) => ({
       scale, stopDistance, targetDistance, calibration: train, validation: test,
       calibrationEligible, validated, selectedDirection
