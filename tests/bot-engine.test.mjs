@@ -1,4 +1,5 @@
 import { resolveEdgeCandleTouch, calculateEdgeR, edgeScoreBucket, buildEdgePerformanceGroup, buildEdgeInstrumentBreakdown } from "../src/edge-outcome.js";
+import { consumeWorkspaceRateLimitD1, cleanupExpiredWorkspaceRateLimits } from "../src/workspace-rate-limit.js";
 import { evaluateDualScenarios } from "../src/dual-scenario-engine.js";
 import { buildSniperLearningInsights } from "../src/sniper-learning-insights.js";
 import { createMovementStudy, updateMovementStudies, summarizeMovementStudies } from "../src/price-movement-study.js";
@@ -196,7 +197,7 @@ test("cloud bot lifecycle endpoints are workspace-scoped and read-only for execu
 });
 
 
-const security = new Function(factorySource + "; return { allowedCorsOrigin, withCors, consumeWorkspaceRateLimit, readBoundedJson };")();
+const security = new Function("consumeWorkspaceRateLimitD1", "cleanupExpiredWorkspaceRateLimits", factorySource + "; return { allowedCorsOrigin, withCors, consumeWorkspaceRateLimit, readBoundedJson };")(consumeWorkspaceRateLimitD1, cleanupExpiredWorkspaceRateLimits);
 test("CORS allows same-origin and explicitly configured origins only", () => {
   const same = new Request("https://tradepilot.example/api/bots", { headers: { Origin: "https://tradepilot.example" } });
   const foreign = new Request("https://tradepilot.example/api/bots", { headers: { Origin: "https://attacker.example" } });
@@ -207,16 +208,34 @@ test("CORS allows same-origin and explicitly configured origins only", () => {
   assert.equal(security.withCors(new Response("ok"), same, {}).headers.get("access-control-allow-origin"), "https://tradepilot.example");
   assert.equal(security.withCors(new Response("ok"), foreign, {}).headers.get("access-control-allow-origin"), null);
 });
-test("workspace rate limits are isolated between tenants and fail closed without KV", async () => {
-  const values = new Map();
-  const env = { TP_STATE: { async get(key) { return values.get(key) ?? null; }, async put(key, value) { values.set(key, value); } } };
-  assert.equal((await security.consumeWorkspaceRateLimit(env, "workspace-a", "assistant", 2, 600)).ok, true);
-  assert.equal((await security.consumeWorkspaceRateLimit(env, "workspace-a", "assistant", 2, 600)).ok, true);
-  const blocked = await security.consumeWorkspaceRateLimit(env, "workspace-a", "assistant", 2, 600);
+test("workspace rate limits use D1 atomically, isolate tenants and fail closed without D1", async () => {
+  const { DatabaseSync } = await import("node:sqlite");
+  const db = new DatabaseSync(":memory:");
+  db.exec(`
+    CREATE TABLE workspace_rate_limits (
+      workspace_id TEXT NOT NULL, route TEXT NOT NULL, window_bucket INTEGER NOT NULL,
+      request_count INTEGER NOT NULL DEFAULT 0, expires_at INTEGER NOT NULL,
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP, updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY(workspace_id, route, window_bucket)
+    );
+  `);
+  const env = { DB: { prepare(sql) {
+    let values = [];
+    return { bind(...args) { values = args; return this; },
+      async first() { return db.prepare(sql).get(...values) ?? null; },
+      async run() { const result = db.prepare(sql).run(...values); return { meta: { changes: Number(result.changes) } }; }
+    };
+  }}};
+  const now = 1_800_000_000_000;
+  assert.equal((await security.consumeWorkspaceRateLimit(env, "workspace-a", "assistant", 2, 600, now)).ok, true);
+  assert.equal((await security.consumeWorkspaceRateLimit(env, "workspace-a", "assistant", 2, 600, now)).ok, true);
+  const blocked = await security.consumeWorkspaceRateLimit(env, "workspace-a", "assistant", 2, 600, now);
   assert.equal(blocked.ok, false); assert.equal(blocked.status, 429);
-  assert.equal((await security.consumeWorkspaceRateLimit(env, "workspace-b", "assistant", 2, 600)).ok, true);
-  const unavailable = await security.consumeWorkspaceRateLimit({}, "workspace-a", "assistant", 2, 600);
+  assert.equal((await security.consumeWorkspaceRateLimit(env, "workspace-b", "assistant", 2, 600, now)).ok, true);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM workspace_rate_limits").get().n, 2);
+  const unavailable = await security.consumeWorkspaceRateLimit({}, "workspace-a", "assistant", 2, 600, now);
   assert.equal(unavailable.ok, false); assert.equal(unavailable.status, 503);
+  db.close();
 });
 test("AI chat and standalone bot analysis require an authenticated workspace", () => {
   const assistant = workerSource.slice(workerSource.indexOf("async function handleAssistantChat"), workerSource.indexOf("async function handleTelegramTest"));
