@@ -50,7 +50,8 @@ export function buildEdgePerformanceGroup(items) {
   const rValues = scored.map(item => {
     const entry = Number(item.entry), stop = Number(item.stopPrice);
     const fallbackExit = item.edgeOutcome.status === "WIN" ? Number(item.targetPrice) : stop;
-    const resolvedPrice = Number.isFinite(Number(item.edgeOutcome.resolvedPrice)) ? Number(item.edgeOutcome.resolvedPrice) : fallbackExit;
+    const rawResolvedPrice = item.edgeOutcome.resolvedPrice;
+    const resolvedPrice = rawResolvedPrice !== null && rawResolvedPrice !== undefined && rawResolvedPrice !== "" && Number.isFinite(Number(rawResolvedPrice)) ? Number(rawResolvedPrice) : fallbackExit;
     return calculateEdgeR({ isBuy: item.signal === "ACHAT", entry, stop, resolvedPrice });
   }).filter(Number.isFinite);
   const averageR = rValues.length ? rValues.reduce((sum, value) => sum + value, 0) / rValues.length : null;
