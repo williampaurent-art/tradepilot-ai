@@ -15,7 +15,7 @@ test("candidate cannot challenge champion with too few matched periods", () => {
 
 test("candidate with stable paired outperformance becomes paper-shadow candidate only", () => {
   const champion = series(Array(80).fill(0.05));
-  const candidate = series(Array(80).fill(0.2));
+  const candidate = series(Array.from({ length: 80 }, (_, i) => i % 2 ? 0.19 : 0.21));
   const result = assessQuantumChampionChallenge({ champion, candidate });
   assert.equal(result.status, "PAPER_SHADOW_CANDIDATE");
   assert.equal(result.promotion, "PAPER_SHADOW_ONLY");
@@ -54,4 +54,13 @@ test("excessive drawdown or losing streak rejects the challenger", () => {
   });
   assert.equal(result.status, "REJECTED");
   assert.ok(result.blockers.some(x => x.includes("drawdown")));
+});
+
+test("zero-variance paired advantage does not pass statistical gate", () => {
+  const result = assessQuantumChampionChallenge({
+    champion: series(Array(80).fill(0.05)),
+    candidate: series(Array(80).fill(0.2))
+  });
+  assert.equal(result.status, "REJECTED");
+  assert.equal(result.pairedTStatistic, null);
 });
