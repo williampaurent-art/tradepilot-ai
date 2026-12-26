@@ -51,3 +51,24 @@ test("a pending Gold trade does not block a separate BTC challenger entry", () =
  assert.equal(btc.strategies.SHADOW_STRICT_MTF_V1.trades[0].instrument,"XAUUSD");
  assert.equal(btc.strategies.SHADOW_STRICT_MTF_V1.trades[1].instrument,"BTCUSD");
 });
+
+test("entry diagnostics explain why each challenger rejects a neutral M5 BTC setup", () => {
+ const r=updateIndependentShadowStrategies({}, {
+   instrument:"BTCUSD", score:67,
+   market:{trendM1:"BULLISH",trendM5:"NEUTRAL",trendM15:"NEUTRAL",atrM1:26.89,adxM1:{adx:35.09}},
+   liveQuote:{mid:49318.55,spread:0.1}
+ }, [], 120000);
+ const d=r.entryDiagnostics;
+ assert.equal(d.SHADOW_STRICT_MTF_V1.eligible,false);
+ assert.ok(d.SHADOW_STRICT_MTF_V1.reasons.includes("SCORE_BELOW_MINIMUM"));
+ assert.ok(d.SHADOW_STRICT_MTF_V1.reasons.includes("M5_TREND_UNAVAILABLE_OR_NEUTRAL"));
+ assert.ok(d.SHADOW_CONSERVATIVE_V1.reasons.includes("SCORE_BELOW_MINIMUM"));
+ assert.ok(d.SHADOW_EARLY_MOMENTUM_V1.reasons.includes("M5_TREND_UNAVAILABLE_OR_NEUTRAL"));
+ assert.equal(r.summary.SHADOW_STRICT_MTF_V1.trades,0);
+});
+test("entry diagnostics mark a strategy blocked while its prior virtual trade is pending", () => {
+ const opened=updateIndependentShadowStrategies({}, {instrument:"XAUUSD",score:85,market,liveQuote:quote}, [], 120000);
+ const next=updateIndependentShadowStrategies(opened, {instrument:"XAUUSD",score:85,market,liveQuote:quote}, [], 180000);
+ assert.equal(next.entryDiagnostics.SHADOW_STRICT_MTF_V1.eligible,false);
+ assert.ok(next.entryDiagnostics.SHADOW_STRICT_MTF_V1.reasons.includes("STRATEGY_ALREADY_HAS_PENDING_TRADE"));
+});
