@@ -22,7 +22,22 @@ test("virtual trade resolves TP and SL conservatively as a loss", () => {
  const bar={time:180000,high:105,low:97,open:100,close:102};
  const resolved=updateIndependentShadowStrategies(state,{instrument:"XAUUSD",score:85,market,liveQuote:quote},[bar],240000);
  assert.equal(resolved.summary.SHADOW_STRICT_MTF_V1.losses,1);
+ assert.equal(resolved.summary.SHADOW_STRICT_MTF_V1.expectancyR,-1);
+ assert.equal(resolved.summary.SHADOW_STRICT_MTF_V1.netR,-1);
+ assert.equal(resolved.summary.SHADOW_STRICT_MTF_V1.maxDrawdownR,1);
+ assert.equal(resolved.summary.SHADOW_STRICT_MTF_V1.performanceByRegime.TREND.trades,1);
 });
+test("a clean TP records positive R, expectancy and profit factor", () => {
+ const opened=updateIndependentShadowStrategies({}, {instrument:"XAUUSD",score:85,market,liveQuote:quote}, [], 120000);
+ const bar={time:180000,high:105,low:99,open:100,close:104};
+ const resolved=updateIndependentShadowStrategies(opened,{instrument:"XAUUSD",score:85,market,liveQuote:quote},[bar],240000);
+ const stats=resolved.summary.SHADOW_STRICT_MTF_V1;
+ assert.equal(stats.wins,1);
+ assert.equal(stats.expectancyR,1.5);
+ assert.equal(stats.profitFactor,"INFINITY_NO_LOSSES");
+ assert.equal(stats.averageDurationMinutes,2);
+});
+
 test("no entries are opened when quote spread is excessive", () => {
  const r=updateIndependentShadowStrategies({}, {instrument:"XAUUSD",score:90,market,liveQuote:{...quote,spread:1}}, [], 120000);
  assert.equal(r.summary.SHADOW_STRICT_MTF_V1.trades,0);
