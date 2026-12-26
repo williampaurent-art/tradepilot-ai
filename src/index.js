@@ -3575,7 +3575,7 @@ async function scheduledCheck(env, ctx) {
         forecastNotification
       }, 7 * 86400);
     } catch (error) {
-      await writeKV(env, "oracle_cron_status", {
+      await writeKVCoalesced(env, "oracle_cron_status", {
         ok: false, status: "ERROR", reason: String(error?.message || error),
         generatedAt: new Date().toISOString()
       }, 7 * 86400);
