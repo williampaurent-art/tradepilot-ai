@@ -18,6 +18,7 @@ import { buildOracleForecastAlert, shouldSendOracleForecastAlert, buildOracleFor
 import { resolveEdgeCandleTouch, edgeScoreBucket, buildEdgePerformanceGroup, buildEdgeInstrumentBreakdown } from "./edge-outcome.js";
 
 import { buildSniperLearningInsights } from "./sniper-learning-insights.js";
+import { buildQuantumResearchLedger } from "./quantum-research-ledger.js";
 import { createMovementStudy, updateMovementStudies, summarizeMovementStudies } from "./price-movement-study.js";
 import { consumeWorkspaceRateLimitNative } from "./workspace-rate-limit.js";
 import { writeKVCoalesced } from "./kv-write-coalescer.js";
@@ -5516,6 +5517,7 @@ async function handleSniperStats(env) {
     buckets,
     learning: buildSniperLearningInsights(samples),
     movementStudy: summarizeMovementStudies(samples),
+    researchLab: buildQuantumResearchLedger(samples),
     updatedAt: state?.updatedAt ? new Date(state.updatedAt).toISOString() : null,
     note: "Résultats simulés sur OHLC M1, spread d'entrée pris en compte de façon prudente; commissions, slippage et prix bid/ask historiques ne sont pas disponibles. Aucun taux n'est garanti."
   });
