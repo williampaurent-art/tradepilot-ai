@@ -14,7 +14,7 @@ import { fetchXausMarketReference } from "./xaus-market-data.js";
 import { inspectMarketDataQuality, inspectSourceCandleSequence } from "./market-data-quality.js";
 import { detectEarlyMomentum, buildEarlyMomentumMessage, measureLiveQuoteImpulse, isGenuinePrecursorAlert, isTelegramMomentumAlert } from "./early-momentum-alerts.js";
 import { buildOracleForecastAlert, shouldSendOracleForecastAlert, buildOracleForecastTelegramMessage } from "./oracle-forecast-telegram-alerts.js";
-import { resolveEdgeCandleTouch, calculateEdgeR } from "./edge-outcome.js";
+import { resolveEdgeCandleTouch, calculateEdgeR, buildEdgeBreakdowns } from "./edge-outcome.js";
 
 const CONFIG = {
   SERVICE: "TradePilot AI",
@@ -2880,6 +2880,7 @@ function buildEdgeStats(items) {
     pending: pending.length, ambiguous: ambiguous.length, expired: expired.length,
     alertsTracked: alerts.length,
     bySide: { buy: bySide("ACHAT"), sell: bySide("VENTE") },
+    breakdowns: buildEdgeBreakdowns(alerts),
     confidenceLabel: scored.length < 30 ? "ÉCHANTILLON INSUFFISANT" : scored.length < 100 ? "ÉCHANTILLON EN CONSTRUCTION" : "ÉCHANTILLON PLUS ÉTOFFÉ"
   };
 }
@@ -2898,6 +2899,7 @@ async function appendSignalHistory(env, signal, state) {
   const record = {
     id: Date.now() + "-" + Math.random().toString(36).slice(2, 8),
     timestamp: new Date().toISOString(),
+    instrument: signal.instrument || CONFIG.SYMBOL || "INSTRUMENT_INCONNU",
     signal: signal.signal || "ATTENDRE",
     score: signal.score ?? 0,
     alertLevel: signal.alertLevel || "NONE",
