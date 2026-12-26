@@ -54,6 +54,37 @@ function evaluateWindowSet(candles, first, last, stop, target, horizon) {
   return { buy, sell, edgePoints, direction };
 }
 
+function inspectCurrentContext(candles, lookback = 12) {
+  const recent = candles.slice(-lookback);
+  if (recent.length < Math.min(lookback, 8)) {
+    return { status: "INSUFFICIENT_CONTEXT", direction: "NONE", impulseAtr: null, efficiency: null, shockRatio: null };
+  }
+  const changes = [];
+  const ranges = recent.map(c => c.high - c.low).filter(x => finite(x) && x > 0);
+  for (let i = 1; i < recent.length; i++) changes.push(recent[i].close - recent[i - 1].close);
+  const netChange = recent[recent.length - 1].close - recent[0].close;
+  const pathLength = changes.reduce((sum, value) => sum + Math.abs(value), 0);
+  const meanRange = ranges.reduce((sum, value) => sum + value, 0) / Math.max(1, ranges.length);
+  const efficiency = pathLength > 0 ? Math.abs(netChange) / pathLength : 0;
+  const impulseAtr = meanRange > 0 ? Math.abs(netChange) / meanRange : 0;
+  const direction = netChange > 0 ? "BUY" : netChange < 0 ? "SELL" : "NONE";
+  const priorRanges = candles.slice(-21, -1).map(c => c.high - c.low).filter(x => finite(x) && x > 0).sort((a,b) => a-b);
+  const medianPriorRange = priorRanges.length
+    ? priorRanges[Math.floor(priorRanges.length / 2)] : null;
+  const latestRange = recent[recent.length - 1].high - recent[recent.length - 1].low;
+  const shockRatio = finite(medianPriorRange) && medianPriorRange > 0
+    ? Number((latestRange / medianPriorRange).toFixed(2)) : null;
+  return {
+    status: "ASSESSED",
+    direction,
+    netChange: Number(netChange.toFixed(4)),
+    meanRange: Number(meanRange.toFixed(4)),
+    impulseAtr: Number(impulseAtr.toFixed(2)),
+    efficiency: Number(efficiency.toFixed(2)),
+    shockRatio
+  };
+}
+
 /**
  * stopDistance/targetDistance are the structurally approved base plan.
  * Candidate scales only reduce those distances (never widen the approved plan).
@@ -140,10 +171,22 @@ export function evaluateDualScenarios({
     return (br + b.calibration.edgePoints * 0.25) - (ar + a.calibration.edgePoints * 0.25);
   });
   const chosen = validations[0] || null;
-  const selected = chosen?.validated ? chosen.selectedDirection : "NONE";
+  let selected = chosen?.validated ? chosen.selectedDirection : "NONE";
+  const currentContext = inspectCurrentContext(valid);
   const reasons = [];
   if (!chosen) reasons.push("Aucun réglage ne présente un avantage historique suffisant sur la période de calibration.");
   else if (!chosen.validated) reasons.push("Le meilleur réglage de calibration n'est pas confirmé sur la période de validation indépendante.");
+
+  // The newest M1 candles are deliberately outside the historical replay
+  // horizon. Use them as a live-context veto, never as a way to promote a side.
+  if (selected !== "NONE" && currentContext.shockRatio !== null && currentContext.shockRatio >= 2.5) {
+    selected = "NONE";
+    reasons.push("Choc de volatilité M1 détecté : nouvelle entrée suspendue jusqu'à stabilisation.");
+  } else if (selected !== "NONE" && currentContext.impulseAtr >= 1.25 &&
+      currentContext.efficiency >= 0.55 && currentContext.direction !== selected) {
+    selected = "NONE";
+    reasons.push("Impulsion M1 récente fortement opposée au scénario historique : entrée suspendue.");
+  }
   const outputCandidate = chosen || calibration.sort((a,b) => b.calibration.edgePoints - a.calibration.edgePoints)[0] || null;
   const buy = outputCandidate?.validation.buy || summarize([]);
   const sell = outputCandidate?.validation.sell || summarize([]);
@@ -154,6 +197,7 @@ export function evaluateDualScenarios({
     stopDistance: selected === "NONE" ? null : chosen.stopDistance,
     targetDistance: selected === "NONE" ? null : chosen.targetDistance,
     buy, sell,
+    currentContext,
     edgePoints: outputCandidate?.validation.edgePoints ?? 0,
     horizonCandles: lookahead,
     calibrationWindows: calibrationEnd - first,
@@ -164,7 +208,8 @@ export function evaluateDualScenarios({
       scale, stopDistance, targetDistance, calibration: train, validation: test,
       calibrationEligible, validated, selectedDirection
     })),
-    sampleMethod: "Sélection chronologique sur 70% des fenêtres anciennes, validation sur les 30% récentes; TP avant SL; cas intrabar ambigus exclus.",
+    sampleMethod: "Sélection chronologique sur 70% des fenêtres anciennes, purge d'un horizon complet, validation sur les 30% récentes; TP avant SL; cas intrabar ambigus exclus.",
+    contextMethod: "Les dernières bougies M1, hors horizon du backtest, peuvent uniquement bloquer un scénario en cas de choc de volatilité ou d'impulsion opposée forte; elles ne peuvent jamais promouvoir un scénario.",
     probabilityDisclaimer: "Les taux observés sont historiques, dépendants des fenêtres et non des probabilités prédictives calibrées.",
     reasons
   };
