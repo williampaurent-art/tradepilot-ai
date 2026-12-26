@@ -140,6 +140,7 @@ test("D1 migrations apply and authenticated customers cannot read or mutate anot
     const env = {
       SUPABASE_URL: "https://tradepilot-test.supabase.co",
       DB: d1FromSqlite(db),
+      UPSTREAM_API_LIMITER: { async limit() { return { success: true }; } },
       TP_STATE: {
         async get(key) { return values.get(key) ?? null; },
         async put(key, value) { values.set(key, value); }
