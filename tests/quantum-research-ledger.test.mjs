@@ -22,12 +22,14 @@ test("independent shadow journal is instrument-isolated and exposes gross-only b
  assert.equal(gold.strategies.S1.timeouts,2);
  assert.equal(gold.strategies.S1.pending,1);
  assert.equal(gold.strategies.S1.daily.length,2);
- assert.equal(gold.strategies.S1.daily[0].grossR,0.5);
+ assert.equal(gold.strategies.S1.daily[0].simulatedR,0.5);
  assert.equal(gold.gateReady,false);
  assert.equal(gold.costs.commissionR,"NOT_CAPTURED");
+ assert.equal(gold.accounting.metric,"simulatedR");
+ assert.ok(gold.timeoutTreatment.includes("spread d'entrée"));
  const btc=buildIndependentShadowJournalLedger(state,"BTCUSD");
  assert.equal(btc.strategies.S1.trades,1);
- assert.equal(btc.strategies.S1.daily[0].grossR,2);
+ assert.equal(btc.strategies.S1.daily[0].simulatedR,2);
 });
 test("missing R values cannot silently enter the independent daily ledger",()=>{
  const r=buildIndependentShadowJournalLedger({strategies:{S:{trades:[
