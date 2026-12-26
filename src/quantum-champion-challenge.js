@@ -33,7 +33,7 @@ function pairedTStatistic(differences) {
   const mean = differences.reduce((a, b) => a + b, 0) / n;
   const variance = differences.reduce((sum, value) => sum + (value - mean) ** 2, 0) / (n - 1);
   const sd = Math.sqrt(variance);
-  if (sd === 0) return null;
+  if (sd <= 1e-12) return null;
   return mean / (sd / Math.sqrt(n));
 }
 
