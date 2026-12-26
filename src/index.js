@@ -17,6 +17,8 @@ import { detectEarlyMomentum, buildEarlyMomentumMessage, measureLiveQuoteImpulse
 import { buildOracleForecastAlert, shouldSendOracleForecastAlert, buildOracleForecastTelegramMessage } from "./oracle-forecast-telegram-alerts.js";
 import { resolveEdgeCandleTouch, edgeScoreBucket, buildEdgePerformanceGroup } from "./edge-outcome.js";
 
+import { buildSniperLearningInsights } from "./sniper-learning-insights.js";
+
 const CONFIG = {
   SERVICE: "TradePilot AI",
   SYMBOL: "XAUUSD",
@@ -1628,55 +1630,6 @@ function getSniperLearningAdjustment(samples, direction, regime) {
     },
     minimumResolved: 30,
     referenceWinRate: SNIPER_STATS.TARGET_WIN_RATE * 100
-  };
-}
-
-function buildSniperLearningInsights(samples) {
-  const resolved = samples.filter(sample => ["WIN", "LOSS", "TIMEOUT"].includes(sample.outcome));
-  const scoreBands = [
-    { label: "50-59", min: 50, max: 59 },
-    { label: "60-69", min: 60, max: 69 },
-    { label: "70-79", min: 70, max: 79 },
-    { label: "80-100", min: 80, max: 100 }
-  ];
-  const byScore = [];
-  for (const direction of ["BUY", "SELL"]) {
-    for (const band of scoreBands) {
-      const group = resolved.filter(sample =>
-        sample.direction === direction &&
-        Number(sample.score) >= band.min &&
-        Number(sample.score) <= band.max
-      );
-      const wins = group.filter(sample => sample.outcome === "WIN").length;
-      byScore.push({
-        direction,
-        scoreBand: band.label,
-        samples: group.length,
-        wins,
-        losses: group.filter(sample => sample.outcome === "LOSS").length,
-        timeouts: group.filter(sample => sample.outcome === "TIMEOUT").length,
-        winRate: group.length ? Number((wins / group.length * 100).toFixed(2)) : null
-      });
-    }
-  }
-  const mature = resolved.length >= 30;
-  return {
-    mode: "APPRENTISSAGE_CONTROLE",
-    status: mature ? "DONNEES_EN_COURS_D_ANALYSE" : "COLLECTE_EN_COURS",
-    totalResolved: resolved.length,
-    pending: samples.filter(sample => sample.outcome === "PENDING").length,
-    byScore,
-    corrections: {
-      automaticAdjustmentEnabled: true,
-      policy: "Ajustement du score limité à -4/+2 points, uniquement par direction/régime avec au moins 30 résultats et intervalle de Wilson à 95 % entièrement d'un côté du seuil historique de 60 %.",
-      strategyRulesAutoRewritten: false,
-      reason: "Les règles fondamentales ne sont jamais réécrites automatiquement. Les corrections de score restent bornées, traçables et fondées sur les résultats observés."
-    },
-    limitations: [
-      "Les résultats sont estimés à partir des bougies OHLC M1, pas des exécutions MT5 réelles.",
-      "Les frais, le slippage réel et les écarts bid/ask historiques ne sont pas entièrement connus.",
-      "Un résultat historique ne garantit pas le résultat du prochain signal."
-    ]
   };
 }
 
