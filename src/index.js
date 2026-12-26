@@ -1747,7 +1747,8 @@ async function updateSniperStatistics(env, signal, m1, settings = {}) {
     Number.isFinite(Number(signal.liveQuote?.spread))
   ) {
     const sampleWindow = Math.floor(now / SNIPER_STATS.SAMPLE_INTERVAL_MS);
-    const sampleId = direction + "_" + regime + "_" + sampleWindow;
+    const instrument = String(signal.instrument || CONFIG.SYMBOL || "UNKNOWN").toUpperCase().replace("/", "");
+    const sampleId = instrument + "_" + direction + "_" + regime + "_" + sampleWindow;
     const exists = samples.some(sample => sample.id === sampleId);
 
     if (!exists) {
@@ -1758,6 +1759,7 @@ async function updateSniperStatistics(env, signal, m1, settings = {}) {
       const buy = direction === "BUY";
       samples.push({
         id: sampleId,
+        instrument,
         direction,
         regime,
         score: signal.score,
