@@ -1,0 +1,97 @@
+const STRATEGIES = [
+  { id: "SHADOW_STRICT_MTF_V1", minScore: 70, mode: "STRICT", stopAtr: 1, targetAtr: 1.5 },
+  { id: "SHADOW_CONSERVATIVE_V1", minScore: 80, mode: "ADX", minAdx: 20, stopAtr: 1, targetAtr: 2 },
+  { id: "SHADOW_EARLY_MOMENTUM_V1", minScore: 65, mode: "EARLY", stopAtr: 0.8, targetAtr: 1.2 }
+];
+const finite = value => Number.isFinite(Number(value));
+const normalizeTrend = value => {
+  const v = String(value || "").toUpperCase();
+  if (["BUY","ACHAT","BULLISH","BULL","HAUSSE","HAUSSIER","HAUSSIERE","UP"].includes(v)) return "BUY";
+  if (["SELL","VENTE","BEARISH","BEAR","BAISSE","BAISSIER","BAISSIERE","DOWN"].includes(v)) return "SELL";
+  return null;
+};
+function candidateDirection(strategy, market) {
+  const m1 = normalizeTrend(market?.trendM1), m5 = normalizeTrend(market?.trendM5), m15 = normalizeTrend(market?.trendM15);
+  const score = Number(market?.score);
+  if (!finite(score) || score < strategy.minScore || !m1 || !m5) return null;
+  if (strategy.mode === "STRICT" && !(m1 === m5 && m5 === m15)) return null;
+  if (strategy.mode === "ADX" && !(m1 === m5 && m5 === m15 && finite(market?.adxM1?.adx) && Number(market.adxM1.adx) >= strategy.minAdx)) return null;
+  if (strategy.mode === "EARLY" && m1 !== m5) return null;
+  if (strategy.mode === "EARLY" && m15 && m15 !== m1) return null;
+  return m1;
+}
+function resolveTrades(trades, candles, now) {
+  for (const trade of trades) {
+    if (trade.outcome !== "PENDING") continue;
+    const bars = candles.filter(bar => Number(bar.time) >= trade.firstEligibleBarTime &&
+      Number(bar.time) + 60000 <= trade.expiresAt && Number(bar.time) + 60000 <= now)
+      .sort((a,b) => Number(a.time)-Number(b.time));
+    for (const bar of bars) {
+      const tp = trade.direction === "BUY" ? Number(bar.high) >= trade.targetPrice : Number(bar.low) <= trade.targetPrice;
+      const sl = trade.direction === "BUY" ? Number(bar.low) <= trade.stopPrice : Number(bar.high) >= trade.stopPrice;
+      if (tp && sl) { trade.outcome = "LOSS"; trade.resolution = "AMBIGUOUS_SL_FIRST"; trade.resolvedAt = Number(bar.time); break; }
+      if (sl) { trade.outcome = "LOSS"; trade.resolution = "SL"; trade.resolvedAt = Number(bar.time); break; }
+      if (tp) { trade.outcome = "WIN"; trade.resolution = "TP"; trade.resolvedAt = Number(bar.time); break; }
+    }
+    if (trade.outcome === "PENDING" && now >= trade.expiresAt) {
+      trade.outcome = "TIMEOUT"; trade.resolution = "MAX_HOLD"; trade.resolvedAt = trade.expiresAt;
+    }
+  }
+}
+function summarize(strategy, trades) {
+  const wins = trades.filter(x => x.outcome === "WIN").length;
+  const losses = trades.filter(x => x.outcome === "LOSS").length;
+  const timeouts = trades.filter(x => x.outcome === "TIMEOUT").length;
+  const pending = trades.filter(x => x.outcome === "PENDING").length;
+  const resolved = wins + losses + timeouts;
+  return { id: strategy.id, status: trades.length ? "COLLECTING" : "WAITING_FOR_SETUP",
+    trades: trades.length, wins, losses, timeouts, pending,
+    winRateIncludingTimeouts: resolved ? Number((wins / resolved * 100).toFixed(1)) : null,
+    averageSpreadAtEntry: trades.length ? Number((trades.reduce((n,x)=>n+x.spreadAtEntry,0)/trades.length).toFixed(4)) : null,
+    tpModel: "ATR_MULTIPLE", stopAtr: strategy.stopAtr, targetAtr: strategy.targetAtr,
+    independentEntryRule: strategy.mode };
+}
+export function updateIndependentShadowStrategies(previous = {}, observation = {}, candles = [], now = Date.now()) {
+  const state = previous && typeof previous === "object" ? previous : {};
+  const instrument = String(observation.instrument || "UNKNOWN").toUpperCase().replace("/","");
+  const market = { ...(observation.market || {}), score: observation.score };
+  const quote = observation.liveQuote || {};
+  const mid = Number(quote.mid), spread = Number(quote.spread), atr = Number(market.atrM1);
+  const eligible = Number.isFinite(mid) && mid > 0 && Number.isFinite(spread) && spread >= 0 &&
+    Number.isFinite(atr) && atr > 0 && spread <= atr * 0.3;
+  const next = { version: 1, updatedAt: now, strategies: {} };
+  for (const strategy of STRATEGIES) {
+    const old = state.strategies?.[strategy.id] || {};
+    const trades = Array.isArray(old.trades) ? old.trades.slice() : [];
+    resolveTrades(trades, candles, now);
+    const pending = trades.some(x => x.outcome === "PENDING");
+    const direction = eligible ? candidateDirection(strategy, market) : null;
+    const candleTime = Math.floor(now / 60000) * 60000;
+    const key = instrument + "_" + candleTime;
+    const duplicate = trades.some(x => x.entryKey === key);
+    if (direction && !pending && !duplicate) {
+      const sign = direction === "BUY" ? 1 : -1;
+      const stopDistance = Number((atr * strategy.stopAtr).toFixed(4));
+      const targetDistance = Number((atr * strategy.targetAtr).toFixed(4));
+      trades.push({
+        id: strategy.id + "_" + key, entryKey: key, instrument, direction,
+        score: Number(market.score), createdAt: now,
+        firstEligibleBarTime: candleTime + 60000,
+        expiresAt: now + 30 * 60000,
+        entryMid: mid, spreadAtEntry: spread,
+        targetDistance, stopDistance,
+        targetPrice: Number((mid + sign * (targetDistance + spread / 2)).toFixed(4)),
+        stopPrice: Number((mid - sign * (stopDistance - spread / 2)).toFixed(4)),
+        atrAtEntry: atr, outcome: "PENDING", resolution: null
+      });
+    }
+    next.strategies[strategy.id] = { trades: trades.slice(-400) };
+  }
+  next.summary = Object.fromEntries(STRATEGIES.map(strategy => [
+    strategy.id, summarize(strategy, next.strategies[strategy.id].trades)
+  ]));
+  next.method = "Entrées virtuelles autonomes à partir de règles M1/M5/M15 et score, TP/SL ATR propres à chaque stratégie; spread d'entrée intégré de façon prudente; bougie touchant TP et SL classée LOSS; timeout non gagnant.";
+  next.disclaimer = "Journal d'observation indépendant des alertes confirmées, mais basé sur les mêmes instantanés d'analyse. OHLC M1 approximatif; commissions et slippage non disponibles. Aucun ordre réel.";
+  next.liveTrading = false;
+  return next;
+}
