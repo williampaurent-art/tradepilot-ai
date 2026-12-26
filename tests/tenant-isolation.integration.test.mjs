@@ -17,7 +17,7 @@ import { updateRegimeTransitionMemory, readRegimeTransitionPerformance } from ".
 import { isGenuinePrecursorAlert } from "../src/early-momentum-alerts.js";
 import { buildSniperLearningInsights } from "../src/sniper-learning-insights.js";
 import { createMovementStudy, updateMovementStudies, summarizeMovementStudies } from "../src/price-movement-study.js";
-import { consumeWorkspaceRateLimitD1, cleanupExpiredWorkspaceRateLimits } from "../src/workspace-rate-limit.js";
+import { consumeWorkspaceRateLimitNative } from "../src/workspace-rate-limit.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
@@ -44,10 +44,10 @@ const workerFactorySource = workerSource
   .replace('import { resolveEdgeCandleTouch, edgeScoreBucket, buildEdgePerformanceGroup, buildEdgeInstrumentBreakdown } from "./edge-outcome.js";', "")
   .replace('import { buildSniperLearningInsights } from "./sniper-learning-insights.js";', "")
   .replace('import { createMovementStudy, updateMovementStudies, summarizeMovementStudies } from "./price-movement-study.js";', "")
-  .replace('import { consumeWorkspaceRateLimitD1, cleanupExpiredWorkspaceRateLimits } from "./workspace-rate-limit.js";', "")
+  .replace('import { consumeWorkspaceRateLimitNative } from "./workspace-rate-limit.js";', "")
   .replace('import { buildOracleForecastAlert, shouldSendOracleForecastAlert, buildOracleForecastTelegramMessage } from "./oracle-forecast-telegram-alerts.js";', "")
   .replace("export default {", "const __worker = {");
-const worker = new Function("consumeWorkspaceRateLimitD1", "cleanupExpiredWorkspaceRateLimits", "evaluateDualScenarios", "resolveEdgeCandleTouch", "calculateEdgeR", "edgeScoreBucket", "buildEdgePerformanceGroup", "buildEdgeInstrumentBreakdown", "isGenuinePrecursorAlert", "runMultiAgentAnalysis", "evaluateEconomicCalendarGate", "forecastNextM5", "buildDailyMarketVision", "updateForecastMemory", "readForecastPerformance", "readForecastLearningProfile", "buildOracleForecast", "recordOracleSnapshot", "readLatestOracleForecast", "buildLiquidityMap", "buildOracleFutureRadar", "buildOracleIntelligence", "buildQuantumScalpingSignal", "getGoldNewsIntelligence", "getFallbackGoldCalendar", "fetchXausMarketReference", "inspectMarketDataQuality", "inspectSourceCandleSequence", "updateRegimeTransitionMemory", "readRegimeTransitionPerformance", "buildSniperLearningInsights", "createMovementStudy", "updateMovementStudies", "summarizeMovementStudies", workerFactorySource + "; return __worker;")(consumeWorkspaceRateLimitD1, cleanupExpiredWorkspaceRateLimits, evaluateDualScenarios, resolveEdgeCandleTouch, calculateEdgeR, edgeScoreBucket, buildEdgePerformanceGroup, buildEdgeInstrumentBreakdown, isGenuinePrecursorAlert, runMultiAgentAnalysis, evaluateEconomicCalendarGate, forecastNextM5, buildDailyMarketVision, updateForecastMemory, readForecastPerformance, readForecastLearningProfile, buildOracleForecast, recordOracleSnapshot, readLatestOracleForecast, buildLiquidityMap, buildOracleFutureRadar, buildOracleIntelligence, buildQuantumScalpingSignal, getGoldNewsIntelligence, getFallbackGoldCalendar, fetchXausMarketReference, inspectMarketDataQuality, inspectSourceCandleSequence, updateRegimeTransitionMemory, readRegimeTransitionPerformance, buildSniperLearningInsights, createMovementStudy, updateMovementStudies, summarizeMovementStudies);
+const worker = new Function("consumeWorkspaceRateLimitNative", "evaluateDualScenarios", "resolveEdgeCandleTouch", "calculateEdgeR", "edgeScoreBucket", "buildEdgePerformanceGroup", "buildEdgeInstrumentBreakdown", "isGenuinePrecursorAlert", "runMultiAgentAnalysis", "evaluateEconomicCalendarGate", "forecastNextM5", "buildDailyMarketVision", "updateForecastMemory", "readForecastPerformance", "readForecastLearningProfile", "buildOracleForecast", "recordOracleSnapshot", "readLatestOracleForecast", "buildLiquidityMap", "buildOracleFutureRadar", "buildOracleIntelligence", "buildQuantumScalpingSignal", "getGoldNewsIntelligence", "getFallbackGoldCalendar", "fetchXausMarketReference", "inspectMarketDataQuality", "inspectSourceCandleSequence", "updateRegimeTransitionMemory", "readRegimeTransitionPerformance", "buildSniperLearningInsights", "createMovementStudy", "updateMovementStudies", "summarizeMovementStudies", workerFactorySource + "; return __worker;")(consumeWorkspaceRateLimitNative, evaluateDualScenarios, resolveEdgeCandleTouch, calculateEdgeR, edgeScoreBucket, buildEdgePerformanceGroup, buildEdgeInstrumentBreakdown, isGenuinePrecursorAlert, runMultiAgentAnalysis, evaluateEconomicCalendarGate, forecastNextM5, buildDailyMarketVision, updateForecastMemory, readForecastPerformance, readForecastLearningProfile, buildOracleForecast, recordOracleSnapshot, readLatestOracleForecast, buildLiquidityMap, buildOracleFutureRadar, buildOracleIntelligence, buildQuantumScalpingSignal, getGoldNewsIntelligence, getFallbackGoldCalendar, fetchXausMarketReference, inspectMarketDataQuality, inspectSourceCandleSequence, updateRegimeTransitionMemory, readRegimeTransitionPerformance, buildSniperLearningInsights, createMovementStudy, updateMovementStudies, summarizeMovementStudies);
 
 function base64url(value) {
   return Buffer.from(value).toString("base64url");
@@ -116,7 +116,6 @@ test("D1 migrations apply and authenticated customers cannot read or mutate anot
       "0010_oracle_24h_horizon.sql",
       "0010_oracle_snapshots.sql",
       "0011_forecast_expiration_lifecycle.sql",
-      "0012_workspace_rate_limits.sql"
     ]) {
       const sql = await readFile(new URL("../migrations/" + name, import.meta.url), "utf8");
       db.exec(sql);
@@ -128,7 +127,6 @@ test("D1 migrations apply and authenticated customers cannot read or mutate anot
       "market_vision_agent_outcomes_v2",
       "oracle_forecast_snapshots",
       "market_vision_forecast_expirations",
-      "workspace_rate_limits"
     ]) {
       const row = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?").get(table);
       assert.ok(row, "Expected latest D1 migration to create " + table);
