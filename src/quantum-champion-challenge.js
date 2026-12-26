@@ -46,8 +46,10 @@ function pairedTStatistic(differences, maxLag = 5) {
 
 function validCostLedger(row) {
   const costs = row?.costs;
-  if (!costs || !["spreadR", "commissionR", "slippageR"].every(key =>
-    finite(costs[key]) && costs[key] >= 0)) return false;
+  if (!costs || costs.verified !== true ||
+      typeof costs.source !== "string" || !costs.source.trim() ||
+      !["spreadR", "commissionR", "slippageR"].every(key =>
+        finite(costs[key]) && costs[key] >= 0)) return false;
   if (!finite(row.grossR) || !finite(row.netR)) return false;
   const expected = row.grossR - costs.spreadR - costs.commissionR - costs.slippageR;
   return Math.abs(expected - row.netR) <= 0.0001;
