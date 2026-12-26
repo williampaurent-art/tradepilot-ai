@@ -4,7 +4,7 @@ import { assessQuantumChampionChallenge } from "../src/quantum-champion-challeng
 
 const series = (values, prefix = "day", instrument = "XAUUSD") => values.map((grossR, i) => ({
   period: prefix + "-" + String(i).padStart(3, "0"),
-  instrument, grossR, costs: { spreadR: 0, commissionR: 0, slippageR: 0 }, netR: grossR
+  instrument, grossR, costs: { spreadR: 0, commissionR: 0, slippageR: 0, verified: true, source: "verified-test-fixture" }, netR: grossR
 }));
 const compare = (champion, candidate, extra = {}) => assessQuantumChampionChallenge({
   champion, candidate, instrument: "XAUUSD", ...extra
@@ -80,10 +80,20 @@ test("explicit costs are deducted before comparing challenger", () => {
   const champion = series(Array(80).fill(0.1));
   const candidate = series(Array.from({ length: 80 }, (_, i) => i % 2 ? 0.22 : 0.2));
   for (const row of candidate) {
-    row.costs = { spreadR: 0.03, commissionR: 0.02, slippageR: 0.01 };
+    row.costs = { spreadR: 0.03, commissionR: 0.02, slippageR: 0.01, verified: true, source: "verified-test-fixture" };
     row.netR = row.grossR - 0.06;
   }
   const result = compare(champion, candidate);
   assert.equal(result.status, "PAPER_SHADOW_CANDIDATE");
   assert.equal(result.candidate.meanRPerPeriod, 0.15);
+});
+
+test("challenge rejects cost values without verified source provenance, including explicit zeros", () => {
+ const champion=series(Array(60).fill(0.1));
+ const candidate=series(Array(60).fill(0.2));
+ candidate[0].costs.verified=false;
+ assert.equal(compare(champion,candidate).status,"INVALID_INPUT");
+ const zeroWithoutSource=series(Array(60).fill(0.2));
+ delete zeroWithoutSource[0].costs.source;
+ assert.equal(compare(champion,zeroWithoutSource).status,"INVALID_INPUT");
 });
