@@ -19,6 +19,7 @@ import { resolveEdgeCandleTouch, edgeScoreBucket, buildEdgePerformanceGroup, bui
 
 import { buildSniperLearningInsights } from "./sniper-learning-insights.js";
 import { buildQuantumResearchLedger } from "./quantum-research-ledger.js";
+import { updateIndependentShadowStrategies } from "./independent-shadow-strategies.js";
 import { createMovementStudy, updateMovementStudies, summarizeMovementStudies } from "./price-movement-study.js";
 import { consumeWorkspaceRateLimitNative } from "./workspace-rate-limit.js";
 import { writeKVCoalesced } from "./kv-write-coalescer.js";
@@ -1731,6 +1732,15 @@ async function updateSniperStatistics(env, signal, m1, settings = {}) {
     }
   }
 
+  // Independent challenger journals: each strategy creates its own virtual entry
+  // from its own M1/M5/M15 rule and ATR plan, even when the production signal is WAIT.
+  const shadowStrategies = updateIndependentShadowStrategies(
+    state.shadowStrategies || {},
+    { instrument: signal.instrument || CONFIG.SYMBOL, score: signal.score, market: signal.market, liveQuote: signal.liveQuote },
+    m1,
+    now
+  );
+
   const direction = signal.signal === "ACHAT" ? "BUY" :
     signal.signal === "VENTE" ? "SELL" : null;
   const regime = signal.market?.marketRegime || "INDETERMINE";
@@ -1810,7 +1820,8 @@ async function updateSniperStatistics(env, signal, m1, settings = {}) {
   const saved = await writeKV(env, SNIPER_STATS.KEY, {
     version: 1,
     updatedAt: now,
-    samples
+    samples,
+    shadowStrategies
   }, SNIPER_STATS.SAMPLE_TTL_SECONDS);
 
   const stats = direction
@@ -5520,6 +5531,9 @@ async function handleSniperStats(env) {
     learning: buildSniperLearningInsights(samples),
     movementStudy: summarizeMovementStudies(samples),
     researchLab: buildQuantumResearchLedger(samples),
+    independentShadowStrategies: state?.shadowStrategies?.summary || {},
+    independentShadowMethod: state?.shadowStrategies?.method || null,
+    independentShadowDisclaimer: state?.shadowStrategies?.disclaimer || null,
     updatedAt: state?.updatedAt ? new Date(state.updatedAt).toISOString() : null,
     note: "Résultats simulés sur OHLC M1, spread d'entrée pris en compte de façon prudente; commissions, slippage et prix bid/ask historiques ne sont pas disponibles. Aucun taux n'est garanti."
   });
