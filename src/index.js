@@ -5594,6 +5594,12 @@ async function handleSniperStats(request, env) {
   try { btcShadowState = JSON.parse(await readKV(env, "btc_shadow_strategies_v1") || "null"); } catch {}
   const btcIndependentShadow = btcShadowState?.shadowStrategies ||
     updateIndependentShadowStrategies({}, { instrument: "BTCUSD" }, [], Date.now());
+  // The legacy top-level fields must follow the requested symbol so older
+  // dashboard clients never display Gold shadow metrics while viewing BTC.
+  const selectedShadow = requestedInstrument === "BTCUSD" ? btcIndependentShadow : independentShadow;
+  const selectedShadowUpdatedAt = requestedInstrument === "BTCUSD"
+    ? btcShadowState?.updatedAt
+    : state?.shadowStrategies?.updatedAt;
   const buckets = [];
   for (const direction of ["BUY", "SELL"]) {
     for (const regime of ["TENDANCE", "RANGE", "TRANSITION", "INDETERMINE"]) {
@@ -5622,7 +5628,8 @@ async function handleSniperStats(request, env) {
     learning: buildSniperLearningInsights(samples, requestedInstrument),
     movementStudy: summarizeMovementStudies(instrumentSamples),
     researchLab: buildQuantumResearchLedger(instrumentSamples),
-    independentShadowStrategies: independentShadow.summary || {},
+    independentShadowStrategies: selectedShadow.summary || {},
+    independentShadowEntryDiagnostics: selectedShadow.entryDiagnostics || {},
     independentShadowStrategiesByInstrument: {
       XAUUSD: independentShadow.summary || {},
       BTCUSD: btcIndependentShadow.summary || {}
@@ -5633,9 +5640,9 @@ async function handleSniperStats(request, env) {
     },
     btcShadowUpdatedAt: btcShadowState?.updatedAt ? new Date(btcShadowState.updatedAt).toISOString() : null,
     btcShadowDiagnostics: btcShadowState?.diagnostics || null,
-    independentShadowMethod: independentShadow.method || null,
-    independentShadowDisclaimer: independentShadow.disclaimer || null,
-    independentShadowUpdatedAt: state?.shadowStrategies?.updatedAt ? new Date(state.shadowStrategies.updatedAt).toISOString() : null,
+    independentShadowMethod: selectedShadow.method || null,
+    independentShadowDisclaimer: selectedShadow.disclaimer || null,
+    independentShadowUpdatedAt: selectedShadowUpdatedAt ? new Date(selectedShadowUpdatedAt).toISOString() : null,
     updatedAt: state?.updatedAt ? new Date(state.updatedAt).toISOString() : null,
     note: "Résultats simulés sur OHLC M1, spread d'entrée pris en compte de façon prudente; commissions, slippage et prix bid/ask historiques ne sont pas disponibles. Aucun taux n'est garanti."
   });
