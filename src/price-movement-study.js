@@ -1,7 +1,6 @@
 export const MOVEMENT_TARGETS = [5, 10];
 export const MOVEMENT_HORIZONS_MINUTES = [5, 10, 15, 30];
 const PENDING = "PENDING";
-const terminal = new Set(["UP_FIRST", "DOWN_FIRST", "AMBIGUOUS", "NO_TOUCH"]);
 
 export function createMovementStudy(entryMid, createdAt) {
   const entry = Number(entryMid);
