@@ -227,7 +227,7 @@ test("workspace rate limits use D1 atomically, isolate tenants and fail closed w
       async run() { const result = db.prepare(sql).run(...values); return { meta: { changes: Number(result.changes) } }; }
     };
   }}};
-  const now = 1_800_000_000_000;
+  const now = Date.now();
   assert.equal((await security.consumeWorkspaceRateLimit(env, "workspace-a", "assistant", 2, 600, now)).ok, true);
   assert.equal((await security.consumeWorkspaceRateLimit(env, "workspace-a", "assistant", 2, 600, now)).ok, true);
   const blocked = await security.consumeWorkspaceRateLimit(env, "workspace-a", "assistant", 2, 600, now);
