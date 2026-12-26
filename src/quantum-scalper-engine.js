@@ -1,3 +1,4 @@
+import { evaluateDualScenarios } from "./dual-scenario-engine.js";
 /**
  * TradePilot Quantum Scalper — deterministic, explainable signal research layer.
  *
@@ -244,7 +245,30 @@ export function buildQuantumScalpingSignal({
     ? adaptiveTradePlan({ direction, quote, frames, setupScore, options: config })
     : null;
   if (tradePlan && !tradePlan.ok) reasons.push(...tradePlan.reasons);
-  const confirmed = reasons.length === 0 && tradePlan?.ok === true;
+
+  // The dual engine replays BUY and SELL on identical historical M1 windows.
+  // It can veto a directional setup; it never upgrades a weak technical setup.
+  const dualScenario = tradePlan?.ok === true
+    ? evaluateDualScenarios({
+        candles: frames.M1.candles,
+        stopDistance: tradePlan.stopDistance,
+        targetDistance: tradePlan.targetDistance,
+        horizon: config.dualScenarioHorizonCandles ?? 20,
+        minimumSamples: config.dualScenarioMinimumSamples ?? 20,
+        minimumWinRate: config.dualScenarioMinimumHistoricalWinRate ?? 55,
+        minimumEdgePoints: config.dualScenarioMinimumEdgePoints ?? 8
+      })
+    : {
+        status: "NOT_EVALUATED", selected: "NONE",
+        reasons: ["Plan de trade non validé : duel virtuel non évalué."]
+      };
+  if (tradePlan?.ok === true && dualScenario.selected !== direction) {
+    reasons.push(dualScenario.selected === "NONE"
+      ? "Duel BUY/SELL : aucun avantage historique suffisamment net, entrée bloquée."
+      : "Duel BUY/SELL : le scénario historique dominant contredit la confluence actuelle.");
+  }
+  const confirmed = reasons.length === 0 && tradePlan?.ok === true &&
+    dualScenario.selected === direction;
   return {
     ok: true,
     status: confirmed ? "CONFIRMED" : "WAIT",
@@ -252,6 +276,7 @@ export function buildQuantumScalpingSignal({
     direction: confirmed ? direction : "NEUTRAL",
     setupScore,
     scoreMeaning: "Indice de confluence heuristique, jamais une probabilité de gain.",
+    dualScenario,
     familyVotes: families,
     evidence: evidence.slice(0, 12),
     blockers: reasons,
