@@ -10,15 +10,42 @@ const normalizeTrend = value => {
   if (["SELL","VENTE","BEARISH","BEAR","BAISSE","BAISSIER","BAISSIERE","DOWN"].includes(v)) return "SELL";
   return null;
 };
-function candidateDirection(strategy, market) {
-  const m1 = normalizeTrend(market?.trendM1), m5 = normalizeTrend(market?.trendM5), m15 = normalizeTrend(market?.trendM15);
+function assessCandidate(strategy, market, quoteEligible) {
+  const m1 = normalizeTrend(market?.trendM1);
+  const m5 = normalizeTrend(market?.trendM5);
+  const m15 = normalizeTrend(market?.trendM15);
   const score = Number(market?.score);
-  if (!finite(score) || score < strategy.minScore || !m1 || !m5) return null;
-  if (strategy.mode === "STRICT" && !(m1 === m5 && m5 === m15)) return null;
-  if (strategy.mode === "ADX" && !(m1 === m5 && m5 === m15 && finite(market?.adxM1?.adx) && Number(market.adxM1.adx) >= strategy.minAdx)) return null;
-  if (strategy.mode === "EARLY" && m1 !== m5) return null;
-  if (strategy.mode === "EARLY" && m15 && m15 !== m1) return null;
-  return m1;
+  const reasons = [];
+  if (!quoteEligible) reasons.push("QUOTE_OR_ATR_NOT_ELIGIBLE");
+  if (!finite(score)) reasons.push("SCORE_UNAVAILABLE");
+  else if (score < strategy.minScore) reasons.push("SCORE_BELOW_MINIMUM");
+  if (!m1) reasons.push("M1_TREND_UNAVAILABLE_OR_NEUTRAL");
+  if (!m5) reasons.push("M5_TREND_UNAVAILABLE_OR_NEUTRAL");
+  if (strategy.mode === "STRICT") {
+    if (!m15) reasons.push("M15_TREND_UNAVAILABLE_OR_NEUTRAL");
+    if (m1 && m5 && m1 !== m5) reasons.push("M1_M5_CONFLICT");
+    if (m5 && m15 && m5 !== m15) reasons.push("M5_M15_CONFLICT");
+  }
+  if (strategy.mode === "ADX") {
+    if (!m15) reasons.push("M15_TREND_UNAVAILABLE_OR_NEUTRAL");
+    if (m1 && m5 && m1 !== m5) reasons.push("M1_M5_CONFLICT");
+    if (m5 && m15 && m5 !== m15) reasons.push("M5_M15_CONFLICT");
+    if (!finite(market?.adxM1?.adx)) reasons.push("ADX_UNAVAILABLE");
+    else if (Number(market.adxM1.adx) < strategy.minAdx) reasons.push("ADX_BELOW_MINIMUM");
+  }
+  if (strategy.mode === "EARLY") {
+    if (m1 && m5 && m1 !== m5) reasons.push("M1_M5_CONFLICT");
+    if (m15 && m1 && m15 !== m1) reasons.push("M15_OPPOSES_EARLY_DIRECTION");
+  }
+  const eligible = reasons.length === 0;
+  return {
+    eligible,
+    direction: eligible ? m1 : null,
+    score: finite(score) ? score : null,
+    minimumScore: strategy.minScore,
+    trends: { M1: m1 || "NEUTRAL_OR_UNKNOWN", M5: m5 || "NEUTRAL_OR_UNKNOWN", M15: m15 || "NEUTRAL_OR_UNKNOWN" },
+    reasons
+  };
 }
 function resolveTrades(trades, candles, now) {
   for (const trade of trades) {
@@ -107,16 +134,19 @@ export function updateIndependentShadowStrategies(previous = {}, observation = {
   const mid = Number(quote.mid), spread = Number(quote.spread), atr = Number(market.atrM1);
   const eligible = Number.isFinite(mid) && mid > 0 && Number.isFinite(spread) && spread >= 0 &&
     Number.isFinite(atr) && atr > 0 && spread <= atr * 0.3;
-  const next = { version: 1, updatedAt: now, strategies: {} };
+  const next = { version: 1, updatedAt: now, strategies: {}, entryDiagnostics: {} };
   for (const strategy of STRATEGIES) {
     const old = state.strategies?.[strategy.id] || {};
     const trades = Array.isArray(old.trades) ? old.trades.slice() : [];
     resolveTrades(trades, candles, now);
     const pending = trades.some(x => x.outcome === "PENDING" && x.instrument === instrument);
-    const direction = eligible ? candidateDirection(strategy, market) : null;
+    const assessment = assessCandidate(strategy, market, eligible);
+    const direction = assessment.direction;
     const candleTime = Math.floor(now / 60000) * 60000;
     const key = instrument + "_" + candleTime;
     const duplicate = trades.some(x => x.entryKey === key);
+    if (pending) assessment.reasons.push("STRATEGY_ALREADY_HAS_PENDING_TRADE");
+    if (duplicate) assessment.reasons.push("ENTRY_ALREADY_RECORDED_FOR_THIS_MINUTE");
     if (direction && !pending && !duplicate) {
       const sign = direction === "BUY" ? 1 : -1;
       const stopDistance = Number((atr * strategy.stopAtr).toFixed(4));
@@ -137,6 +167,7 @@ export function updateIndependentShadowStrategies(previous = {}, observation = {
       });
     }
     next.strategies[strategy.id] = { trades: trades.slice(-400) };
+    next.entryDiagnostics[strategy.id] = { ...assessment, direction: direction && !pending && !duplicate ? direction : null, checkedAt: now };
   }
   next.summary = Object.fromEntries(STRATEGIES.map(strategy => [
     strategy.id, summarize(strategy, next.strategies[strategy.id].trades)
