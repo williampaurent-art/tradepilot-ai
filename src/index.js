@@ -1756,10 +1756,12 @@ async function updateSniperStatistics(env, signal, m1, settings = {}) {
   let samples = state.samples.filter(sample =>
     Number(sample.createdAt) >= cutoff
   );
+  const instrument = normalizeInstrumentCode(signal.instrument || CONFIG.SYMBOL || "UNKNOWN");
 
-  // Résolution chronologique : en cas de TP et SL dans la même bougie,
-  // on retient le SL par prudence (l'ordre intrabougie est inconnu).
+  // Résolution chronologique uniquement avec les bougies du même instrument.
+  // Les échantillons historiques sans instrument restent non attribués par prudence.
   for (const sample of samples) {
+    if (normalizeInstrumentCode(sample.instrument) !== instrument) continue;
     // Mesure indépendante des excursions symétriques +5/-5 et +10/-10 points.
     updateMovementStudies(sample, m1, now);
     if (sample.outcome !== "PENDING") continue;
@@ -1820,7 +1822,6 @@ async function updateSniperStatistics(env, signal, m1, settings = {}) {
   const direction = signal.signal === "ACHAT" ? "BUY" :
     signal.signal === "VENTE" ? "SELL" : null;
   const regime = signal.market?.marketRegime || "INDETERMINE";
-  const instrument = normalizeInstrumentCode(signal.instrument || CONFIG.SYMBOL || "UNKNOWN");
 
   // On n'entraîne le journal que sur les configurations techniques
   // qui auraient franchi le filtre pré-statistique. Les analyses /analyze
