@@ -14,6 +14,7 @@ import { fetchXausMarketReference } from "./xaus-market-data.js";
 import { inspectMarketDataQuality, inspectSourceCandleSequence } from "./market-data-quality.js";
 import { detectEarlyMomentum, buildEarlyMomentumMessage, measureLiveQuoteImpulse, isGenuinePrecursorAlert, isTelegramMomentumAlert } from "./early-momentum-alerts.js";
 import { buildOracleForecastAlert, shouldSendOracleForecastAlert, buildOracleForecastTelegramMessage } from "./oracle-forecast-telegram-alerts.js";
+import { resolveEdgeCandleTouch, calculateEdgeR } from "./edge-outcome.js";
 
 const CONFIG = {
   SERVICE: "TradePilot AI",
@@ -2817,18 +2818,12 @@ async function updateEdgeOutcomes(env) {
       const adverse = isBuy ? entry - bar.low : bar.high - entry;
       mfe = Math.max(mfe, favorable, 0);
       mae = Math.max(mae, adverse, 0);
-      const targetHit = isBuy ? bar.high >= target : bar.low <= target;
-      const stopHit = isBuy ? bar.low <= stop : bar.high >= stop;
-      if (targetHit && stopHit) {
-        outcome = "AMBIGUOUS";
+      const touch = resolveEdgeCandleTouch({ isBuy, target, stop, bar });
+      if (touch) {
+        outcome = touch.status;
         resolvedAt = new Date(bar.time).toISOString();
+        resolvedPrice = touch.resolvedPrice;
         break;
-      }
-      if (stopHit) {
-        outcome = "LOSS"; resolvedAt = new Date(bar.time).toISOString(); resolvedPrice = stop; break;
-      }
-      if (targetHit) {
-        outcome = "WIN"; resolvedAt = new Date(bar.time).toISOString(); resolvedPrice = target; break;
       }
     }
     if (outcome === "PENDING" && elapsedMinutes >= EDGE_OBSERVATION_MINUTES) {
@@ -2860,10 +2855,13 @@ function buildEdgeStats(items) {
   const expired = alerts.filter(item => item.edgeOutcome?.status === "EXPIRED");
   const scored = [...wins, ...losses];
   const rValues = scored.map(item => {
-    const entry = Number(item.entry), target = Number(item.targetPrice), stop = Number(item.stopPrice);
-    const risk = Math.abs(entry - stop);
-    if (!Number.isFinite(risk) || risk <= 0) return null;
-    return item.edgeOutcome.status === "WIN" ? Math.abs(target - entry) / risk : -1;
+    const entry = Number(item.entry), stop = Number(item.stopPrice);
+    const fallbackExit = item.edgeOutcome.status === "WIN" ? Number(item.targetPrice) : stop;
+    const resolvedPrice = Number.isFinite(Number(item.edgeOutcome.resolvedPrice))
+      ? Number(item.edgeOutcome.resolvedPrice) : fallbackExit;
+    return calculateEdgeR({
+      isBuy: item.signal === "ACHAT", entry, stop, resolvedPrice
+    });
   }).filter(Number.isFinite);
   const averageR = rValues.length ? rValues.reduce((sum, value) => sum + value, 0) / rValues.length : null;
   const bySide = side => {
