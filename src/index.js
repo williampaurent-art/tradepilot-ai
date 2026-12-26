@@ -17,7 +17,7 @@ import { detectEarlyMomentum, buildEarlyMomentumMessage, measureLiveQuoteImpulse
 import { buildOracleForecastAlert, shouldSendOracleForecastAlert, buildOracleForecastTelegramMessage } from "./oracle-forecast-telegram-alerts.js";
 import { resolveEdgeCandleTouch, edgeScoreBucket, buildEdgePerformanceGroup, buildEdgeInstrumentBreakdown } from "./edge-outcome.js";
 
-import { buildSniperLearningInsights, filterSniperSamplesByInstrument, normalizeInstrumentCode } from "./sniper-learning-insights.js";
+import { buildSniperLearningInsights, filterSniperSamplesByInstrument, normalizeInstrumentCode, selectInstrumentShadowState } from "./sniper-learning-insights.js";
 import { buildQuantumResearchLedger } from "./quantum-research-ledger.js";
 import { updateIndependentShadowStrategies } from "./independent-shadow-strategies.js";
 import { createMovementStudy, updateMovementStudies, summarizeMovementStudies } from "./price-movement-study.js";
@@ -5596,7 +5596,7 @@ async function handleSniperStats(request, env) {
     updateIndependentShadowStrategies({}, { instrument: "BTCUSD" }, [], Date.now());
   // The legacy top-level fields must follow the requested symbol so older
   // dashboard clients never display Gold shadow metrics while viewing BTC.
-  const selectedShadow = requestedInstrument === "BTCUSD" ? btcIndependentShadow : independentShadow;
+  const selectedShadow = selectInstrumentShadowState(requestedInstrument, independentShadow, btcIndependentShadow);
   const selectedShadowUpdatedAt = requestedInstrument === "BTCUSD"
     ? btcShadowState?.updatedAt
     : state?.shadowStrategies?.updatedAt;
