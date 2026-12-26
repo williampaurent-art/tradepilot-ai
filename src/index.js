@@ -18,6 +18,7 @@ import { buildOracleForecastAlert, shouldSendOracleForecastAlert, buildOracleFor
 import { resolveEdgeCandleTouch, edgeScoreBucket, buildEdgePerformanceGroup } from "./edge-outcome.js";
 
 import { buildSniperLearningInsights } from "./sniper-learning-insights.js";
+import { createMovementStudy, updateMovementStudies, summarizeMovementStudies } from "./price-movement-study.js";
 
 const CONFIG = {
   SERVICE: "TradePilot AI",
@@ -1686,6 +1687,8 @@ async function updateSniperStatistics(env, signal, m1, settings = {}) {
   // Résolution chronologique : en cas de TP et SL dans la même bougie,
   // on retient le SL par prudence (l'ordre intrabougie est inconnu).
   for (const sample of samples) {
+    // Mesure indépendante des excursions symétriques +5/-5 et +10/-10 points.
+    updateMovementStudies(sample, m1, now);
     if (sample.outcome !== "PENDING") continue;
     const eligible = m1.filter(bar =>
       bar.time >= sample.firstEligibleBarTime &&
@@ -1793,6 +1796,8 @@ async function updateSniperStatistics(env, signal, m1, settings = {}) {
           : mid + stop - spread / 2,
         targetMove: target,
         stopMove: stop,
+        // Étude directionnelle indépendante du TP/SL du signal.
+        movementStudy: createMovementStudy(mid, now),
         outcome: "PENDING",
         resolution: null
       });
@@ -5514,6 +5519,7 @@ async function handleSniperStats(env) {
     timeouts: samples.filter(sample => sample.outcome === "TIMEOUT").length,
     buckets,
     learning: buildSniperLearningInsights(samples),
+    movementStudy: summarizeMovementStudies(samples),
     updatedAt: state?.updatedAt ? new Date(state.updatedAt).toISOString() : null,
     note: "Résultats simulés sur OHLC M1, spread d'entrée pris en compte de façon prudente; commissions, slippage et prix bid/ask historiques ne sont pas disponibles. Aucun taux n'est garanti."
   });
