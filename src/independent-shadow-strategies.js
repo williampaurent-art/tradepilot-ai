@@ -74,6 +74,15 @@ function resolveTrades(trades, candles, now) {
     }
   }
 }
+function wilsonInterval(successes, total, z = 1.96) {
+  if (!total) return null;
+  const p = successes / total;
+  const z2 = z * z;
+  const denominator = 1 + z2 / total;
+  const center = (p + z2 / (2 * total)) / denominator;
+  const margin = z * Math.sqrt((p * (1 - p) / total) + (z2 / (4 * total * total))) / denominator;
+  return { lower: Number((Math.max(0, center - margin) * 100).toFixed(1)), upper: Number((Math.min(1, center + margin) * 100).toFixed(1)), confidence: 0.95, method: "WILSON" };
+}
 function summarize(strategy, trades) {
   const wins = trades.filter(x => x.outcome === "WIN").length;
   const losses = trades.filter(x => x.outcome === "LOSS").length;
@@ -114,7 +123,18 @@ function summarize(strategy, trades) {
     id: strategy.id, status: trades.length ? "COLLECTING" : "WAITING_FOR_SETUP",
     trades: trades.length, wins, losses, timeouts, pending,
     winRateIncludingTimeouts: resolved ? Number((wins / resolved * 100).toFixed(1)) : null,
+    winRateOnTpSlOnly: (wins + losses) ? Number((wins / (wins + losses) * 100).toFixed(1)) : null,
+    winRateConfidence95: wilsonInterval(wins, wins + losses),
     scoredTrades: scored.length,
+    evidence: {
+      status: scored.length >= 30 ? "MINIMUM_SAMPLE_REACHED" : "INSUFFICIENT_DATA",
+      minimumResolvedTrades: 30,
+      resolvedDirectionalTrades: scored.length,
+      pendingTrades: pending,
+      timeoutsExcludedFromR: timeouts,
+      confidenceIntervalAppliesTo: "WIN_RATE_TP_SL_ONLY",
+      caveat: "L'intervalle de confiance décrit uniquement le taux TP/SL observé; il ne prouve pas un avantage futur. Les TIMEOUT restent hors expectancy faute de prix de clôture mark-to-market."
+    },
     expectancyR: scored.length ? Number((rValues.reduce((a,b)=>a+b,0)/scored.length).toFixed(3)) : null,
     netR: scored.length ? Number(rValues.reduce((a,b)=>a+b,0).toFixed(3)) : null,
     profitFactor: grossLossR ? Number((grossProfitR/grossLossR).toFixed(3)) : grossProfitR ? "INFINITY_NO_LOSSES" : null,
