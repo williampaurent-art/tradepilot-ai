@@ -151,8 +151,9 @@ function summarize(strategy, trades) {
       resolvedDirectionalTrades: scored.length,
       pendingTrades: pending,
       timeoutsExcludedFromR: trades.filter(x => x.outcome === "TIMEOUT" && !Number.isFinite(x.rMultiple)).length,
+      timeoutsValuedWithEntrySpreadProxy: trades.filter(x => x.outcome === "TIMEOUT" && Number.isFinite(x.rMultiple) && x.resolution === "MAX_HOLD_MARK_TO_MARKET_ENTRY_SPREAD_PROXY").length,
       confidenceIntervalAppliesTo: "WIN_RATE_TP_SL_ONLY",
-      caveat: "L'intervalle de confiance décrit uniquement le taux TP/SL observé; il ne prouve pas un avantage futur. Les TIMEOUT restent hors expectancy faute de prix de clôture mark-to-market."
+      caveat: "L'intervalle de confiance décrit uniquement le taux TP/SL observé; il ne prouve pas un avantage futur. Les TIMEOUT ne sont inclus dans le R que si une clôture M1 complète et un spread d'entrée exploitable sont disponibles."
     },
     expectancyR: scored.length ? Number((rValues.reduce((a,b)=>a+b,0)/scored.length).toFixed(3)) : null,
     netR: scored.length ? Number(rValues.reduce((a,b)=>a+b,0).toFixed(3)) : null,
@@ -164,7 +165,7 @@ function summarize(strategy, trades) {
     performanceByRegime: byRegime,
     tpModel: "ATR_MULTIPLE", stopAtr: strategy.stopAtr, targetAtr: strategy.targetAtr,
     independentEntryRule: strategy.mode,
-    accountingNote: "R brut indicatif: TP=targetDistance/stopDistance, SL=-1R; TIMEOUT exclu de l'expectancy faute de clôture mark-to-market. Spread intégré aux niveaux simulés; commissions et slippage non disponibles."
+    accountingNote: "R simulé indicatif: TP=targetDistance/stopDistance, SL=-1R; TIMEOUT valorisé au dernier close M1 complet avec spread d'entrée comme proxy, sinon exclu. Spread intégré aux niveaux simulés; commissions et slippage non capturés."
   };
 }
 export function updateIndependentShadowStrategies(previous = {}, observation = {}, candles = [], now = Date.now()) {
