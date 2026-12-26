@@ -78,12 +78,12 @@ test("challenge keeps Gold and BTC journals isolated", () => {
 
 test("explicit costs are deducted before comparing challenger", () => {
   const champion = series(Array(80).fill(0.1));
-  const candidate = series(Array(80).fill(0.2));
+  const candidate = series(Array.from({ length: 80 }, (_, i) => i % 2 ? 0.22 : 0.2));
   for (const row of candidate) {
     row.costs = { spreadR: 0.03, commissionR: 0.02, slippageR: 0.01 };
     row.netR = row.grossR - 0.06;
   }
   const result = compare(champion, candidate);
   assert.equal(result.status, "PAPER_SHADOW_CANDIDATE");
-  assert.equal(result.candidate.meanRPerPeriod, 0.14);
+  assert.equal(result.candidate.meanRPerPeriod, 0.15);
 });
