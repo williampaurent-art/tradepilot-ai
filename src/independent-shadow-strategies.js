@@ -20,7 +20,7 @@ function assessCandidate(strategy, market, quoteEligible) {
   if (!finite(score)) reasons.push("SCORE_UNAVAILABLE");
   else if (score < strategy.minScore) reasons.push("SCORE_BELOW_MINIMUM");
   if (!m1) reasons.push("M1_TREND_UNAVAILABLE_OR_NEUTRAL");
-  if (!m5) reasons.push("M5_TREND_UNAVAILABLE_OR_NEUTRAL");
+  if (strategy.mode !== "EARLY" && !m5) reasons.push("M5_TREND_UNAVAILABLE_OR_NEUTRAL");
   if (strategy.mode === "STRICT") {
     if (!m15) reasons.push("M15_TREND_UNAVAILABLE_OR_NEUTRAL");
     if (m1 && m5 && m1 !== m5) reasons.push("M1_M5_CONFLICT");
@@ -34,7 +34,9 @@ function assessCandidate(strategy, market, quoteEligible) {
     else if (Number(market.adxM1.adx) < strategy.minAdx) reasons.push("ADX_BELOW_MINIMUM");
   }
   if (strategy.mode === "EARLY") {
-    if (m1 && m5 && m1 !== m5) reasons.push("M1_M5_CONFLICT");
+    // Early momentum may lead M5: neutral M5 is permitted, but an opposing
+    // M5 or M15 direction remains a hard veto.
+    if (m5 && m1 && m1 !== m5) reasons.push("M5_OPPOSES_EARLY_DIRECTION");
     if (m15 && m1 && m15 !== m1) reasons.push("M15_OPPOSES_EARLY_DIRECTION");
   }
   const eligible = reasons.length === 0;
