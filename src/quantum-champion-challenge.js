@@ -33,7 +33,7 @@ function pairedTStatistic(differences) {
   const mean = differences.reduce((a, b) => a + b, 0) / n;
   const variance = differences.reduce((sum, value) => sum + (value - mean) ** 2, 0) / (n - 1);
   const sd = Math.sqrt(variance);
-  if (sd === 0) return mean > 0 ? Infinity : mean < 0 ? -Infinity : 0;
+  if (sd === 0) return null;
   return mean / (sd / Math.sqrt(n));
 }
 
@@ -114,7 +114,7 @@ export function assessQuantumChampionChallenge({
     champion: championStats,
     candidate: candidateStats,
     pairedMeanDifferenceR: round(differences.reduce((a, b) => a + b, 0) / differences.length),
-    pairedTStatistic: Number.isFinite(tStatistic) ? round(tStatistic, 3) : tStatistic,
+    pairedTStatistic: tStatistic === null ? null : round(tStatistic, 3),
     methodology: "Comparaison appariée sur périodes chronologiques identiques; les netR doivent intégrer spread, commissions et slippage. Le t-statistique simple ne corrige pas l'autocorrélation: compléter par bootstrap par blocs avant toute promotion.",
     promotion: blockers.length ? "NONE" : "PAPER_SHADOW_ONLY",
     liveTrading: false
