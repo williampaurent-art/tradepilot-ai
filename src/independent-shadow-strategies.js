@@ -139,7 +139,7 @@ export function updateIndependentShadowStrategies(previous = {}, observation = {
   const next = { version: 1, updatedAt: now, strategies: {}, entryDiagnostics: {} };
   for (const strategy of STRATEGIES) {
     const old = state.strategies?.[strategy.id] || {};
-    const trades = Array.isArray(old.trades) ? old.trades.slice() : [];
+    // Clone each record: resolveTrades mutates outcomes, and a shallow array copy\n    // would mutate the previous persisted state before the caller can detect changes.\n    const trades = Array.isArray(old.trades) ? old.trades.map(trade => ({ ...trade })) : [];
     resolveTrades(trades, candles, now);
     const pending = trades.some(x => x.outcome === "PENDING" && x.instrument === instrument);
     const assessment = assessCandidate(strategy, market, eligible);
