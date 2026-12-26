@@ -20,6 +20,7 @@ import { resolveEdgeCandleTouch, edgeScoreBucket, buildEdgePerformanceGroup, bui
 import { buildSniperLearningInsights } from "./sniper-learning-insights.js";
 import { createMovementStudy, updateMovementStudies, summarizeMovementStudies } from "./price-movement-study.js";
 import { consumeWorkspaceRateLimitNative } from "./workspace-rate-limit.js";
+import { writeKVCoalesced } from "./kv-write-coalescer.js";
 
 const CONFIG = {
   SERVICE: "TradePilot AI",
@@ -2772,7 +2773,7 @@ async function shouldSendAlert(env, signal) {
 // --------------------------------------------------
 
 async function saveCronStatus(env, status, details = {}) {
-  await writeKV(env, "cron_status", {
+  await writeKVCoalesced(env, "cron_status", {
     status,
     ...details,
     updatedAt: new Date().toISOString()
@@ -3516,7 +3517,7 @@ async function scheduledCheck(env, ctx) {
     await writeKV(env, "btc_early_momentum_state", unavailable, 7 * 86400);
     return unavailable;
   }).then(async btcEarlyMomentum => {
-    await writeKV(env, "btc_early_momentum_cron", {
+    await writeKVCoalesced(env, "btc_early_momentum_cron", {
       ok: btcEarlyMomentum.ok === true, level: btcEarlyMomentum.level || "NONE",
       notificationSent: btcEarlyMomentum.notificationSent === true,
       reason: btcEarlyMomentum.reason || null, generatedAt: btcEarlyMomentum.generatedAt,
@@ -3564,7 +3565,7 @@ async function scheduledCheck(env, ctx) {
           }
         }
       }
-      await writeKV(env, "oracle_cron_status", {
+      await writeKVCoalesced(env, "oracle_cron_status", {
         ok: dashboard.ok === true,
         status: dashboard.oracleForecast?.status || "UNAVAILABLE",
         recorded: dashboard.oracleMemory?.recorded === true,
@@ -3581,8 +3582,8 @@ async function scheduledCheck(env, ctx) {
     }
   })();
   const customerBotsBackground = processActiveCustomerBots(env)
-    .then(result => writeKV(env, "customer_bot_cron", result, 7 * 86400))
-    .catch(error => writeKV(env, "customer_bot_cron", {
+    .then(result => writeKVCoalesced(env, "customer_bot_cron", result, 7 * 86400))
+    .catch(error => writeKVCoalesced(env, "customer_bot_cron", {
       ok: false, error: String(error?.message || error), generatedAt: new Date().toISOString()
     }, 7 * 86400));
   if (ctx?.waitUntil) {
