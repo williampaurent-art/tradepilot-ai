@@ -19,7 +19,7 @@ import { resolveEdgeCandleTouch, edgeScoreBucket, buildEdgePerformanceGroup, bui
 
 import { buildSniperLearningInsights } from "./sniper-learning-insights.js";
 import { createMovementStudy, updateMovementStudies, summarizeMovementStudies } from "./price-movement-study.js";
-import { consumeWorkspaceRateLimitD1, cleanupExpiredWorkspaceRateLimits } from "./workspace-rate-limit.js";
+import { consumeWorkspaceRateLimitNative } from "./workspace-rate-limit.js";
 
 const CONFIG = {
   SERVICE: "TradePilot AI",
@@ -86,7 +86,9 @@ function withCors(response, request, env) {
 }
 // Fixed-window KV counter per workspace and route. KV is approximate; strict enforcement should use Cloudflare Rate Limiting.
 async function consumeWorkspaceRateLimit(env, workspaceId, route, limit, windowSeconds) {
-  return consumeWorkspaceRateLimitD1(env, workspaceId, route, limit, windowSeconds);
+  // Native Cloudflare enforcement is shared across Worker isolates and independent
+  // from KV/D1 daily row quotas. The binding enforces 30 requests per 60 seconds.
+  return consumeWorkspaceRateLimitNative(env, workspaceId, route);
 }
 
 function workspaceRateLimitResponse(env, workspaceId, route, limit, windowSeconds) {
@@ -3494,8 +3496,6 @@ async function runCryptoEarlyMomentumRadar(env) {
 
 async function scheduledCheck(env, ctx) {
   const cycleStartedAt = Date.now();
-  // Prune expired D1 rate-limit buckets; this query runs on the existing 3-minute cron.
-  await cleanupExpiredWorkspaceRateLimits(env, cycleStartedAt);
   await saveCronStatus(env, "RUNNING", {
     cycleStartedAt: new Date(cycleStartedAt).toISOString(),
     cycleStartedAtMs: cycleStartedAt
