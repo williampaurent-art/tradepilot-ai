@@ -3174,7 +3174,7 @@ async function processX10Virtual(env, signal) {
   state.openPosition = {
     id: "X10-" + Date.now(),
     engine: "TRADEPILOT_X10_AGGRESSIVE_VIRTUAL",
-    instrument: requestedInstrument,
+    instrument: CONFIG.SYMBOL,
     direction: currentDirection,
     status: "OPEN",
     entryPrice,
@@ -5602,7 +5602,7 @@ async function handleSniperStats(request, env) {
   }
   return json({
     ok: true,
-    instrument: CONFIG.SYMBOL,
+    instrument: requestedInstrument,
     strategy: { target: CONFIG.TARGET, stop: CONFIG.STOP },
     validation: {
       targetHistoricalWinRate: SNIPER_STATS.TARGET_WIN_RATE * 100,
