@@ -116,3 +116,16 @@ test("resolving a shadow trade never mutates the previous persisted snapshot", (
  assert.equal(previous.strategies.SHADOW_STRICT_MTF_V1.trades[0].outcome,"PENDING");
  assert.equal(resolved.strategies.SHADOW_STRICT_MTF_V1.trades[0].outcome,"WIN");
 });
+
+test("performance evidence stays insufficient until 30 resolved TP/SL outcomes", () => {
+ const opened=updateIndependentShadowStrategies({}, {instrument:"BTCUSD",score:85,market,liveQuote:quote}, [], 120000);
+ const bar={time:180000,high:105,low:99,open:100,close:104};
+ const resolved=updateIndependentShadowStrategies(opened,{instrument:"BTCUSD",score:85,market,liveQuote:quote},[bar],240000);
+ const stats=resolved.summary.SHADOW_STRICT_MTF_V1;
+ assert.equal(stats.evidence.status,"INSUFFICIENT_DATA");
+ assert.equal(stats.evidence.resolvedDirectionalTrades,1);
+ assert.equal(stats.winRateOnTpSlOnly,100);
+ assert.ok(stats.winRateConfidence95.lower < 100);
+ assert.ok(stats.winRateConfidence95.upper <= 100);
+ assert.equal(stats.evidence.timeoutsExcludedFromR,0);
+});
