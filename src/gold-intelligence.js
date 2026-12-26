@@ -210,8 +210,16 @@ export async function getGoldNewsIntelligence(env, { forceRefresh = false } = {}
       ] });
       aiSynthesis = { status: "OK", model: "@cf/meta/llama-3.1-8b-instruct", text: clean(generated?.response || "", 1800), evidence };
     } catch (error) { aiSynthesis = { status: "UNAVAILABLE", reason: clean(error.message, 240) }; }
+  } else if (!ranked.length) {
+    aiSynthesis = {
+      status: "NO_EVIDENCE",
+      reason: "Synthèse non lancée : aucune actualité exploitable et vérifiable n'a été récupérée."
+    };
   } else {
-    aiSynthesis = { status: "NOT_CONFIGURED", reason: "Cloudflare Workers AI indisponible." };
+    aiSynthesis = {
+      status: "NOT_CONFIGURED",
+      reason: "Synthèse indisponible : le binding Cloudflare Workers AI n'est pas configuré."
+    };
   }
   const result = {
     ok: sources.some(source => source.status === "OK"),
