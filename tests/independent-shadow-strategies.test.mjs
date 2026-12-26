@@ -1,0 +1,29 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { updateIndependentShadowStrategies } from "../src/independent-shadow-strategies.js";
+const market = { trendM1:"BULLISH", trendM5:"BULLISH", trendM15:"BULLISH", atrM1:2, adxM1:{adx:25} };
+const quote = { mid:100, spread:0.1 };
+test("independent strategies open their own virtual entries without a confirmed signal", () => {
+ const r=updateIndependentShadowStrategies({}, {instrument:"XAUUSD",score:85,market,liveQuote:quote}, [], 120000);
+ assert.equal(r.summary.SHADOW_STRICT_MTF_V1.trades,1);
+ assert.equal(r.summary.SHADOW_CONSERVATIVE_V1.trades,1);
+ assert.equal(r.summary.SHADOW_EARLY_MOMENTUM_V1.trades,1);
+ assert.equal(r.liveTrading,false);
+});
+test("candidate rules remain separate and do not enter against a conflicting higher timeframe", () => {
+ const r=updateIndependentShadowStrategies({}, {instrument:"XAUUSD",score:90,market:{...market,trendM15:"BEARISH"},liveQuote:quote}, [], 120000);
+ assert.equal(r.summary.SHADOW_STRICT_MTF_V1.trades,0);
+ assert.equal(r.summary.SHADOW_CONSERVATIVE_V1.trades,0);
+ assert.equal(r.summary.SHADOW_EARLY_MOMENTUM_V1.trades,0);
+});
+test("virtual trade resolves TP and SL conservatively as a loss", () => {
+ const opened=updateIndependentShadowStrategies({}, {instrument:"XAUUSD",score:85,market,liveQuote:quote}, [], 120000);
+ const state=opened;
+ const bar={time:180000,high:105,low:97,open:100,close:102};
+ const resolved=updateIndependentShadowStrategies(state,{instrument:"XAUUSD",score:85,market,liveQuote:quote},[bar],240000);
+ assert.equal(resolved.summary.SHADOW_STRICT_MTF_V1.losses,1);
+});
+test("no entries are opened when quote spread is excessive", () => {
+ const r=updateIndependentShadowStrategies({}, {instrument:"XAUUSD",score:90,market,liveQuote:{...quote,spread:1}}, [], 120000);
+ assert.equal(r.summary.SHADOW_STRICT_MTF_V1.trades,0);
+});
