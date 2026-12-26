@@ -52,7 +52,7 @@ test("a pending Gold trade does not block a separate BTC challenger entry", () =
  assert.equal(btc.strategies.SHADOW_STRICT_MTF_V1.trades[1].instrument,"BTCUSD");
 });
 
-test("entry diagnostics explain why each challenger rejects a neutral M5 BTC setup", () => {
+test("entry diagnostics distinguish strict rejections from an eligible early neutral-M5 setup", () => {
  const r=updateIndependentShadowStrategies({}, {
    instrument:"BTCUSD", score:67,
    market:{trendM1:"BULLISH",trendM5:"NEUTRAL",trendM15:"NEUTRAL",atrM1:26.89,adxM1:{adx:35.09}},
@@ -63,7 +63,10 @@ test("entry diagnostics explain why each challenger rejects a neutral M5 BTC set
  assert.ok(d.SHADOW_STRICT_MTF_V1.reasons.includes("SCORE_BELOW_MINIMUM"));
  assert.ok(d.SHADOW_STRICT_MTF_V1.reasons.includes("M5_TREND_UNAVAILABLE_OR_NEUTRAL"));
  assert.ok(d.SHADOW_CONSERVATIVE_V1.reasons.includes("SCORE_BELOW_MINIMUM"));
- assert.ok(d.SHADOW_EARLY_MOMENTUM_V1.reasons.includes("M5_TREND_UNAVAILABLE_OR_NEUTRAL"));
+ assert.equal(d.SHADOW_EARLY_MOMENTUM_V1.eligible,true);
+ assert.equal(d.SHADOW_EARLY_MOMENTUM_V1.direction,"BUY");
+ assert.deepEqual(d.SHADOW_EARLY_MOMENTUM_V1.reasons,[]);
+ assert.equal(r.summary.SHADOW_EARLY_MOMENTUM_V1.trades,1);
  assert.equal(r.summary.SHADOW_STRICT_MTF_V1.trades,0);
 });
 test("entry diagnostics mark a strategy blocked while its prior virtual trade is pending", () => {
