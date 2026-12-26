@@ -28,12 +28,9 @@ test("replays both sides on the same historical windows", () => {
 });
 
 test("excludes candles where TP and SL are both touched", () => {
-  const data = [
-    {open:100,high:100.1,low:99.9,close:100},
-    {open:100,high:102,low:98,close:100},
-    {open:100,high:100.1,low:99.9,close:100},
-    {open:100,high:100.1,low:99.9,close:100}
-  ];
+  const data = Array.from({ length: 60 }, (_, i) => ({
+    open: 100, high: i ? 102 : 100.1, low: i ? 98 : 99.9, close: 100
+  }));
   const result = evaluateDualScenarios({
     candles: data, stopDistance: 1, targetDistance: 1, horizon: 1,
     minimumSamples: 1
