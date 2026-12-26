@@ -5461,6 +5461,7 @@ async function handleStatus(env) {
   return json({
     ok: true,
     service: CONFIG.SERVICE,
+    deployment: env.CF_VERSION_METADATA ? { versionId: env.CF_VERSION_METADATA.id || null, versionTag: env.CF_VERSION_METADATA.tag || null, createdAt: env.CF_VERSION_METADATA.timestamp || null } : null,
     build: {
       id: "telegram-momentum-radar-v2",
       features: {
@@ -6626,6 +6627,7 @@ async function handlePublicConfig(env) {
 
 async function handleHealth(env) {
   return json({
+    deployment: env.CF_VERSION_METADATA ? { versionId: env.CF_VERSION_METADATA.id || null, versionTag: env.CF_VERSION_METADATA.tag || null, createdAt: env.CF_VERSION_METADATA.timestamp || null } : null,
     build: {
       id: "telegram-momentum-radar-v2",
       features: {
