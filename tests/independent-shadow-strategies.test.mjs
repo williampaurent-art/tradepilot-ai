@@ -129,3 +129,28 @@ test("performance evidence stays insufficient until 30 resolved TP/SL outcomes",
  assert.ok(stats.winRateConfidence95.upper <= 100);
  assert.equal(stats.evidence.timeoutsExcludedFromR,0);
 });
+
+test("timeout is marked to market at the last completed M1 close with an explicit entry-spread proxy",()=>{
+ const opened=updateIndependentShadowStrategies({}, {instrument:"XAUUSD",score:85,market,liveQuote:quote}, [], 120000);
+ const expiry=opened.strategies.SHADOW_STRICT_MTF_V1.trades[0].expiresAt;
+ const resolved=updateIndependentShadowStrategies(opened,{instrument:"XAUUSD",score:0,market,liveQuote:quote},[
+  {time:expiry-60000,open:100,high:103.5,low:99.5,close:103}
+ ],expiry);
+ const trade=resolved.strategies.SHADOW_STRICT_MTF_V1.trades[0];
+ assert.equal(trade.outcome,"TIMEOUT");
+ assert.equal(trade.resolution,"MAX_HOLD_MARK_TO_MARKET_ENTRY_SPREAD_PROXY");
+ assert.equal(trade.grossRMultiple,1.5);
+ assert.equal(trade.timeoutSpreadCostR,0.05);
+ assert.equal(trade.rMultiple,1.45);
+ assert.equal(resolved.summary.SHADOW_STRICT_MTF_V1.evidence.timeoutsExcludedFromR,0);
+});
+test("timeout without a completed close remains unpriced and excluded from R",()=>{
+ const opened=updateIndependentShadowStrategies({}, {instrument:"BTCUSD",score:85,market,liveQuote:quote}, [], 120000);
+ const expiry=opened.strategies.SHADOW_STRICT_MTF_V1.trades[0].expiresAt;
+ const resolved=updateIndependentShadowStrategies(opened,{instrument:"BTCUSD",score:0,market,liveQuote:quote},[],expiry);
+ const trade=resolved.strategies.SHADOW_STRICT_MTF_V1.trades[0];
+ assert.equal(trade.outcome,"TIMEOUT");
+ assert.equal(trade.resolution,"MAX_HOLD_UNPRICED");
+ assert.equal(trade.rMultiple,null);
+ assert.equal(resolved.summary.SHADOW_STRICT_MTF_V1.evidence.timeoutsExcludedFromR,1);
+});
