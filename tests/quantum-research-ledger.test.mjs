@@ -21,7 +21,7 @@ test("independent shadow journal is instrument-isolated and exposes gross-only b
  assert.equal(gold.strategies.S1.resolvedDirectionalTrades,2);
  assert.equal(gold.strategies.S1.timeouts,2);
  assert.equal(gold.strategies.S1.pending,1);
- assert.equal(gold.strategies.S1.daily.length,1);
+ assert.equal(gold.strategies.S1.daily.length,2);
  assert.equal(gold.strategies.S1.daily[0].grossR,0.5);
  assert.equal(gold.gateReady,false);
  assert.equal(gold.costs.commissionR,"NOT_CAPTURED");
