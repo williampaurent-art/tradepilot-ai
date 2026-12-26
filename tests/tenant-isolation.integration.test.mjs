@@ -113,7 +113,8 @@ test("D1 migrations apply and authenticated customers cannot read or mutate anot
       "0009_agent_performance.sql",
       "0010_oracle_24h_horizon.sql",
       "0010_oracle_snapshots.sql",
-      "0011_forecast_expiration_lifecycle.sql"
+      "0011_forecast_expiration_lifecycle.sql",
+      "0012_workspace_rate_limits.sql"
     ]) {
       const sql = await readFile(new URL("../migrations/" + name, import.meta.url), "utf8");
       db.exec(sql);
@@ -124,7 +125,8 @@ test("D1 migrations apply and authenticated customers cannot read or mutate anot
       "market_vision_horizon_outcomes_v2",
       "market_vision_agent_outcomes_v2",
       "oracle_forecast_snapshots",
-      "market_vision_forecast_expirations"
+      "market_vision_forecast_expirations",
+      "workspace_rate_limits"
     ]) {
       const row = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?").get(table);
       assert.ok(row, "Expected latest D1 migration to create " + table);
