@@ -4,9 +4,9 @@ import { buildQuantumResearchLedger } from "../src/quantum-research-ledger.js";
 const day=(hour,extra={})=>({createdAt:Date.parse("2026-12-01T"+hour+":00:00Z"),outcome:"WIN",targetMove:10,stopMove:5,direction:"BUY",score:75,features:{trendM1:"BULLISH",trendM5:"BULLISH",trendM15:"BULLISH"},...extra});
 test("builds baseline and strict multi-timeframe shadow challenger",()=>{
  const r=buildQuantumResearchLedger([day("10"),day("11",{outcome:"LOSS"}),day("12",{score:65}),day("13",{features:{trendM1:"BULLISH",trendM5:"BEARISH",trendM15:"BULLISH"}}),day("14",{direction:"SELL"})]);
- assert.equal(r.status,"SHADOW_CHALLENGER_GROSS_PROXY");assert.equal(r.baseline.periods,1);assert.equal(r.baseline.daily[0].grossRProxy,1);
+ assert.equal(r.status,"SHADOW_CHALLENGER_GROSS_PROXY");assert.equal(r.baseline.periods,1);assert.equal(r.baseline.daily[0].grossRProxy,7);
  assert.equal(r.challenger.id,"STRICT_MTF_SCORE70_V1");assert.equal(r.challenger.resolvedTrades,2);assert.equal(r.challenger.daily[0].grossRProxy,1);
- assert.equal(r.pairedGrossR[0].challengerGrossRProxy,1);assert.equal(r.gateReady,false);assert.equal(r.promotion,"NONE");assert.equal(r.liveTrading,false);
+ assert.equal(r.pairedGrossR[0].championGrossRProxy,7);assert.equal(r.pairedGrossR[0].challengerGrossRProxy,1);assert.equal(r.gateReady,false);assert.equal(r.promotion,"NONE");assert.equal(r.liveTrading,false);
  assert.ok(r.blockers.some(x=>x.includes("commissions")));
 });
 test("timeouts and pending samples are visible but excluded",()=>{
