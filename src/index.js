@@ -6647,6 +6647,8 @@ async function handleHealth(env) {
     instrument: CONFIG.SYMBOL,
     kvConfigured: Boolean(env.TP_STATE),
     d1Configured: Boolean(env.DB),
+    workspaceRateLimitConfigured: Boolean(env.UPSTREAM_API_LIMITER && typeof env.UPSTREAM_API_LIMITER.limit === "function"),
+    workspaceRateLimitMode: "CLOUDFLARE_NATIVE_30_PER_60_SECONDS_PER_WORKSPACE_ROUTE",
     telegramConfigured: telegramConfigured(env),
     telegramGroupConfigured: Boolean(env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_GROUP_CHAT_ID),
     aiConfigured: Boolean(env.AI && typeof env.AI.run === "function"),
