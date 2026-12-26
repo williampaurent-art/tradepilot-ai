@@ -2872,7 +2872,7 @@ function buildEdgeStats(items) {
   };
   return {
     ok: true, instrument: CONFIG.SYMBOL, generatedAt: new Date().toISOString(),
-    methodology: "Alertes Telegram confirmées uniquement. Première bougie M1 complète après l'alerte. Premier contact TP/SL ; si les deux sont touchés dans la même bougie, résultat ambigu exclu. Spread, slippage et frais non simulés.",
+    methodology: "Alertes Telegram confirmées uniquement. Première bougie M1 complète après l'alerte. Premier contact TP/SL ; si les deux sont touchés dans la même bougie, résultat ambigu exclu. Un stop franchi à l'ouverture est compté au prix d'ouverture défavorable. Spread, slippage et frais non simulés.",
     sample: scored.length, wins: wins.length, losses: losses.length,
     winRate: scored.length ? Number((wins.length / scored.length * 100).toFixed(1)) : null,
     averageR: averageR === null ? null : Number(averageR.toFixed(3)),
