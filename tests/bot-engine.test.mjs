@@ -103,9 +103,11 @@ const quote = {
   source: "test"
 };
 
-test("health exposes D1 binding availability separately from KV", () => {
+test("health exposes D1 and native workspace rate-limit readiness separately from KV", () => {
   const health = workerSource.slice(workerSource.indexOf("async function handleHealth"), workerSource.indexOf("// Diagnostic des bougies"));
   assert.match(health, /d1Configured:\s*Boolean\(env\.DB\)/);
+  assert.match(health, /workspaceRateLimitConfigured:\s*Boolean\(env\.UPSTREAM_API_LIMITER/);
+  assert.match(health, /workspaceRateLimitMode:\s*"CLOUDFLARE_NATIVE_30_PER_60_SECONDS_PER_WORKSPACE_ROUTE"/);
 });
 
 test("cron records its configured confirmation threshold after a Telegram alert", () => {
