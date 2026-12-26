@@ -2241,9 +2241,33 @@ async function getSignal(settings, env, recordStatistics = false) {
       horizon: 20,
       minimumSamples: 20,
       minimumWinRate: 55,
-      minimumEdgePoints: 8
+      minimumEdgePoints: 8,
+      candidateScales: [0.6, 0.8, 1]
     });
     filtered.dualScenario = dualScenario;
+    if (dualScenario.selected === proposedDirection && dualScenario.selectedScale) {
+      // Apply only a validated contraction of the already structurally approved
+      // TP/SL plan. The engine is never allowed to widen structural distances.
+      const side = proposedDirection;
+      const sign = side === "BUY" ? 1 : -1;
+      const entry = Number(filtered.entry);
+      const stopMove = Number(dualScenario.stopDistance);
+      const targetMove = Number(dualScenario.targetDistance);
+      const stopPrice = Number((entry - sign * stopMove).toFixed(2));
+      const targetPrice = Number((entry + sign * targetMove).toFixed(2));
+      filtered.stopMove = stopMove;
+      filtered.targetMove = targetMove;
+      filtered.stopPrice = stopPrice;
+      filtered.targetPrice = targetPrice;
+      filtered.riskReward = Number((targetMove / stopMove).toFixed(3));
+      filtered.tradePlan = {
+        ...filtered.tradePlan,
+        stopMove, targetMove, stopPrice, targetPrice,
+        riskReward: filtered.riskReward,
+        dualScenarioScale: dualScenario.selectedScale,
+        optimization: "Distances réduites selon validation chronologique indépendante."
+      };
+    }
     if (dualScenario.selected !== proposedDirection) {
       const blocker = dualScenario.selected === "NONE"
         ? "Duel virtuel BUY/SELL : historique insuffisant ou avantage directionnel trop faible. Entrée suspendue."
