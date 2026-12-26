@@ -34,6 +34,7 @@ export function calculateEdgeR({ isBuy, entry, stop, resolvedPrice } = {}) {
  * Score bands are retrospective descriptors, never probabilities or live gates.
  */
 export function edgeScoreBucket(score) {
+  if (score === null || score === undefined || score === "") return null;
   const value = Number(score);
   if (!Number.isFinite(value) || value < 0 || value > 100) return null;
   if (value < 60) return "0-59";
