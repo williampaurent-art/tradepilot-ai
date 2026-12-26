@@ -18,7 +18,7 @@ import { buildOracleForecastAlert, shouldSendOracleForecastAlert, buildOracleFor
 import { resolveEdgeCandleTouch, edgeScoreBucket, buildEdgePerformanceGroup, buildEdgeInstrumentBreakdown } from "./edge-outcome.js";
 
 import { buildSniperLearningInsights, filterSniperSamplesByInstrument, normalizeInstrumentCode, selectInstrumentShadowState } from "./sniper-learning-insights.js";
-import { buildQuantumResearchLedger } from "./quantum-research-ledger.js";
+import { buildQuantumResearchLedger, buildIndependentShadowJournalLedger } from "./quantum-research-ledger.js";
 import { updateIndependentShadowStrategies } from "./independent-shadow-strategies.js";
 import { createMovementStudy, updateMovementStudies, summarizeMovementStudies } from "./price-movement-study.js";
 import { consumeWorkspaceRateLimitNative } from "./workspace-rate-limit.js";
@@ -5627,7 +5627,7 @@ async function handleSniperStats(request, env) {
     buckets,
     learning: buildSniperLearningInsights(samples, requestedInstrument),
     movementStudy: summarizeMovementStudies(instrumentSamples),
-    researchLab: buildQuantumResearchLedger(instrumentSamples),
+    researchLab: { ...buildQuantumResearchLedger(instrumentSamples), independentJournals: buildIndependentShadowJournalLedger(selectedShadow, requestedInstrument) },
     independentShadowStrategies: selectedShadow.summary || {},
     independentShadowEntryDiagnostics: selectedShadow.entryDiagnostics || {},
     independentShadowStrategiesByInstrument: {
