@@ -15,7 +15,7 @@ import { fetchXausMarketReference } from "./xaus-market-data.js";
 import { inspectMarketDataQuality, inspectSourceCandleSequence } from "./market-data-quality.js";
 import { detectEarlyMomentum, buildEarlyMomentumMessage, measureLiveQuoteImpulse, isGenuinePrecursorAlert, isTelegramMomentumAlert } from "./early-momentum-alerts.js";
 import { buildOracleForecastAlert, shouldSendOracleForecastAlert, buildOracleForecastTelegramMessage } from "./oracle-forecast-telegram-alerts.js";
-import { resolveEdgeCandleTouch, edgeScoreBucket, buildEdgePerformanceGroup } from "./edge-outcome.js";
+import { resolveEdgeCandleTouch, edgeScoreBucket, buildEdgePerformanceGroup, buildEdgeInstrumentBreakdown } from "./edge-outcome.js";
 
 import { buildSniperLearningInsights } from "./sniper-learning-insights.js";
 import { createMovementStudy, updateMovementStudies, summarizeMovementStudies } from "./price-movement-study.js";
@@ -2887,6 +2887,7 @@ function buildEdgeStats(items) {
     winRate: overall.winRate, averageR: overall.averageR, expectancyR: overall.expectancyR,
     pending: pending.length, ambiguous: ambiguous.length, expired: expired.length,
     alertsTracked: alerts.length, bySide: { buy: bySide("ACHAT"), sell: bySide("VENTE") }, byScore,
+    byInstrument: buildEdgeInstrumentBreakdown(alerts, CONFIG.SYMBOL),
     confidenceLabel: scored.length < 30 ? "ÉCHANTILLON INSUFFISANT" : scored.length < 100 ? "ÉCHANTILLON EN CONSTRUCTION" : "ÉCHANTILLON PLUS ÉTOFFÉ"
   };
 }
@@ -2905,6 +2906,7 @@ async function appendSignalHistory(env, signal, state) {
     id: Date.now() + "-" + Math.random().toString(36).slice(2, 8),
     timestamp: new Date().toISOString(),
     signal: signal.signal || "ATTENDRE",
+    instrument: String(signal.instrument || signal.symbol || CONFIG.SYMBOL).toUpperCase().replace("/", ""),
     score: signal.score ?? null,
     alertLevel: signal.alertLevel || "NONE",
     state,
