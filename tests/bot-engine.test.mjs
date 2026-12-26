@@ -1,5 +1,5 @@
 import { resolveEdgeCandleTouch, calculateEdgeR, edgeScoreBucket, buildEdgePerformanceGroup, buildEdgeInstrumentBreakdown } from "../src/edge-outcome.js";
-import { consumeWorkspaceRateLimitD1, cleanupExpiredWorkspaceRateLimits } from "../src/workspace-rate-limit.js";
+import { consumeWorkspaceRateLimitNative } from "../src/workspace-rate-limit.js";
 import { evaluateDualScenarios } from "../src/dual-scenario-engine.js";
 import { buildSniperLearningInsights } from "../src/sniper-learning-insights.js";
 import { createMovementStudy, updateMovementStudies, summarizeMovementStudies } from "../src/price-movement-study.js";
@@ -37,7 +37,7 @@ const factorySource = workerSource
   .replace('import { evaluateDualScenarios } from "./dual-scenario-engine.js";', "")
   .replace('import { buildSniperLearningInsights } from "./sniper-learning-insights.js";', "")
   .replace('import { createMovementStudy, updateMovementStudies, summarizeMovementStudies } from "./price-movement-study.js";', "")
-  .replace('import { consumeWorkspaceRateLimitD1, cleanupExpiredWorkspaceRateLimits } from "./workspace-rate-limit.js";', "")
+  .replace('import { consumeWorkspaceRateLimitNative } from "./workspace-rate-limit.js";', "")
   .replace('import { getGoldNewsIntelligence, getFallbackGoldCalendar } from "./gold-intelligence.js";', "")
   .replace('import { fetchXausMarketReference } from "./xaus-market-data.js";', "")
   .replace('import { inspectMarketDataQuality, inspectSourceCandleSequence } from "./market-data-quality.js";', "")
@@ -198,7 +198,7 @@ test("cloud bot lifecycle endpoints are workspace-scoped and read-only for execu
 });
 
 
-const security = new Function("consumeWorkspaceRateLimitD1", "cleanupExpiredWorkspaceRateLimits", factorySource + "; return { allowedCorsOrigin, withCors, consumeWorkspaceRateLimit, readBoundedJson };")(consumeWorkspaceRateLimitD1, cleanupExpiredWorkspaceRateLimits);
+const security = new Function("consumeWorkspaceRateLimitNative", factorySource + "; return { allowedCorsOrigin, withCors, consumeWorkspaceRateLimit, readBoundedJson };")(consumeWorkspaceRateLimitNative);
 test("CORS allows same-origin and explicitly configured origins only", () => {
   const same = new Request("https://tradepilot.example/api/bots", { headers: { Origin: "https://tradepilot.example" } });
   const foreign = new Request("https://tradepilot.example/api/bots", { headers: { Origin: "https://attacker.example" } });
@@ -209,39 +209,23 @@ test("CORS allows same-origin and explicitly configured origins only", () => {
   assert.equal(security.withCors(new Response("ok"), same, {}).headers.get("access-control-allow-origin"), "https://tradepilot.example");
   assert.equal(security.withCors(new Response("ok"), foreign, {}).headers.get("access-control-allow-origin"), null);
 });
-test("workspace rate limits use D1 atomically, isolate tenants and fail closed without D1", async () => {
-  const { DatabaseSync } = await import("node:sqlite");
-  const db = new DatabaseSync(":memory:");
-  db.exec(`
-    CREATE TABLE workspace_rate_limits (
-      workspace_id TEXT NOT NULL, route TEXT NOT NULL, window_bucket INTEGER NOT NULL,
-      request_count INTEGER NOT NULL DEFAULT 0, expires_at INTEGER NOT NULL,
-      created_at TEXT DEFAULT CURRENT_TIMESTAMP, updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
-      PRIMARY KEY(workspace_id, route, window_bucket)
-    );
-  `);
-  const env = { DB: { prepare(sql) {
-    let values = [];
-    return { bind(...args) { values = args; return this; },
-      async first() { return db.prepare(sql).get(...values) ?? null; },
-      async run() { const result = db.prepare(sql).run(...values); return { meta: { changes: Number(result.changes) } }; }
-    };
+test("workspace rate limits use Cloudflare native binding, isolate tenants and fail closed", async () => {
+  const counts = new Map();
+  const env = { UPSTREAM_API_LIMITER: { async limit({ key }) {
+    const count = counts.get(key) || 0;
+    counts.set(key, count + 1);
+    return { success: count < 2 };
   }}};
-  const now = Date.now();
-  assert.equal((await security.consumeWorkspaceRateLimit(env, "workspace-a", "assistant", 2, 600, now)).ok, true);
-  assert.equal((await security.consumeWorkspaceRateLimit(env, "workspace-a", "assistant", 2, 600, now)).ok, true);
-  const blocked = await security.consumeWorkspaceRateLimit(env, "workspace-a", "assistant", 2, 600, now);
+  assert.equal((await security.consumeWorkspaceRateLimit(env, "workspace-a", "assistant", 2, 600)).ok, true);
+  assert.equal((await security.consumeWorkspaceRateLimit(env, "workspace-a", "assistant", 2, 600)).ok, true);
+  const blocked = await security.consumeWorkspaceRateLimit(env, "workspace-a", "assistant", 2, 600);
   assert.equal(blocked.ok, false); assert.equal(blocked.status, 429);
-  assert.equal((await security.consumeWorkspaceRateLimit(env, "workspace-b", "assistant", 2, 600, now)).ok, true);
-  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM workspace_rate_limits").get().n, 2);
-  db.prepare("INSERT INTO workspace_rate_limits (workspace_id,route,window_bucket,request_count,expires_at) VALUES (?,?,?,?,?)")
-    .run("workspace-a", "expired", 1, 1, now - 1);
-  const cleanup = await cleanupExpiredWorkspaceRateLimits(env, now);
-  assert.equal(cleanup.ok, true);
-  assert.equal(cleanup.deleted, 1);
-  const unavailable = await security.consumeWorkspaceRateLimit({}, "workspace-a", "assistant", 2, 600, now);
+  assert.equal((await security.consumeWorkspaceRateLimit(env, "workspace-b", "assistant", 2, 600)).ok, true);
+  assert.equal((await security.consumeWorkspaceRateLimit(env, "workspace-a", "bot_create", 2, 600)).ok, true);
+  const unavailable = await security.consumeWorkspaceRateLimit({}, "workspace-a", "assistant", 2, 600);
   assert.equal(unavailable.ok, false); assert.equal(unavailable.status, 503);
-  db.close();
+  const broken = await security.consumeWorkspaceRateLimit({ UPSTREAM_API_LIMITER: { async limit() { throw new Error("offline"); } } }, "workspace-a", "assistant", 2, 600);
+  assert.equal(broken.ok, false); assert.equal(broken.status, 503);
 });
 test("AI chat and standalone bot analysis require an authenticated workspace", () => {
   const assistant = workerSource.slice(workerSource.indexOf("async function handleAssistantChat"), workerSource.indexOf("async function handleTelegramTest"));
