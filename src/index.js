@@ -561,6 +561,57 @@ async function handleCryptoOracleMarket(env) {
   });
 }
 
+async function runBtcShadowStrategies(env) {
+  const timeframes = ["M1", "M5", "M15"];
+  const [series, quote] = await Promise.all([
+    Promise.all(timeframes.map(async timeframe => {
+      const bars = await fetchCryptoCandles(timeframe, 250);
+      const analysis = buildDashboardFrame(timeframe, bars);
+      return { timeframe, bars, result: { timeframe, ok: analysis.dataQuality?.ok === true, analysis } };
+    })),
+    fetchCryptoQuote()
+  ]);
+  const results = series.map(item => item.result);
+  const byTimeframe = new Map(series.map(item => [item.timeframe, item]));
+  const calendar = { configured: false, stale: true, status: "NOT_APPLICABLE_CRYPTO", events: [], riskLevel: "UNKNOWN" };
+  const anticipation = analyzeMarketAnticipation(results, true, calendar);
+  const m1 = byTimeframe.get("M1");
+  const market = {
+    trendM1: byTimeframe.get("M1")?.result.analysis.trend?.direction,
+    trendM5: byTimeframe.get("M5")?.result.analysis.trend?.direction,
+    trendM15: byTimeframe.get("M15")?.result.analysis.trend?.direction,
+    atrM1: m1?.result.analysis.indicators?.atr14,
+    adxM1: { adx: m1?.result.analysis.indicators?.adx14 }
+  };
+  const key = "btc_shadow_strategies_v1";
+  let stored = null;
+  try { stored = JSON.parse(await readKV(env, key) || "null"); } catch {}
+  const previous = stored?.shadowStrategies || {};
+  const next = updateIndependentShadowStrategies(previous, {
+    instrument: "BTCUSD",
+    score: anticipation.confluenceIndex,
+    market,
+    liveQuote: quote
+  }, m1?.bars || [], Date.now());
+  const previousTrades = JSON.stringify(previous.strategies || {});
+  const nextTrades = JSON.stringify(next.strategies || {});
+  // Persist only when a virtual entry opens or an outcome resolves. This
+  // avoids a new KV write every three-minute Cron cycle.
+  if (previousTrades !== nextTrades) {
+    await writeKV(env, key, {
+      version: 1,
+      instrument: "BTCUSD",
+      updatedAt: Date.now(),
+      shadowStrategies: next
+    }, SNIPER_STATS.SAMPLE_TTL_SECONDS);
+  }
+  return {
+    ok: true, instrument: "BTCUSD", score: anticipation.confluenceIndex,
+    direction: anticipation.direction, summary: next.summary,
+    updatedAt: previousTrades !== nextTrades ? new Date().toISOString() : stored?.updatedAt ? new Date(stored.updatedAt).toISOString() : null
+  };
+}
+
 async function handleOracleMarket(request, env) {
   const requested = String(new URL(request.url).searchParams.get("symbol") || "XAUUSD").toUpperCase();
   if (requested === "XAUUSD" || requested === "XAU/USD") return handleDashboardData(env);
@@ -3541,6 +3592,8 @@ async function scheduledCheck(env, ctx) {
     return btcEarlyMomentum;
   });
   if (ctx?.waitUntil) ctx.waitUntil(btcEarlyMomentumPromise);
+  const btcShadowPromise = runBtcShadowStrategies(env).catch(() => null);
+  if (ctx?.waitUntil) ctx.waitUntil(btcShadowPromise);
   const goldAnalysisStartedAt = Date.now();
   const goldSignalPromise = getSignal(settings, env, true).then(signal => ({
     signal: applyUltraPrecisionPolicy(signal),
@@ -5506,6 +5559,10 @@ async function handleSniperStats(env) {
   try { state = raw ? JSON.parse(raw) : null; } catch { state = null; }
   const samples = Array.isArray(state?.samples) ? state.samples : [];
   const independentShadow = state?.shadowStrategies || updateIndependentShadowStrategies({}, {}, [], Date.now());
+  let btcShadowState = null;
+  try { btcShadowState = JSON.parse(await readKV(env, "btc_shadow_strategies_v1") || "null"); } catch {}
+  const btcIndependentShadow = btcShadowState?.shadowStrategies ||
+    updateIndependentShadowStrategies({}, { instrument: "BTCUSD" }, [], Date.now());
   const buckets = [];
   for (const direction of ["BUY", "SELL"]) {
     for (const regime of ["TENDANCE", "RANGE", "TRANSITION", "INDETERMINE"]) {
@@ -5533,6 +5590,11 @@ async function handleSniperStats(env) {
     movementStudy: summarizeMovementStudies(samples),
     researchLab: buildQuantumResearchLedger(samples),
     independentShadowStrategies: independentShadow.summary || {},
+    independentShadowStrategiesByInstrument: {
+      XAUUSD: independentShadow.summary || {},
+      BTCUSD: btcIndependentShadow.summary || {}
+    },
+    btcShadowUpdatedAt: btcShadowState?.updatedAt ? new Date(btcShadowState.updatedAt).toISOString() : null,
     independentShadowMethod: independentShadow.method || null,
     independentShadowDisclaimer: independentShadow.disclaimer || null,
     independentShadowUpdatedAt: state?.shadowStrategies?.updatedAt ? new Date(state.shadowStrategies.updatedAt).toISOString() : null,
