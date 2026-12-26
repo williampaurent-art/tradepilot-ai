@@ -37,3 +37,48 @@ export function buildQuantumResearchLedger(samples=[]) {
  const blockers=["Simulations OHLC M1, pas exécutions réelles.","Commissions et slippage non intégrés : rendements bruts indicatifs.","Les variantes sont des filtres fantômes appliqués aux signaux existants, pas des stratégies indépendantes.","Les anciennes données sans instrument ne peuvent pas être attribuées à XAUUSD ou BTCUSD."];
  return {status:resolved.length?"SHADOW_VARIANTS_GROSS_PROXY":"COLLECTING_BASELINE",baseline:{source:"CONFIRMED_SIGNAL_M1_OHLC_PAPER_OUTCOMES",resolvedTrades:base.count,periods:base.daily.length,pending,timeouts,daily:base.daily},challenger:{...variants.STRICT_MTF_SCORE70_V1,rules:{minimumScore:70,requiredTrendAlignment:["M1","M5","M15"],directionMustMatchSignal:true}},variants,pairedGrossR,promotion:"NONE",liveTrading:false,blockers,gateReady:false,nextRequiredStep:"Ajouter des coûts vérifiés et un flux challenger indépendant avant toute promotion."};
 }
+
+// Read-only aggregation of the genuinely independent virtual-entry journals.
+// It deliberately reports gross R only: commissions and slippage are not
+// captured by the shadow journal, so these rows cannot enter the cost-aware
+// Champion/Challenger promotion gate.
+export function buildIndependentShadowJournalLedger(shadowState = {}, instrument = "XAUUSD") {
+ const requested=String(instrument||"").toUpperCase().replace("/","");
+ if(!["XAUUSD","BTCUSD"].includes(requested)) return {instrument:requested,status:"INVALID_INSTRUMENT",strategies:{},gateReady:false};
+ const strategies={};
+ for(const [id,entry] of Object.entries(shadowState?.strategies||{})){
+  const trades=Array.isArray(entry?.trades)?entry.trades:[];
+  const scoped=trades.filter(t=>String(t?.instrument||"").toUpperCase().replace("/","")===requested);
+  const dailyMap=new Map();
+  let wins=0,losses=0,timeouts=0,pending=0,missingR=0,spreadTotal=0,spreadCount=0;
+  for(const t of scoped){
+   if(t.outcome==="PENDING"){pending++;continue;}
+   if(t.outcome==="TIMEOUT"){timeouts++;continue;}
+   if(t.outcome!=="WIN"&&t.outcome!=="LOSS")continue;
+   if(Number.isFinite(Number(t.spreadAtEntry))&&Number(t.spreadAtEntry)>=0){spreadTotal+=Number(t.spreadAtEntry);spreadCount++;}
+   if(!Number.isFinite(t.rMultiple)){missingR++;continue;}
+   if(t.outcome==="WIN")wins++;else losses++;
+   const ts=Number(t.resolvedAt);
+   if(!Number.isFinite(ts)) {missingR++;continue;}
+   const period=new Date(ts).toISOString().slice(0,10);
+   const row=dailyMap.get(period)||{period,trades:0,wins:0,losses:0,grossR:0};
+   row.trades++;if(t.outcome==="WIN")row.wins++;else row.losses++;
+   row.grossR+=t.rMultiple;dailyMap.set(period,row);
+  }
+  const daily=[...dailyMap.values()].sort((a,b)=>a.period.localeCompare(b.period)).map(row=>({...row,grossR:Number(row.grossR.toFixed(4))}));
+  strategies[id]={
+   status:scoped.length?"GROSS_ONLY_COST_DATA_MISSING":"COLLECTING",
+   trades:scoped.length,wins,losses,timeouts,pending,missingR,
+   resolvedDirectionalTrades:wins+losses,
+   averageEntrySpread:spreadCount?Number((spreadTotal/spreadCount).toFixed(5)):null,
+   daily
+  };
+ }
+ return {
+  instrument:requested,status:"GROSS_ONLY_COST_DATA_MISSING",strategies,
+  costs:{spread:"Integrated conservatively into simulated TP/SL levels; not a separate realized cost ledger.",commissionR:"NOT_CAPTURED",slippageR:"NOT_CAPTURED"},
+  timeoutTreatment:"Excluded from gross-R daily aggregates; no reliable mark-to-market close price is stored.",
+  gateReady:false,promotion:"NONE",liveTrading:false,
+  blocker:"Ces journaux sont indépendants des alertes confirmées, mais ne disposent pas encore d'un ledger vérifié de commissions et slippage."
+ };
+}
