@@ -3,6 +3,7 @@ const SETUP_FIELDS = ["trigger", "marketPhase", "volatility"];
 function wilson(wins,total){if(!total)return null;const z=1.96,p=wins/total,z2=z*z,d=1+z2/total,c=(p+z2/(2*total))/d,m=z*Math.sqrt(p*(1-p)/total+z2/(4*total*total))/d;return{lower:Number((Math.max(0,c-m)*100).toFixed(1)),upper:Number((Math.min(1,c+m)*100).toFixed(1)),confidence:0.95,method:"Wilson"};}
 export function normalizeInstrumentCode(value){return String(value||"").toUpperCase().replace(/[^A-Z0-9]/g,"");}
 export function filterSniperSamplesByInstrument(samples=[],instrument=null){const rows=Array.isArray(samples)?samples:[];const key=normalizeInstrumentCode(instrument);return key?rows.filter(sample=>normalizeInstrumentCode(sample?.instrument)===key):rows;}
+export function selectInstrumentShadowState(instrument,goldState={},btcState={}){return normalizeInstrumentCode(instrument)==="BTCUSD"?btcState:goldState;}
 function summarize(rows){const wins=rows.filter(x=>x.outcome==="WIN").length,losses=rows.filter(x=>x.outcome==="LOSS").length,timeouts=rows.filter(x=>x.outcome==="TIMEOUT").length,total=wins+losses+timeouts;return{samples:total,wins,losses,timeouts,winRate:total?Number((wins/total*100).toFixed(1)):null,confidence95:wilson(wins,total)};}
 export function buildSniperLearningInsights(samples=[],instrument=null){
  const scoped=filterSniperSamplesByInstrument(samples,instrument);
