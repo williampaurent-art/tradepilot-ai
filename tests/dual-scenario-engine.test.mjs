@@ -50,3 +50,31 @@ test("does not describe historical hit rate as calibrated probability", () => {
   });
   assert.match(result.probabilityDisclaimer, /non des probabilités prédictives calibrées/);
 });
+
+test("blocks a historically selected side after a strong opposite live M1 impulse", () => {
+  const history = Array.from({ length: 160 }, (_, i) => 100 + i * 0.8);
+  const recentReversal = Array.from({ length: 20 }, (_, i) => history.at(-1) - (i + 1) * 0.9);
+  const data = candles([...history, ...recentReversal], 0.03);
+  const result = evaluateDualScenarios({
+    candles: data, stopDistance: 0.5, targetDistance: 0.5,
+    horizon: 20, minimumSamples: 20, minimumWinRate: 55, minimumEdgePoints: 8
+  });
+  assert.equal(result.currentContext.direction, "SELL");
+  assert.ok(result.currentContext.impulseAtr >= 1.25);
+  assert.equal(result.selected, "NONE");
+  assert.ok(result.reasons.some(reason => reason.includes("opposée")));
+});
+
+test("blocks new entries during an exceptional latest M1 volatility shock", () => {
+  const data = candles(Array.from({ length: 160 }, (_, i) => 100 + i * 0.8), 0.03);
+  const last = data[data.length - 1];
+  last.high += 8;
+  last.low -= 8;
+  const result = evaluateDualScenarios({
+    candles: data, stopDistance: 0.5, targetDistance: 0.5,
+    horizon: 20, minimumSamples: 20, minimumWinRate: 55, minimumEdgePoints: 8
+  });
+  assert.ok(result.currentContext.shockRatio >= 2.5);
+  assert.equal(result.selected, "NONE");
+  assert.ok(result.reasons.some(reason => reason.includes("Choc de volatilité")));
+});
