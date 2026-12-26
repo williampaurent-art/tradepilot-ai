@@ -9,6 +9,7 @@ import { buildLiquidityMap } from "./liquidity-engine.js";
 import { buildOracleFutureRadar } from "./oracle-future-radar.js";
 import { buildOracleIntelligence } from "./oracle-intelligence.js";
 import { buildQuantumScalpingSignal } from "./quantum-scalper-engine.js";
+import { evaluateDualScenarios } from "./dual-scenario-engine.js";
 import { getGoldNewsIntelligence, getFallbackGoldCalendar } from "./gold-intelligence.js";
 import { fetchXausMarketReference } from "./xaus-market-data.js";
 import { inspectMarketDataQuality, inspectSourceCandleSequence } from "./market-data-quality.js";
@@ -2225,6 +2226,39 @@ async function getSignal(settings, env, recordStatistics = false) {
       maxQuoteAgeSeconds: CONFIG.LIVE_QUOTE_MAX_AGE_SECONDS,
       maxSpreadToAtrRatio: 0.30
     });
+  }
+
+  // Production gate: the actual Cron and /scalp alert path must pass the
+  // same historical BUY-vs-SELL duel before any confirmed Telegram alert.
+  // This is a virtual replay only; it never places or manages real orders.
+  const proposedDirection = filtered.signal === "ACHAT" ? "BUY"
+    : filtered.signal === "VENTE" ? "SELL" : null;
+  if (proposedDirection && filtered.tradePlan?.confirmed === true) {
+    const dualScenario = evaluateDualScenarios({
+      candles: m1,
+      stopDistance: filtered.stopMove,
+      targetDistance: filtered.targetMove,
+      horizon: 20,
+      minimumSamples: 20,
+      minimumWinRate: 55,
+      minimumEdgePoints: 8
+    });
+    filtered.dualScenario = dualScenario;
+    if (dualScenario.selected !== proposedDirection) {
+      const blocker = dualScenario.selected === "NONE"
+        ? "Duel virtuel BUY/SELL : historique insuffisant ou avantage directionnel trop faible. Entrée suspendue."
+        : "Duel virtuel BUY/SELL : le scénario historique dominant contredit le signal technique. Entrée suspendue.";
+      filtered.signal = "ATTENDRE";
+      filtered.alertLevel = "NONE";
+      filtered.confirmationBlockers = [...(filtered.confirmationBlockers || []), blocker];
+      filtered.reasons = [...(filtered.reasons || []), blocker];
+    }
+  } else {
+    filtered.dualScenario = {
+      status: "NOT_EVALUATED",
+      selected: "NONE",
+      reasons: ["Aucun plan technique confirmé : duel virtuel non évalué."]
+    };
   }
 
   return recordStatistics
