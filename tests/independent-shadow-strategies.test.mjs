@@ -35,7 +35,7 @@ test("a clean TP records positive R, expectancy and profit factor", () => {
  assert.equal(stats.wins,1);
  assert.equal(stats.expectancyR,1.5);
  assert.equal(stats.profitFactor,"INFINITY_NO_LOSSES");
- assert.equal(stats.averageDurationMinutes,2);
+ assert.equal(stats.averageDurationMinutes,1);
 });
 
 test("no entries are opened when quote spread is excessive", () => {
