@@ -27,20 +27,38 @@ function summarize(rows) {
   };
 }
 
-function pairedTStatistic(differences) {
+function pairedTStatistic(differences, maxLag = 5) {
   const n = differences.length;
   if (n < 2) return null;
   const mean = differences.reduce((a, b) => a + b, 0) / n;
-  const variance = differences.reduce((sum, value) => sum + (value - mean) ** 2, 0) / (n - 1);
-  const sd = Math.sqrt(variance);
-  if (sd <= 1e-12) return null;
-  return mean / (sd / Math.sqrt(n));
+  const centered = differences.map(value => value - mean);
+  let longRunVariance = centered.reduce((sum, value) => sum + value * value, 0) / n;
+  const lagLimit = Math.min(maxLag, n - 1);
+  for (let lag = 1; lag <= lagLimit; lag++) {
+    const covariance = centered.slice(lag).reduce((sum, value, index) =>
+      sum + value * centered[index], 0) / n;
+    const weight = 1 - lag / (lagLimit + 1);
+    longRunVariance += 2 * weight * covariance;
+  }
+  if (!Number.isFinite(longRunVariance) || longRunVariance <= 1e-12) return null;
+  return mean / Math.sqrt(longRunVariance / n);
+}
+
+function validCostLedger(row) {
+  const costs = row?.costs;
+  if (!costs || !["spreadR", "commissionR", "slippageR"].every(key =>
+    finite(costs[key]) && costs[key] >= 0)) return false;
+  if (!finite(row.grossR) || !finite(row.netR)) return false;
+  const expected = row.grossR - costs.spreadR - costs.commissionR - costs.slippageR;
+  return Math.abs(expected - row.netR) <= 0.0001;
 }
 
 /**
  * Each input row is one matched chronological period, ideally a UTC day:
  * { period: "2026-12-01", netR: 0.4 }.
- * Values must already include spread, commission and slippage.
+ * Each row must include instrument, grossR and an explicit costs ledger:
+ * { spreadR, commissionR, slippageR }; netR must equal grossR minus costs.
+ * Explicit zero is accepted only when the source confirms that cost is zero.
  */
 export function assessQuantumChampionChallenge({
   champion = [],
@@ -48,7 +66,8 @@ export function assessQuantumChampionChallenge({
   minimumPeriods = 60,
   minimumTStatistic = 2,
   maxDrawdownMultiple = 1.2,
-  maxLossStreakMultiple = 1.2
+  maxLossStreakMultiple = 1.2,
+  instrument
 } = {}) {
   const invalid = (reason) => ({
     status: "INVALID_INPUT", blockers: [reason], liveTrading: false,
@@ -61,18 +80,23 @@ export function assessQuantumChampionChallenge({
       !finite(maxLossStreakMultiple) || maxLossStreakMultiple < 1) {
     return invalid("Configuration ou séries invalides.");
   }
+  const requestedInstrument = String(instrument || "").toUpperCase().replace("/", "");
+  if (!["XAUUSD", "BTCUSD"].includes(requestedInstrument)) {
+    return invalid("Un instrument explicite XAUUSD ou BTCUSD est requis.");
+  }
   const normalize = rows => {
     const map = new Map();
     for (const row of rows) {
       if (!row || typeof row.period !== "string" || !row.period ||
-          !finite(row.netR) || map.has(row.period)) return null;
+          String(row.instrument || "").toUpperCase().replace("/", "") !== requestedInstrument ||
+          !validCostLedger(row) || map.has(row.period)) return null;
       map.set(row.period, row.netR);
     }
     return map;
   };
   const championMap = normalize(champion);
   const candidateMap = normalize(candidate);
-  if (!championMap || !candidateMap) return invalid("Périodes dupliquées ou valeurs netR invalides.");
+  if (!championMap || !candidateMap) return invalid("Instrument, périodes, coûts explicites ou rapprochement grossR/netR invalides.");
   const periods = [...championMap.keys()].filter(key => candidateMap.has(key)).sort();
   if (periods.length !== championMap.size || periods.length !== candidateMap.size) {
     return invalid("Champion et challenger doivent couvrir exactement les mêmes périodes.");
@@ -81,6 +105,7 @@ export function assessQuantumChampionChallenge({
     return {
       status: "INSUFFICIENT_DATA",
       blockers: ["Nombre de périodes hors-échantillon appariées insuffisant."],
+      instrument: requestedInstrument,
       pairedPeriods: periods.length,
       liveTrading: false,
       promotion: "NONE"
@@ -110,12 +135,13 @@ export function assessQuantumChampionChallenge({
   return {
     status: blockers.length ? "REJECTED" : "PAPER_SHADOW_CANDIDATE",
     blockers,
+    instrument: requestedInstrument,
     pairedPeriods: periods.length,
     champion: championStats,
     candidate: candidateStats,
     pairedMeanDifferenceR: round(differences.reduce((a, b) => a + b, 0) / differences.length),
     pairedTStatistic: tStatistic === null ? null : round(tStatistic, 3),
-    methodology: "Comparaison appariée sur périodes chronologiques identiques; les netR doivent intégrer spread, commissions et slippage. Le t-statistique simple ne corrige pas l'autocorrélation: compléter par bootstrap par blocs avant toute promotion.",
+    methodology: "Comparaison appariée par instrument et périodes chronologiques identiques. Chaque ligne doit fournir grossR et un ledger explicite spreadR, commissionR, slippageR; netR est recalculé et vérifié. Statistique t appariée avec variance long-terme Newey-West (retards jusqu'à 5), plus robuste à l'autocorrélation mais non suffisante seule pour une promotion réelle.",
     promotion: blockers.length ? "NONE" : "PAPER_SHADOW_ONLY",
     liveTrading: false
   };
