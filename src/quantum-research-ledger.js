@@ -53,21 +53,29 @@ export function buildIndependentShadowJournalLedger(shadowState = {}, instrument
   let wins=0,losses=0,timeouts=0,pending=0,missingR=0,spreadTotal=0,spreadCount=0,valuedTimeouts=0;
   for(const t of scoped){
    if(t.outcome==="PENDING"){pending++;continue;}
-   if(t.outcome==="TIMEOUT"){timeouts++;if(!Number.isFinite(t.rMultiple)){missingR++;continue;}valuedTimeouts++;}
+   if(t.outcome==="TIMEOUT"){
+    timeouts++;
+    if(!Number.isFinite(t.rMultiple)){missingR++;continue;}
+    valuedTimeouts++;
+   }
    if(t.outcome!=="WIN"&&t.outcome!=="LOSS"&&t.outcome!=="TIMEOUT")continue;
    if(Number.isFinite(Number(t.spreadAtEntry))&&Number(t.spreadAtEntry)>=0){spreadTotal+=Number(t.spreadAtEntry);spreadCount++;}
    if(!Number.isFinite(t.rMultiple)){missingR++;continue;}
    if(t.outcome==="WIN")wins++;else if(t.outcome==="LOSS")losses++;
    const ts=Number(t.resolvedAt);
-   if(!Number.isFinite(ts)) {missingR++;continue;}
+   if(!Number.isFinite(ts)){missingR++;continue;}
    const period=new Date(ts).toISOString().slice(0,10);
-   const row=dailyMap.get(period)||{period,trades:0,wins:0,losses:0,grossR:0};
-   row.trades++;if(t.outcome==="WIN")row.wins++;else row.losses++;
-   row.grossR+=t.rMultiple;dailyMap.set(period,row);
+   const row=dailyMap.get(period)||{period,trades:0,wins:0,losses:0,timeouts:0,simulatedR:0};
+   row.trades++;
+   if(t.outcome==="WIN")row.wins++;
+   else if(t.outcome==="LOSS")row.losses++;
+   else row.timeouts++;
+   row.simulatedR+=t.rMultiple;
+   dailyMap.set(period,row);
   }
-  const daily=[...dailyMap.values()].sort((a,b)=>a.period.localeCompare(b.period)).map(row=>({...row,grossR:Number(row.grossR.toFixed(4))}));
+  const daily=[...dailyMap.values()].sort((a,b)=>a.period.localeCompare(b.period)).map(row=>({...row,simulatedR:Number(row.simulatedR.toFixed(4))}));
   strategies[id]={
-   status:scoped.length?"GROSS_ONLY_COST_DATA_MISSING":"COLLECTING",
+   status:scoped.length?"SIMULATED_R_COSTS_INCOMPLETE":"COLLECTING",
    trades:scoped.length,wins,losses,timeouts,valuedTimeouts,pending,missingR,
    resolvedDirectionalTrades:wins+losses,
    averageEntrySpread:spreadCount?Number((spreadTotal/spreadCount).toFixed(5)):null,
@@ -75,10 +83,11 @@ export function buildIndependentShadowJournalLedger(shadowState = {}, instrument
   };
  }
  return {
-  instrument:requested,status:"GROSS_ONLY_COST_DATA_MISSING",strategies,
-  costs:{spread:"Integrated conservatively into simulated TP/SL levels; not a separate realized cost ledger.",commissionR:"NOT_CAPTURED",slippageR:"NOT_CAPTURED"},
-  timeoutTreatment:"Excluded from gross-R daily aggregates; no reliable mark-to-market close price is stored.",
+  instrument:requested,status:"SIMULATED_R_COSTS_INCOMPLETE",strategies,
+  accounting:{metric:"simulatedR",description:"R issu des règles de simulation. Les TIMEOUT valorisés peuvent inclure un proxy de spread d'entrée; ce n'est pas un rendement net réel.",timeoutSpreadProxy:"ENTRY_SPREAD_ONLY_FOR_MARK_TO_MARKET_TIMEOUTS"},
+  costs:{spread:"Intégré de façon conservatrice aux niveaux TP/SL; proxy de spread d'entrée pour les TIMEOUT valorisés.",commissionR:"NOT_CAPTURED",slippageR:"NOT_CAPTURED"},
+  timeoutTreatment:"Inclus uniquement si une clôture M1 complète et un spread d'entrée exploitable existent; sinon exclu des R journaliers.",
   gateReady:false,promotion:"NONE",liveTrading:false,
-  blocker:"Ces journaux sont indépendants des alertes confirmées, mais ne disposent pas encore d'un ledger vérifié de commissions et slippage."
+  blocker:"Les journaux ne disposent pas encore d'un ledger vérifié des coûts d'exécution; aucune comparaison nette ni promotion n'est autorisée."
  };
 }
