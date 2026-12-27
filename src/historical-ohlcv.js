@@ -82,6 +82,7 @@ export function parseOHLCVCSV(csv) {
       validRows: candles.length,
       invalidRows,
       missingMinutes,
+      noTradeMinutes: missingMinutes,
       firstTimestamp: candles[0].timestamp,
       lastTimestamp: candles[candles.length - 1].timestamp,
       hasVolume: column.volume !== undefined
