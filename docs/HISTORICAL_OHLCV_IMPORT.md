@@ -29,6 +29,12 @@ Le module `src/indicator-challenger-backtest.mjs` rejoue le challenger bougie M1
 
 Fournir les coûts du broker dans les unités de prix de la série : spread, slippage et commission par unité. Les résultats actuels sont exprimés en unités abstraites prix × unités ; ils ne représentent pas des euros, des dollars de compte ni des lots MT5 sans calibrage du contrat, de la taille de tick et de la valeur du point du broker. Les signaux de ce module restent exclusivement recherche.
 
+## Walk-forward hors échantillon
+
+`runWalkForwardComparison({ m1, m5, m15, championSignals, testBars, warmupBars, backtestOptions })` découpe les bougies M1 en fenêtres de test chronologiques disjointes. Chaque fenêtre conserve un historique antérieur de chauffe ; les signaux du champion et du challenger sont filtrés à la fenêtre test et comparés sur les mêmes bougies et les mêmes coûts. Aucun mélange aléatoire ni optimisation automatique des paramètres n'est effectué.
+
+Les paramètres doivent être fixés avant de consulter les résultats des fenêtres. Il faut rapporter chaque fenêtre, pas seulement la moyenne globale : nombre de trades, expectancy nette, profit factor, drawdown et intervalle de confiance du taux de réussite. Des fenêtres sans transactions ne constituent pas une preuve de performance. Un résultat hors échantillon historique reste une validation passée, pas une garantie future.
+
 ## Limites de recherche
 
 - Ce parseur ne corrige pas les prix, fuseaux, symboles ou sessions du fournisseur.
