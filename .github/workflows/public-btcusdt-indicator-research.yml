@@ -85,3 +85,5 @@ jobs:
           path: artifacts/btcusdt-indicator-walkforward.json
           if-no-files-found: error
           retention-days: 30
+
+# Re-run after adding a zero-cost benchmark scenario.
