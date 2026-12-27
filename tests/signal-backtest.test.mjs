@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { runSignalBacktest, compareSignalSets } from "../signal-backtest.mjs";
+import { runSignalBacktest, compareSignalSets, compareSignalSetsWalkForward } from "../signal-backtest.mjs";
 
 function candles() {
   return [
@@ -49,4 +49,48 @@ test("compares separate indicator signal sets", () => {
   ], { initialCapital: 1000, riskPerTrade: 1, stopDistance: 2, targetDistance: 2, spread: 0, slippage: 0 });
   assert.equal(result.length, 2);
   assert.ok(result.every(item => typeof item.expectancy === "number"));
+});
+
+
+test("walk-forward indicator comparison purges exit horizon between folds", () => {
+  const data = Array.from({ length: 400 }, (_, i) => ({
+    open: 100 + i, high: 102 + i, low: 99 + i, close: 101 + i,
+    timestamp: i * 60_000
+  }));
+  const signalsA = Array.from({ length: 15 }, (_, i) => ({
+    index: 50 + i * 20, direction: "BUY", indicator: "A"
+  }));
+  const signalsB = Array.from({ length: 15 }, (_, i) => ({
+    index: 50 + i * 20, direction: "SELL", indicator: "B"
+  }));
+  const costs = {
+    initialCapital: 1000, riskPerTrade: 1, stopDistance: 1,
+    targetDistance: 1, maxHoldBars: 3,
+    spread: 0.1, slippage: 0.02, commissionPerUnit: 0.01,
+    testBars: 100, warmupBars: 50
+  };
+  const result = compareSignalSetsWalkForward(data, [
+    { name: "A", signals: signalsA }, { name: "B", signals: signalsB }
+  ], costs);
+  assert.equal(result.folds.length, 3);
+  assert.deepEqual(result.folds.map(x => x.signalStartIndex), [50, 153, 256]);
+  assert.deepEqual(result.folds.map(x => x.signalEndIndexExclusive), [150, 253, 356]);
+  assert.deepEqual(result.folds.map(x => x.evaluationEndIndexExclusive), [153, 256, 359]);
+  assert.ok(result.folds.every(fold => fold.comparison.length === 2));
+  assert.ok(result.folds.every(fold => fold.comparison.every(row =>
+    row.parameters.spread === 0.1 && row.parameters.slippage === 0.02 &&
+    row.parameters.commissionPerUnit === 0.01
+  )));
+  assert.equal(result.researchOnly, true);
+  assert.equal(result.productionEligible, false);
+  assert.equal(result.protocol.incompleteFinalFoldDiscarded, true);
+});
+
+test("walk-forward refuses implicit zero-cost defaults", () => {
+  const data = Array.from({ length: 200 }, (_, i) => ({
+    open: 100 + i, high: 102 + i, low: 99 + i, close: 101 + i
+  }));
+  assert.throws(() => compareSignalSetsWalkForward(data, [
+    { name: "A", signals: [] }
+  ], { testBars: 100, warmupBars: 22 }), /coût broker explicite requis/);
 });
