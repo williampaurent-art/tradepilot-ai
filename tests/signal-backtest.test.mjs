@@ -97,6 +97,7 @@ test("walk-forward refuses implicit zero-cost defaults", () => {
 
 test("uses observed entry and exit candle spreads instead of the fixed fallback", () => {
   const data = candles().map((bar, i) => ({ ...bar, spreadPrice: i === 1 ? 0.2 : 0.4 }));
+  data[1].high = 101.5;
   const result = runSignalBacktest(data, [{ index: 0, direction: "BUY" }], {
     initialCapital: 1000, riskPerTrade: 1, stopDistance: 2, targetDistance: 2,
     spread: 0.01, slippage: 0, commissionPerUnit: 0
