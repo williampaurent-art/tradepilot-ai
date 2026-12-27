@@ -24,6 +24,9 @@ for n, path in enumerate(files, 1):
     ask = frame["ask_price"].to_numpy(dtype="float64")
     if not np.isfinite(bid).all() or not np.isfinite(ask).all() or (bid <= 0).any() or (ask < bid).any():
         raise SystemExit(f"Invalid bid/ask values in {path}")
+    # Pandas may preserve the Parquet millisecond resolution; normalize explicitly
+    # before converting to integer epoch nanoseconds for minute bucketing.
+    ts = ts.dt.as_unit("ns")
     ns = ts.astype("int64").to_numpy()
     if ns.size and (ns.min() < 1_000_000_000_000_000_000 or ns.max() > 2_000_000_000_000_000_000):
         raise SystemExit(f"Timestamp conversion did not produce nanoseconds since epoch in {path}")
