@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildStandaloneIndicatorCandidates, buildStructureIndicatorCandidates, buildStructureBreakCandidates, buildEqualLiquidityContext, buildAdxRegimeContext } from "../src/indicator-candidate-strategies.mjs";
+import { buildStandaloneIndicatorCandidates, buildStructureIndicatorCandidates, buildStructureBreakCandidates, buildEqualLiquidityContext, buildAdxRegimeContext, buildCombinedIndicatorCandidates } from "../src/indicator-candidate-strategies.mjs";
 import { runSignalBacktest, compareSignalSets } from "../signal-backtest.mjs";
 
 function bars(count = 240) {
@@ -125,4 +125,41 @@ test("equal-high/low pools and ADX regimes are context-only and causal", () => {
   assert.deepEqual(adxAfter.filter(x => x.index <= prefix), adxBefore);
   assert.ok(adxAfter.every(x => ["TREND", "RANGE"].includes(x.regime)));
   assert.ok(eqAfter.every(x => Number.isFinite(x.tolerance)));
+});
+
+
+test("combined candidates are causal, chronological and comparable under identical costs", () => {
+  const input = bars(360);
+  const prefix = 280;
+  const before = buildCombinedIndicatorCandidates(input.slice(0, prefix + 1));
+  const after = buildCombinedIndicatorCandidates(input);
+  assert.deepEqual(after.map(x => x.name), [
+    "EMA9/21 RSI14 + ADX/DI filter",
+    "ATR Channel Flip + ADX/DI filter",
+    "Squeeze Release + ADX/DI filter",
+    "Liquidity Sweep + FVG first retest",
+    "Liquidity Sweep + BOS/CHoCH"
+  ]);
+  for (const candidate of before) {
+    const later = after.find(x => x.name === candidate.name);
+    assert.deepEqual(later.signals.filter(x => x.index <= prefix - 1), candidate.signals);
+  }
+  for (const candidate of after) {
+    let last = -1;
+    for (const item of candidate.signals) {
+      assert.ok(item.index > last && item.index < input.length - 1);
+      assert.ok(item.stopDistance > 0 && item.targetDistance > item.stopDistance);
+      last = item.index;
+    }
+  }
+  const costs = {
+    initialCapital: 10_000, riskPerTrade: 1, maxHoldBars: 12,
+    spread: 0.02, slippage: 0.01, commissionPerUnit: 0.001,
+    sameBarPolicy: "stop_first"
+  };
+  const comparison = compareSignalSets(input, [...buildStandaloneIndicatorCandidates(input), ...after], costs);
+  assert.equal(comparison.length, 8);
+  assert.ok(comparison.every(row => row.parameters.spread === costs.spread));
+  assert.ok(comparison.every(row => row.parameters.slippage === costs.slippage));
+  assert.ok(comparison.every(row => row.parameters.commissionPerUnit === costs.commissionPerUnit));
 });
