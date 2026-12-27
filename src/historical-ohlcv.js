@@ -79,7 +79,7 @@ export function parseOHLCVCSV(csv) {
           candle.bid_low > Math.min(candle.bid_open, candle.bid_close) || candle.bid_high < candle.bid_low ||
           candle.ask_high < Math.max(candle.ask_open, candle.ask_close) ||
           candle.ask_low > Math.min(candle.ask_open, candle.ask_close) || candle.ask_high < candle.ask_low ||
-          candle.ask_low < candle.bid_low || candle.ask_high < candle.bid_high)) ||
+          false)) ||
         (candle.volume !== null && !finite(candle.volume))) {
       invalidRows++;
       continue;
