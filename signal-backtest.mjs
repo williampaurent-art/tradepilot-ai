@@ -1,0 +1,172 @@
+const DEFAULTS = Object.freeze({
+  initialCapital: 10000,
+  riskPerTrade: 1,
+  stopDistance: 3,
+  targetDistance: 2,
+  maxHoldBars: 12,
+  spread: 0,
+  slippage: 0,
+  commissionPerUnit: 0,
+  allowShort: true,
+  sameBarPolicy: "stop_first"
+});
+
+function parseTime(value) {
+  if (value === undefined || value === null) return null;
+  const parsed = typeof value === "number" ? value : Date.parse(value);
+  return Number.isFinite(parsed) ? parsed : NaN;
+}
+
+function validate(candles, signals, options) {
+  if (!Array.isArray(candles) || candles.length < 3) throw new Error("Au moins trois bougies sont nécessaires.");
+  if (!Array.isArray(signals)) throw new Error("Les signaux doivent être un tableau.");
+  let previousTime = -Infinity;
+  for (const [index, candle] of candles.entries()) {
+    const { open, high, low, close } = candle ?? {};
+    if (![open, high, low, close].every(Number.isFinite) ||
+        high < Math.max(open, close) || low > Math.min(open, close) || high < low) {
+      throw new Error(`Bougie OHLC invalide à l'index ${index}.`);
+    }
+    if (candle.isOpen === true) throw new Error("Retirez la dernière bougie encore ouverte.");
+    const rawTime = candle.timestamp ?? candle.time ?? candle.datetime;
+    if (rawTime !== undefined) {
+      const time = parseTime(rawTime);
+      if (!Number.isFinite(time) || time <= previousTime) throw new Error("Les bougies doivent être chronologiques, sans doublons.");
+      previousTime = time;
+    }
+  }
+  let previousSignalIndex = -1;
+  for (const signal of signals) {
+    if (!Number.isInteger(signal.index) || signal.index < 0 || signal.index >= candles.length - 1) {
+      throw new Error("Chaque signal doit référencer une bougie clôturée ayant une bougie suivante.");
+    }
+    if (signal.index < previousSignalIndex) throw new Error("Les signaux doivent être triés par index croissant.");
+    if (!["BUY", "SELL"].includes(signal.direction)) throw new Error("Direction de signal invalide : utilisez BUY ou SELL.");
+    previousSignalIndex = signal.index;
+  }
+  const numeric = ["initialCapital", "riskPerTrade", "stopDistance", "targetDistance", "maxHoldBars", "spread", "slippage", "commissionPerUnit"];
+  for (const key of numeric) if (!Number.isFinite(options[key])) throw new Error(`Paramètre invalide : ${key}.`);
+  if (options.initialCapital <= 0 || options.riskPerTrade <= 0 || options.riskPerTrade > 2 ||
+      options.stopDistance <= 0 || options.targetDistance <= 0 ||
+      !Number.isInteger(options.maxHoldBars) || options.maxHoldBars < 1 ||
+      ["spread", "slippage", "commissionPerUnit"].some(key => options[key] < 0) ||
+      !["stop_first", "target_first"].includes(options.sameBarPolicy)) {
+    throw new Error("Paramètres de risque, coûts ou d'exécution invalides.");
+  }
+}
+
+export function wilsonInterval(wins, total, z = 1.959963984540054) {
+  if (!total) return { lower95: null, upper95: null };
+  const p = wins / total, z2 = z * z, denominator = 1 + z2 / total;
+  const center = (p + z2 / (2 * total)) / denominator;
+  const margin = z * Math.sqrt(p * (1 - p) / total + z2 / (4 * total * total)) / denominator;
+  return { lower95: Number(Math.max(0, center - margin).toFixed(4)), upper95: Number(Math.min(1, center + margin).toFixed(4)) };
+}
+
+/**
+ * Backtests external indicator signals on completed OHLC bars.
+ * A signal is known at candle[index] close and is entered at candle[index + 1] open.
+ * Signals are never inferred from future bars. P&L is reported in price units times units.
+ */
+export function runSignalBacktest(inputCandles, inputSignals, overrides = {}) {
+  const options = { ...DEFAULTS, ...overrides };
+  validate(inputCandles, inputSignals, options);
+  const candles = inputCandles;
+  const trades = [];
+  let capital = options.initialCapital;
+  let peakEquity = capital;
+  let maxDrawdownPercent = 0;
+  let signalCursor = 0;
+  let activeUntil = -1;
+
+  for (let i = 0; i < candles.length - 1; i++) {
+    while (signalCursor < inputSignals.length && inputSignals[signalCursor].index < i) signalCursor++;
+    const signal = inputSignals[signalCursor];
+    if (!signal || signal.index !== i || i <= activeUntil) continue;
+    signalCursor++;
+    if (signal.direction === "SELL" && !options.allowShort) continue;
+
+    const direction = signal.direction === "BUY" ? 1 : -1;
+    const entryIndex = i + 1;
+    const entryBar = candles[entryIndex];
+    const entry = entryBar.open + direction * (options.spread / 2 + options.slippage);
+    const riskCash = capital * options.riskPerTrade / 100;
+    const units = riskCash / options.stopDistance;
+    const stop = entry - direction * options.stopDistance;
+    const target = entry + direction * options.targetDistance;
+    const lastIndex = Math.min(candles.length - 1, entryIndex + options.maxHoldBars - 1);
+    let exitIndex = lastIndex;
+    let rawExit = candles[lastIndex].close;
+    let exitReason = "time_exit";
+
+    for (let j = entryIndex; j <= lastIndex; j++) {
+      const bar = candles[j];
+      const stopHit = direction === 1 ? bar.low <= stop : bar.high >= stop;
+      const targetHit = direction === 1 ? bar.high >= target : bar.low <= target;
+      if (stopHit || targetHit) {
+        const chooseStop = stopHit && (!targetHit || options.sameBarPolicy === "stop_first");
+        if (chooseStop) {
+          const gap = direction === 1 ? bar.open < stop : bar.open > stop;
+          rawExit = gap ? bar.open : stop;
+          exitReason = stopHit && targetHit ? "stop_and_target_same_bar" : "stop_loss";
+        } else {
+          const gap = direction === 1 ? bar.open > target : bar.open < target;
+          rawExit = gap ? bar.open : target;
+          exitReason = "take_profit";
+        }
+        exitIndex = j;
+        break;
+      }
+    }
+
+    const exit = rawExit - direction * (options.spread / 2 + options.slippage);
+    const grossPnl = (exit - entry) * direction * units;
+    const commission = options.commissionPerUnit * units;
+    const netPnl = grossPnl - commission;
+    capital += netPnl;
+    peakEquity = Math.max(peakEquity, capital);
+    maxDrawdownPercent = Math.max(maxDrawdownPercent, peakEquity > 0 ? (peakEquity - capital) / peakEquity * 100 : 100);
+    trades.push({
+      signalIndex: i, entryIndex, exitIndex, direction: signal.direction,
+      indicator: signal.indicator ?? null, entry: Number(entry.toFixed(8)), exit: Number(exit.toFixed(8)),
+      units: Number(units.toFixed(8)), grossPnl: Number(grossPnl.toFixed(4)),
+      costs: Number((grossPnl - netPnl).toFixed(4)), netPnl: Number(netPnl.toFixed(4)),
+      outcome: netPnl > 0 ? "WIN" : "LOSS", exitReason
+    });
+    activeUntil = exitIndex;
+  }
+
+  const wins = trades.filter(trade => trade.netPnl > 0);
+  const losses = trades.filter(trade => trade.netPnl <= 0);
+  const grossProfit = wins.reduce((sum, trade) => sum + trade.netPnl, 0);
+  const grossLoss = Math.abs(losses.reduce((sum, trade) => sum + trade.netPnl, 0));
+  const netProfit = trades.reduce((sum, trade) => sum + trade.netPnl, 0);
+  return {
+    candles: candles.length, signals: inputSignals.length, trades: trades.length,
+    wins: wins.length, losses: losses.length,
+    winRate: trades.length ? Number((wins.length / trades.length * 100).toFixed(2)) : 0,
+    winRateWilson95: wilsonInterval(wins.length, trades.length),
+    netProfit: Number(netProfit.toFixed(4)),
+    expectancy: trades.length ? Number((netProfit / trades.length).toFixed(4)) : 0,
+    profitFactor: grossLoss ? Number((grossProfit / grossLoss).toFixed(3)) : grossProfit ? null : 0,
+    endingCapital: Number(capital.toFixed(2)),
+    returnPercent: Number(((capital / options.initialCapital - 1) * 100).toFixed(3)),
+    maxDrawdownPercent: Number(maxDrawdownPercent.toFixed(3)),
+    parameters: options,
+    assumptions: {
+      signalTiming: "Signal à la clôture de la bougie indexée, entrée à l'ouverture suivante.",
+      sameBarStopAndTarget: options.sameBarPolicy,
+      costs: "Spread et slippage appliqués à l'entrée et à la sortie; commission par unité aller-retour.",
+      intrabar: "OHLC ne révèle pas l'ordre exact des prix dans une bougie."
+    },
+    history: trades
+  };
+}
+
+export function compareSignalSets(candles, signalSets, overrides = {}) {
+  if (!Array.isArray(signalSets) || !signalSets.length) throw new Error("Fournissez au moins un jeu de signaux.");
+  return signalSets.map(item => ({
+    indicator: item.name,
+    ...runSignalBacktest(candles, item.signals, overrides)
+  })).sort((a, b) => b.expectancy - a.expectancy);
+}
