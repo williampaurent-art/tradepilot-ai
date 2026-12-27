@@ -78,8 +78,7 @@ export function parseOHLCVCSV(csv) {
           candle.bid_high < Math.max(candle.bid_open, candle.bid_close) ||
           candle.bid_low > Math.min(candle.bid_open, candle.bid_close) || candle.bid_high < candle.bid_low ||
           candle.ask_high < Math.max(candle.ask_open, candle.ask_close) ||
-          candle.ask_low > Math.min(candle.ask_open, candle.ask_close) || candle.ask_high < candle.ask_low ||
-          false)) ||
+          candle.ask_low > Math.min(candle.ask_open, candle.ask_close) || candle.ask_high < candle.ask_low)) ||
         (candle.volume !== null && !finite(candle.volume))) {
       invalidRows++;
       continue;
@@ -98,7 +97,8 @@ export function parseOHLCVCSV(csv) {
       noTradeMinutes: missingMinutes,
       firstTimestamp: candles[0].timestamp,
       lastTimestamp: candles[candles.length - 1].timestamp,
-      hasVolume: column.volume !== undefined
+      hasVolume: column.volume !== undefined,
+      hasBidAskOHLC: ["bid_open", "bid_high", "bid_low", "bid_close", "ask_open", "ask_high", "ask_low", "ask_close"].every(key => column[key] !== undefined)
     }
   };
 }
