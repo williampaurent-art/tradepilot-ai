@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  buildChallengerSignals, runChallengerResearch, compareChampionToChallenger
+  buildChallengerSignals, runChallengerResearch, compareChampionToChallenger, calculateBacktestAtr14
 } from "../src/indicator-challenger-backtest.mjs";
 import { buildIndicatorChallenger } from "../src/indicator-challenger-engine.js";
 
@@ -116,4 +116,15 @@ test("requires all three explicit broker cost fields even when a cost is zero", 
     initialCapital: 1000, riskPerTrade: 1, stopDistance: 1, targetDistance: 1,
     spread: 0, slippage: 0
   }), /commissionPerUnit/);
+});
+
+
+test("calculates ATR(14) with Wilder smoothing rather than a rolling SMA", () => {
+  const candles = makeBars(17, 60_000, false);
+  candles[15].high = 108;
+  candles[15].low = 92;
+  candles[16].high = 108;
+  candles[16].low = 92;
+  const atr = calculateBacktestAtr14(candles);
+  assert.ok(Math.abs(atr - (55 / 14)) < 1e-10, String(atr));
 });
