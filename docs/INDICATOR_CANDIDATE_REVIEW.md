@@ -175,3 +175,21 @@ compareSignalSetsWalkForward now evaluates precomputed causal candidate sets in 
 - Discards an incomplete final fold and reports each fold separately; it does not automatically optimize parameters or declare a winner.
 
 The new deterministic tests validate fold boundaries, cost consistency and the zero-cost guard. These are protocol/regression tests on synthetic candles, not a market backtest.
+
+
+### AlgoSpecial documentation conflict resolution — 2026-12-27
+
+A fresh review of the provider's currently published pages confirms that the public limits are internally inconsistent:
+- The general API overview says the free preview is limited to 2,000 rows and 31 days, and says complete CSV/ZIP/Parquet downloads are paid.
+- The focused XAUUSD guide and dedicated rate-limit page say 50,000 rows and 366 days.
+- The provider's XAUUSD guide uses the canonical request symbol `XAUUSD`; a prior one-day audit used the legacy `XAUUSDM` alias and the response identified the canonical symbol as `XAUUSD`.
+
+Research policy: continue to cap automated requests at the stricter 2,000 rows / 31 days until the live endpoint response, response metadata and rate-limit headers are directly observed for the exact symbol/timeframe. Do not rely on the larger limit merely because a specialized page advertises it. Do not infer the server UTC offset from the timestamp format or from a single date. The previously audited 2026-10-30 sample had a constant spread field (240 points), so spread remains unsuitable as a variable historical execution-cost series until independently calibrated.
+
+No paid dataset is to be purchased. No raw data is to be committed. The source remains provisional and research-only; its own terms allow commercial-app research use but prohibit standalone raw-data resale/redistribution and require independent broker verification.
+
+Sources reviewed 2026-12-27:
+- https://www.algospecial.com/data-api/
+- https://www.algospecial.com/data-api/xauusd/
+- https://www.algospecial.com/data-api/rate-limits/
+- https://www.algospecial.com/data-api/csv-json/
