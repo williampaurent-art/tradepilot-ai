@@ -144,15 +144,13 @@ export function parseKrakenOHLCVTCSV(csv) {
   for (let line = 0; line < lines.length; line++) {
     if (!lines[line].trim()) continue;
     const cells = lines[line].split(",").map(x => x.trim());
-    if (cells.length !== 7) {
-      invalidRows++;
-      continue;
-    }
     const seconds = Number(cells[0]);
     const timestamp = seconds * 1000;
-    if (!finite(seconds) || !Number.isInteger(seconds) || timestamp % 60000 !== 0) {
+    if (!cells[0] || !finite(seconds) || !Number.isInteger(seconds) || timestamp % 60000 !== 0) {
       throw new Error(`Horodatage Kraken invalide ou non aligné à la ligne ${line + 1}.`);
     }
+    // Validate the timestamp even when the OHLCVT row has the wrong number
+    // of fields, so malformed rows cannot conceal duplicate/out-of-order data.
     if (timestamp <= previousTimestamp) {
       throw new Error(`Archive Kraken non chronologique ou doublon à la ligne ${line + 1}.`);
     }
@@ -164,6 +162,10 @@ export function parseKrakenOHLCVTCSV(csv) {
       missingMinutes += Math.max(0, delta / 60000 - 1);
     }
     previousTimestamp = timestamp;
+    if (cells.length !== 7) {
+      invalidRows++;
+      continue;
+    }
     const [open, high, low, close, volume, trades] = cells.slice(1).map(Number);
     if (![open, high, low, close, volume, trades].every(finite) ||
         high < Math.max(open, close) || low > Math.min(open, close) ||
