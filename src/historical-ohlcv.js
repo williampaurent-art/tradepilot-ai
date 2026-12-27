@@ -64,9 +64,22 @@ export function parseOHLCVCSV(csv) {
       close: Number(cells[column.close]),
       volume: column.volume === undefined ? null : Number(cells[column.volume])
     };
+    const bidAskKeys = ["bid_open", "bid_high", "bid_low", "bid_close", "ask_open", "ask_high", "ask_low", "ask_close"];
+    const hasAnyBidAsk = bidAskKeys.some(key => column[key] !== undefined);
+    const hasAllBidAsk = bidAskKeys.every(key => column[key] !== undefined);
+    if (hasAnyBidAsk && !hasAllBidAsk) throw new Error("Les huit colonnes bid/ask OHLC sont requises ensemble.");
+    if (hasAllBidAsk) {
+      for (const key of bidAskKeys) candle[key] = Number(cells[column[key]]);
+    }
     if (!REQUIRED.every(k => finite(candle[k])) ||
         candle.high < Math.max(candle.open, candle.close) ||
         candle.low > Math.min(candle.open, candle.close) || candle.high < candle.low ||
+        (hasAllBidAsk && (!bidAskKeys.every(key => finite(candle[key])) ||
+          candle.bid_high < Math.max(candle.bid_open, candle.bid_close) ||
+          candle.bid_low > Math.min(candle.bid_open, candle.bid_close) || candle.bid_high < candle.bid_low ||
+          candle.ask_high < Math.max(candle.ask_open, candle.ask_close) ||
+          candle.ask_low > Math.min(candle.ask_open, candle.ask_close) || candle.ask_high < candle.ask_low ||
+          candle.ask_low < candle.bid_low || candle.ask_high < candle.bid_high)) ||
         (candle.volume !== null && !finite(candle.volume))) {
       invalidRows++;
       continue;
