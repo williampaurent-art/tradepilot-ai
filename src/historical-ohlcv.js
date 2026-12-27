@@ -27,13 +27,31 @@ export function parseOHLCVCSV(csv) {
   }
   const column = Object.fromEntries(headers.map((h, i) => [h, i]));
   const candles = [];
-  let previous = -Infinity;
+  let previousTimestamp = -Infinity;
   let missingMinutes = 0;
   let invalidRows = 0;
+
   for (let line = 1; line < lines.length; line++) {
     if (!lines[line].trim()) continue;
     const cells = lines[line].split(",");
     const timestamp = parseTimestamp(cells[column[timeKey]]);
+
+    // Validate chronology independently of OHLC validity. A malformed price
+    // row must never hide a duplicate or an out-of-order timestamp.
+    if (Number.isFinite(timestamp)) {
+      if (timestamp <= previousTimestamp) {
+        throw new Error(`Données non chronologiques ou doublon à la ligne ${line + 1}.`);
+      }
+      if (previousTimestamp > -Infinity) {
+        const delta = timestamp - previousTimestamp;
+        if (delta % 60000 !== 0) {
+          throw new Error(`Pas temporel non multiple d'une minute à la ligne ${line + 1}.`);
+        }
+        missingMinutes += Math.max(0, delta / 60000 - 1);
+      }
+      previousTimestamp = timestamp;
+    }
+
     const candle = {
       timestamp,
       open: Number(cells[column.open]),
@@ -49,15 +67,9 @@ export function parseOHLCVCSV(csv) {
       invalidRows++;
       continue;
     }
-    if (timestamp <= previous) throw new Error(`Données non chronologiques ou doublon à la ligne ${line + 1}.`);
-    if (previous > -Infinity) {
-      const delta = timestamp - previous;
-      if (delta % 60000 !== 0) throw new Error(`Pas temporel non multiple d'une minute à la ligne ${line + 1}.`);
-      missingMinutes += Math.max(0, delta / 60000 - 1);
-    }
-    previous = timestamp;
     candles.push(candle);
   }
+
   if (candles.length < 3) throw new Error("Moins de trois bougies valides dans le CSV.");
   return {
     candles,
