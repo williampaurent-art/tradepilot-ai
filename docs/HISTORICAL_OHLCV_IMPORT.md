@@ -57,3 +57,22 @@ Tests : `node --test tests/historical-ohlcv.test.mjs`.
 - Cette intégration est un adaptateur de format, pas une approbation de la qualité, de la licence, du fuseau ou de l'équivalence avec le broker d'exécution.
 
 Le site AlgoSpecial affiche des limites contradictoires : sa page d'aperçu annonce 2 000 lignes / 31 jours, alors que ses pages spécialisées annoncent 50 000 lignes / 366 jours. Tant qu'une réponse réelle et ses en-têtes n'ont pas été vérifiés, limiter les essais au plus petit plafond publié (2 000 lignes / 31 jours). Les téléchargements historiques complets CSV/ZIP/Parquet sont payants ; ne pas les demander ni les acheter.
+
+
+## Éligibilité des sources et licence (revue du 27 décembre 2026)
+
+La disponibilité publique d'un fichier ne vaut pas autorisation de réutilisation commerciale ou de redistribution. Chaque source doit conserver sa provenance et son périmètre d'usage.
+
+| Source | Données utiles | Usage retenu pour cette recherche |
+|---|---|---|
+| AlgoSpecial API | Aperçu OHLC M1–MN1, XAUUSD inclus | Le fournisseur indique explicitement que l'API est gratuite pour la recherche, le backtesting et les applications commerciales. Attribution appréciée ; revente ou redistribution comme service de données autonome interdite. Respecter les limites d'aperçu : 2 000 lignes et 31 jours par requête. |
+| Kraken OHLCVT | BTC/USD, M1/M5/M15 et autres intervalles, volume et nombre de transactions | Les pages officielles documentent les fichiers et leur structure, mais ne constituent pas à elles seules une licence commerciale de réutilisation ou de redistribution. Ne pas intégrer les données à un produit commercial ni les redistribuer avant confirmation écrite des droits applicables. |
+| Bitstamp | BTC/USD historique et sidecar de provenance | Ne pas utiliser pour un backtest commercial avant obtention de l'accord de licence requis par le fournisseur. |
+
+### Conséquences pour les tests
+
+- AlgoSpecial peut alimenter les essais de recherche XAUUSD via l'API gratuite, avec attribution et sans redistribution des données brutes.
+- La qualité structurelle d'un échantillon XAUUSD ne prouve ni l'équivalence avec le broker cible, ni la représentativité du spread, ni la rentabilité d'une stratégie. Le spread constant observé dans l'échantillon audité reste un motif d'exclusion des calculs de coûts réalistes.
+- Les données BTC/USD Kraken ne sont pas déclarées « autorisées commercialement » par simple présomption. Tant que les droits ne sont pas clarifiés, aucun résultat les utilisant ne doit être présenté comme validation commerciale de TradePilot.
+- Ne pas acheter de packs de données ni engager de dépense. Si aucune source BTC/USD gratuite avec droits compatibles et qualité suffisante n'est disponible, suspendre le backtest BTC/USD plutôt que contourner la licence ou fabriquer des bougies.
+- Les prix spot d'une plateforme crypto ne sont pas interchangeables avec les cotations CFD du broker : les écarts de spread, de liquidité, de sessions et de construction des bougies doivent être mesurés avant toute transposition.
