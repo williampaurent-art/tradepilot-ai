@@ -47,6 +47,27 @@ test("rejects out-of-order timestamps even when the out-of-order OHLC row is mal
   assert.throws(() => parseOHLCVCSV(csv), /non chronologiques ou doublon/);
 });
 
+test("rejects invalid timestamps instead of silently skipping the row", () => {
+  const csv = [
+    "timestamp,open,high,low,close",
+    "1704067200,100,101,99,100",
+    "not-a-time,100,101,99,100",
+    "1704067260,100,101,99,100",
+    "1704067320,100,101,99,100"
+  ].join("\n");
+  assert.throws(() => parseOHLCVCSV(csv), /Horodatage invalide/);
+});
+
+test("rejects timestamps that are not aligned to a full minute", () => {
+  const csv = [
+    "timestamp,open,high,low,close",
+    "1704067201,100,101,99,100",
+    "1704067261,100,101,99,100",
+    "1704067321,100,101,99,100"
+  ].join("\n");
+  assert.throws(() => parseOHLCVCSV(csv), /non aligné sur une minute/);
+});
+
 test("rejects malformed OHLC candles and counts invalid rows", () => {
   const csv = [
     "datetime_utc,open,high,low,close",
