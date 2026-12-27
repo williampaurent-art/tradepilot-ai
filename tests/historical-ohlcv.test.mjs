@@ -128,7 +128,7 @@ test("parses Bitstamp provenance intervals and excludes flagged outage candles",
     "zero-volume candle outside a flagged interval must be preserved");
 });
 
-test("supports selecting only confirmed outages and validates provenance intervals", () => {
+test("supports selecting only confirmed outages and counts malformed provenance rows", () => {
   const intervals = [
     { startTimestamp: 60000, endTimestamp: 120000, flag: "suspected_outage" },
     { startTimestamp: 180000, endTimestamp: 240000, flag: "confirmed_outage" }
@@ -140,8 +140,9 @@ test("supports selecting only confirmed outages and validates provenance interva
     flags: ["confirmed_outage"]
   });
   assert.deepEqual(filtered.candles.map(x => x.timestamp), [60000]);
-  assert.throws(() => parseProvenanceCSV([
+  const malformed = parseProvenanceCSV([
     "start_timestamp,end_timestamp,duration_minutes,flag",
     "120,60,1,confirmed_outage"
-  ].join("\\n")).quality.invalidRows, 1);
+  ].join("\\n"));
+  assert.equal(malformed.quality.invalidRows, 1);
 });
