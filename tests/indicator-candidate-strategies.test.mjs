@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildStandaloneIndicatorCandidates } from "../src/indicator-candidate-strategies.mjs";
+import { buildStandaloneIndicatorCandidates, buildStructureIndicatorCandidates } from "../src/indicator-candidate-strategies.mjs";
 import { runSignalBacktest, compareSignalSets } from "../signal-backtest.mjs";
 
 function bars(count = 240) {
@@ -68,4 +68,34 @@ test("standalone candidates can be compared on the same OHLC bars and costs", ()
   assert.equal(comparison.length, 3);
   assert.ok(comparison.every(row => Number.isFinite(row.expectancy)));
   assert.ok(comparison.every(row => row.parameters.spread === 0.02));
+});
+
+
+test("builds separate confirmed-swing sweep and FVG first-retest candidates", () => {
+  const input = bars();
+  const candidates = buildStructureIndicatorCandidates(input);
+  assert.deepEqual(candidates.map(x => x.name), [
+    "Confirmed Swing Liquidity Sweep",
+    "FVG First Retest"
+  ]);
+  for (const candidate of candidates) {
+    let last = -1;
+    for (const item of candidate.signals) {
+      assert.ok(item.index > last && item.index < input.length - 1);
+      assert.ok(["BUY", "SELL"].includes(item.direction));
+      assert.ok(item.stopDistance > 0 && item.targetDistance > item.stopDistance);
+      last = item.index;
+    }
+  }
+});
+
+test("structure candidates do not use pivots before three right-side bars close", () => {
+  const input = bars();
+  const prefix = 100;
+  const before = buildStructureIndicatorCandidates(input.slice(0, prefix + 1));
+  const after = buildStructureIndicatorCandidates(input);
+  for (const candidate of before) {
+    const later = after.find(x => x.name === candidate.name);
+    assert.deepEqual(later.signals.filter(x => x.index <= prefix - 1), candidate.signals);
+  }
 });
