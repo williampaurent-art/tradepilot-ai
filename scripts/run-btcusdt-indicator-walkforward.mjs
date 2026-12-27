@@ -3,6 +3,7 @@ import { parseOHLCVCSV } from "../src/historical-ohlcv.js";
 import { buildStandaloneIndicatorCandidates, buildCombinedIndicatorCandidates, buildSwingLevelBreaksCandidates, buildPriceChannelStopCandidates, aggregateClosedTimeframeBars, buildMultiTimeframeIndicatorCandidates } from "../src/indicator-candidate-strategies.mjs";
 import { compareSignalSetsWalkForward } from "../signal-backtest.mjs";
 
+// Re-run after cost-aware risk sizing was added to the shared backtest engine.
 const input = process.argv[2] ?? "data/btcusdt_1min_2021_2025.csv";
 const output = process.argv[3] ?? "artifacts/btcusdt-indicator-walkforward.json";
 const csv = fs.readFileSync(input, "utf8");
