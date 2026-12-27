@@ -361,6 +361,7 @@ export function excludeProvenanceIntervals(candles, provenance, options = {}) {
 }
 
 
+
 /**
  * Parses MetaTrader 5 exported M1 CSV (comma, semicolon or tab delimited).
  * MT5 date/time values are broker-server wall time. The caller must supply
@@ -376,13 +377,13 @@ export function parseMT5XAUUSDCSV(csv, options = {}) {
     throw new Error("Précision MT5 XAUUSD obligatoire : fournissez priceDigits.");
   }
   if (typeof csv !== "string" || !csv.trim()) throw new Error("Export MT5 vide.");
-  const lines = csv.replace(/^\\uFEFF/, "").trim().split(/\\r?\\n/);
-  const delimiter = lines[0].includes("\\t") ? "\\t" : lines[0].includes(";") ? ";" : ",";
+  const lines = csv.replace(/^\uFEFF/, "").trim().split(/\r?\n/);
+  const delimiter = lines[0].includes("\t") ? "\t" : lines[0].includes(";") ? ";" : ",";
   const normalize = value => value.trim().replace(/^<|>$/g, "").toLowerCase();
   const headers = lines[0].split(delimiter).map(normalize);
   const column = Object.fromEntries(headers.map((name, index) => [name, index]));
-  const dateKey = ["date", "<date>"].find(key => headers.includes(key));
-  const timeKey = ["time", "<time>"].find(key => headers.includes(key));
+  const dateKey = headers.includes("date") ? "date" : null;
+  const timeKey = headers.includes("time") ? "time" : null;
   const required = ["open", "high", "low", "close", "spread"];
   if (!dateKey || !timeKey || required.some(key => column[key] === undefined)) {
     throw new Error("Export MT5 requis : DATE, TIME, OPEN, HIGH, LOW, CLOSE et SPREAD.");
@@ -393,9 +394,9 @@ export function parseMT5XAUUSDCSV(csv, options = {}) {
     if (!lines[line].trim()) continue;
     const cells = lines[line].split(delimiter).map(value => value.trim());
     const rawDate = cells[column[dateKey]], rawTime = cells[column[timeKey]];
-    const match = /^(\\d{4})[.-](\\d{2})[.-](\\d{2})$/.exec(rawDate);
-    const clock = /^(\\d{2}):(\\d{2})(?::(\\d{2}))?$/.exec(rawTime);
-    if (!match || !clock) throw new Error(`Date/heure MT5 invalide à la ligne ${line + 1}.`);
+    const match = /^(\d{4})[.-](\d{2})[.-](\d{2})$/.exec(rawDate);
+    const clock = /^(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(rawTime);
+    if (!match || !clock) throw new Error("Date/heure MT5 invalide à la ligne " + (line + 1) + ".");
     const [, year, month, day] = match;
     const [, hour, minute, second = "0"] = clock;
     const wall = Date.UTC(Number(year), Number(month) - 1, Number(day), Number(hour), Number(minute), Number(second));
@@ -403,23 +404,24 @@ export function parseMT5XAUUSDCSV(csv, options = {}) {
     if (check.getUTCFullYear() !== Number(year) || check.getUTCMonth() !== Number(month) - 1 ||
         check.getUTCDate() !== Number(day) || check.getUTCHours() !== Number(hour) ||
         check.getUTCMinutes() !== Number(minute) || Number(second) !== 0) {
-      throw new Error(`Horodatage MT5 invalide ou non aligné à la minute à la ligne ${line + 1}.`);
+      throw new Error("Horodatage MT5 invalide ou non aligné à la minute à la ligne " + (line + 1) + ".");
     }
     const timestamp = wall - offset * 60000;
-    if (timestamp <= previousTimestamp) throw new Error(`Export MT5 non chronologique ou doublon à la ligne ${line + 1}.`);
+    if (timestamp <= previousTimestamp) throw new Error("Export MT5 non chronologique ou doublon à la ligne " + (line + 1) + ".");
     if (previousTimestamp > -Infinity) {
       const delta = timestamp - previousTimestamp;
       if (delta % 60000 !== 0) throw new Error("Pas temporel MT5 non multiple d'une minute.");
       missingMinutes += Math.max(0, delta / 60000 - 1);
     }
     previousTimestamp = timestamp;
+    const spreadPoints = Number(cells[column.spread]);
     const candle = {
       timestamp,
       open: Number(cells[column.open]), high: Number(cells[column.high]),
       low: Number(cells[column.low]), close: Number(cells[column.close]),
       volume: column.tickvol === undefined ? null : Number(cells[column.tickvol]),
-      spreadPoints: Number(cells[column.spread]),
-      spreadPrice: Number(cells[column.spread]) * 10 ** -priceDigits,
+      spreadPoints,
+      spreadPrice: spreadPoints * 10 ** -priceDigits,
       serverTimestamp: rawDate + " " + rawTime
     };
     if (![candle.open, candle.high, candle.low, candle.close, candle.spreadPoints, candle.spreadPrice].every(finite) ||
