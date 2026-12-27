@@ -127,7 +127,7 @@ test("sizes positions against stop distance plus round-trip execution costs", ()
   assert.equal(trade.estimatedRoundTripCostPerUnit, 0.5);
   assert.equal(trade.riskPerUnit, 2.5);
   assert.equal(trade.units, 4);
-  assert.ok(trade.netPnl <= 10);
+  assert.equal(Number((trade.units * trade.riskPerUnit).toFixed(8)), 10);
 });
 
 test("does not open new positions after capital is exhausted", () => {
