@@ -49,3 +49,34 @@ Sources:
 - https://www.algospecial.com/data-api/xauusd/
 - https://www.algospecial.com/data-api/crypto/
 - https://www.algospecial.com/historical-data/data-quality/xauusd-m15/
+
+
+## Feed audit update — 2026-12-27 (official quality reports and terms)
+
+### AlgoSpecial: quality is asymmetric by instrument
+
+- XAUUSD M1 quality report: 717,330 rows, 2024-10-21 to 2026-10-30, grade A / 99.9. It reports 438 gaps longer than 2 minutes, 8 flat bars, no duplicate timestamps, no OHLC violations, and no zero-volume or zero-spread rows. This is a promising research candidate, but it is still a third-party broker feed; compare its price path, session offset/DST and spread units against the target execution broker before relying on it.
+- BTCUSD M1 quality report: 71,157 rows, 2025-02-22 to 2025-12-25, grade D / 70.0. It reports zero volume and zero spread on every row, 11 gaps longer than 2 minutes, and 19,308 weekend bars flagged by the provider. Do not use this dataset to claim cost-aware BTC scalping performance without an independently sourced spread/cost model and a careful weekend review.
+- Important API documentation conflict: the general API overview says the anonymous API is a preview limited to 2,000 rows and 31 days, while some focused instrument pages describe up to 50,000 rows and 366 days. Treat the stricter general limit as authoritative until a real request proves otherwise. Full raw CSV/ZIP/Parquet downloads are advertised as paid; do not assume multi-year full history is free.
+- The provider says API use is free for commercial applications but prohibits resale/redistribution as a standalone data service. Preserve attribution and do not redistribute raw bars. The provider also says data is supplied as-is and should be checked against the broker.
+
+### BTC/USD alternatives and licensing boundary
+
+- Bitstamp official OHLC endpoint supports 1-minute candles and up to 1,000 rows per request. Its current API documentation explicitly directs companies using exchange data for commercial purposes to obtain and sign a commercial data licence agreement. It is the strongest exact BTC/USD venue candidate to investigate, but commercial use is not cleared until that agreement is obtained.
+- Binance Vision provides downloadable BTCUSDT 1-minute archives, but the current official dataset FAQ limits free archive use to permitted non-commercial/personal research; commercial use requires a separate written enterprise data licence. The terms also prohibit integrating these datasets into commercial trading-bot platforms or distributing signals for compensation. Therefore Binance archives are **not approved for TradePilot's commercial SaaS research pipeline** absent written licensing.
+- BTCUSDT is not BTCUSD. Even where a source is legally usable, do not silently relabel USDT quotes as USD or mix it with the target broker feed. Keep symbol, venue, quote currency and timestamps in provenance metadata.
+
+### Decision
+
+1. Keep AlgoSpecial XAUUSD M1 as a provisional, research-only candidate pending a raw-sample audit and target-broker price comparison.
+2. Reject the currently audited AlgoSpecial BTCUSD M1 series for execution-cost evaluation in its present form.
+3. Investigate Bitstamp BTC/USD licensing and data retrieval before using it for any commercial TradePilot validation. If no licence is available, limit any other public crypto archive to legally permitted non-commercial research and keep it out of the commercial SaaS data pipeline.
+4. Do not download paid bundles, pay providers, or add raw market data to this repository. No performance results are claimed; no live signal or production behaviour is changed.
+
+Sources:
+- AlgoSpecial XAUUSD M1 quality: https://www.algospecial.com/historical-data/data-quality/xauusd-m1/
+- AlgoSpecial BTCUSD M1 quality: https://www.algospecial.com/historical-data/data-quality/btcusd-m1/
+- AlgoSpecial API overview and usage: https://www.algospecial.com/data-api/
+- Bitstamp official API and commercial data licensing: https://www.bitstamp.net/api/
+- Binance official public data repository: https://github.com/binance/binance-public-data
+- Binance public dataset FAQ (2026-12-21): https://github.com/binance/binance-public-data/blob/master/FAQ.md
