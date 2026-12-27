@@ -359,3 +359,90 @@ export function excludeProvenanceIntervals(candles, provenance, options = {}) {
     }
   };
 }
+
+
+/**
+ * Parses MetaTrader 5 exported M1 CSV (comma, semicolon or tab delimited).
+ * MT5 date/time values are broker-server wall time. The caller must supply
+ * the verified UTC offset and the symbol's digits; <SPREAD> is in broker points.
+ */
+export function parseMT5XAUUSDCSV(csv, options = {}) {
+  const offset = options.serverTimeOffsetMinutes;
+  const priceDigits = options.priceDigits;
+  if (!Number.isInteger(offset) || Math.abs(offset) > 14 * 60) {
+    throw new Error("Fuseau serveur MT5 non vérifié : fournissez serverTimeOffsetMinutes.");
+  }
+  if (!Number.isInteger(priceDigits) || priceDigits < 0 || priceDigits > 8) {
+    throw new Error("Précision MT5 XAUUSD obligatoire : fournissez priceDigits.");
+  }
+  if (typeof csv !== "string" || !csv.trim()) throw new Error("Export MT5 vide.");
+  const lines = csv.replace(/^\\uFEFF/, "").trim().split(/\\r?\\n/);
+  const delimiter = lines[0].includes("\\t") ? "\\t" : lines[0].includes(";") ? ";" : ",";
+  const normalize = value => value.trim().replace(/^<|>$/g, "").toLowerCase();
+  const headers = lines[0].split(delimiter).map(normalize);
+  const column = Object.fromEntries(headers.map((name, index) => [name, index]));
+  const dateKey = ["date", "<date>"].find(key => headers.includes(key));
+  const timeKey = ["time", "<time>"].find(key => headers.includes(key));
+  const required = ["open", "high", "low", "close", "spread"];
+  if (!dateKey || !timeKey || required.some(key => column[key] === undefined)) {
+    throw new Error("Export MT5 requis : DATE, TIME, OPEN, HIGH, LOW, CLOSE et SPREAD.");
+  }
+  const candles = [];
+  let previousTimestamp = -Infinity, missingMinutes = 0, invalidRows = 0;
+  for (let line = 1; line < lines.length; line++) {
+    if (!lines[line].trim()) continue;
+    const cells = lines[line].split(delimiter).map(value => value.trim());
+    const rawDate = cells[column[dateKey]], rawTime = cells[column[timeKey]];
+    const match = /^(\\d{4})[.-](\\d{2})[.-](\\d{2})$/.exec(rawDate);
+    const clock = /^(\\d{2}):(\\d{2})(?::(\\d{2}))?$/.exec(rawTime);
+    if (!match || !clock) throw new Error(`Date/heure MT5 invalide à la ligne ${line + 1}.`);
+    const [, year, month, day] = match;
+    const [, hour, minute, second = "0"] = clock;
+    const wall = Date.UTC(Number(year), Number(month) - 1, Number(day), Number(hour), Number(minute), Number(second));
+    const check = new Date(wall);
+    if (check.getUTCFullYear() !== Number(year) || check.getUTCMonth() !== Number(month) - 1 ||
+        check.getUTCDate() !== Number(day) || check.getUTCHours() !== Number(hour) ||
+        check.getUTCMinutes() !== Number(minute) || Number(second) !== 0) {
+      throw new Error(`Horodatage MT5 invalide ou non aligné à la minute à la ligne ${line + 1}.`);
+    }
+    const timestamp = wall - offset * 60000;
+    if (timestamp <= previousTimestamp) throw new Error(`Export MT5 non chronologique ou doublon à la ligne ${line + 1}.`);
+    if (previousTimestamp > -Infinity) {
+      const delta = timestamp - previousTimestamp;
+      if (delta % 60000 !== 0) throw new Error("Pas temporel MT5 non multiple d'une minute.");
+      missingMinutes += Math.max(0, delta / 60000 - 1);
+    }
+    previousTimestamp = timestamp;
+    const candle = {
+      timestamp,
+      open: Number(cells[column.open]), high: Number(cells[column.high]),
+      low: Number(cells[column.low]), close: Number(cells[column.close]),
+      volume: column.tickvol === undefined ? null : Number(cells[column.tickvol]),
+      spreadPoints: Number(cells[column.spread]),
+      spreadPrice: Number(cells[column.spread]) * 10 ** -priceDigits,
+      serverTimestamp: rawDate + " " + rawTime
+    };
+    if (![candle.open, candle.high, candle.low, candle.close, candle.spreadPoints, candle.spreadPrice].every(finite) ||
+        candle.high < Math.max(candle.open, candle.close) || candle.low > Math.min(candle.open, candle.close) ||
+        candle.high < candle.low || candle.spreadPoints <= 0 ||
+        (candle.volume !== null && (!finite(candle.volume) || candle.volume < 0))) {
+      invalidRows++;
+      continue;
+    }
+    candles.push(candle);
+  }
+  if (candles.length < 3) throw new Error("Moins de trois bougies MT5 XAUUSD valides.");
+  const uniqueSpreads = new Set(candles.map(c => c.spreadPoints));
+  return {
+    candles,
+    quality: {
+      source: "metatrader-5-export", rowsRead: lines.length - 1,
+      validRows: candles.length, invalidRows, missingMinutes,
+      firstTimestamp: candles[0].timestamp, lastTimestamp: candles[candles.length - 1].timestamp,
+      serverTimeOffsetMinutes: offset, priceDigits,
+      hasObservedSpread: true, spreadUniqueValues: uniqueSpreads.size,
+      spreadConstant: uniqueSpreads.size === 1,
+      minSpreadPoints: Math.min(...uniqueSpreads), maxSpreadPoints: Math.max(...uniqueSpreads)
+    }
+  };
+}
