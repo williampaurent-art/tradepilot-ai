@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseOHLCVCSV, resampleOHLCV } from "../src/historical-ohlcv.js";
+import { parseOHLCVCSV, resampleOHLCV, parseProvenanceCSV, excludeProvenanceIntervals } from "../src/historical-ohlcv.js";
 
 test("parses Unix seconds and reports missing minutes without filling them", () => {
   const csv = [
@@ -103,4 +103,45 @@ test("does not create M5 candles across missing minutes", () => {
     open: 100, high: 101, low: 99, close: 100, volume: null
   }));
   assert.equal(resampleOHLCV(candles, 5).length, 0);
+});
+
+
+test("parses Bitstamp provenance intervals and excludes flagged outage candles", () => {
+  const csv = [
+    "start_timestamp,end_timestamp,duration_minutes,flag,price_jump,reference",
+    "1704067260,1704067380,2,suspected_outage,0.8,reviewed"
+  ].join("\\n");
+  const parsed = parseProvenanceCSV(csv);
+  assert.equal(parsed.intervals.length, 1);
+  assert.equal(parsed.intervals[0].startTimestamp, 1704067260000);
+  const candles = [0, 1, 2, 3].map(i => ({
+    timestamp: 1704067200000 + i * 60000,
+    open: 100, high: 100, low: 100, close: 100,
+    volume: i === 3 ? 0 : 1
+  }));
+  const filtered = excludeProvenanceIntervals(candles, parsed.intervals);
+  assert.deepEqual(filtered.candles.map(x => x.timestamp), [
+    1704067200000, 1704067420000
+  ]);
+  assert.equal(filtered.quality.excludedCandles, 2);
+  assert.equal(filtered.candles[1].volume, 0,
+    "zero-volume candle outside a flagged interval must be preserved");
+});
+
+test("supports selecting only confirmed outages and validates provenance intervals", () => {
+  const intervals = [
+    { startTimestamp: 60000, endTimestamp: 120000, flag: "suspected_outage" },
+    { startTimestamp: 180000, endTimestamp: 240000, flag: "confirmed_outage" }
+  ];
+  const candles = [60000, 180000].map(timestamp => ({
+    timestamp, open: 1, high: 1, low: 1, close: 1, volume: 0
+  }));
+  const filtered = excludeProvenanceIntervals(candles, intervals, {
+    flags: ["confirmed_outage"]
+  });
+  assert.deepEqual(filtered.candles.map(x => x.timestamp), [60000]);
+  assert.throws(() => parseProvenanceCSV([
+    "start_timestamp,end_timestamp,duration_minutes,flag",
+    "120,60,1,confirmed_outage"
+  ].join("\\n")), /invalidRows|Moins de trois|/);
 });
