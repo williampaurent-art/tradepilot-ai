@@ -47,4 +47,4 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-# Re-run after timestamp unit correction.
+# Re-run after timestamp unit correction. Candidate comparison uses fixed $5 XAUUSD TP/SL.
