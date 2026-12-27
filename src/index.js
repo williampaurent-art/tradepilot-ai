@@ -7351,8 +7351,6 @@ async function handleWorkerRequest(request, env) {
       }
 
       if (path === "/api/library" && request.method === "GET") {
-        const limited = await enforcePublicRateLimit(request, env, path, "standard");
-        if (limited) return limited;
         return await handlePublicIndicatorLibrary(request);
       }
 
