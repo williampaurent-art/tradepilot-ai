@@ -44,3 +44,16 @@ Les paramètres doivent être fixés avant de consulter les résultats des fenê
 - Ne pas committer les historiques bruts dans le dépôt. Respecter les licences et attributions des fournisseurs.
 
 Tests : `node --test tests/historical-ohlcv.test.mjs`.
+
+
+## Import AlgoSpecial (XAUUSD) — horodatage broker explicite
+
+`parseAlgoSpecialOHLCJSON(payload, { serverTimeOffsetMinutes })` accepte la réponse JSON de `/api/ohlc.php` (`Timestamp, Open, High, Low, Close, TickVolume, Spread`). Le fournisseur documente ses horodatages comme heure serveur broker, et non UTC.
+
+- L'offset UTC doit être vérifié indépendamment et fourni explicitement. Le parseur refuse de deviner le fuseau à partir du téléphone, du serveur ou de la localisation.
+- Pour les périodes couvrant un changement d'heure, découper les données aux frontières de changement d'offset et parser chaque tranche avec l'offset correspondant. Ne pas appliquer un offset fixe à plusieurs saisons.
+- `Spread` est conservé en points fournisseur (`spreadPoints`), pas converti en coût monétaire : la taille du point et le contrat du broker cible doivent être calibrés séparément.
+- Les bougies sont triées strictement et les doublons, dates invalides et lignes OHLC incorrectes sont rejetés ou comptés. Aucune bougie n'est synthétisée.
+- Cette intégration est un adaptateur de format, pas une approbation de la qualité, de la licence, du fuseau ou de l'équivalence avec le broker d'exécution.
+
+Le site AlgoSpecial affiche des limites contradictoires : sa page d'aperçu annonce 2 000 lignes / 31 jours, alors que ses pages spécialisées annoncent 50 000 lignes / 366 jours. Tant qu'une réponse réelle et ses en-têtes n'ont pas été vérifiés, limiter les essais au plus petit plafond publié (2 000 lignes / 31 jours). Les téléchargements historiques complets CSV/ZIP/Parquet sont payants ; ne pas les demander ni les acheter.
