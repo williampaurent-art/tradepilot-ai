@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseOHLCVCSV, parseKrakenOHLCVTCSV, resampleOHLCV, parseProvenanceCSV, excludeProvenanceIntervals } from "../src/historical-ohlcv.js";
+import { parseOHLCVCSV, parseAlgoSpecialOHLCJSON, parseKrakenOHLCVTCSV, resampleOHLCV, parseProvenanceCSV, excludeProvenanceIntervals } from "../src/historical-ohlcv.js";
 
 test("parses Unix seconds and reports missing minutes without filling them", () => {
   const csv = [
@@ -211,4 +211,25 @@ test("counts malformed Kraken rows with valid timestamps without fabricating can
   const parsed = parseKrakenOHLCVTCSV(csv);
   assert.equal(parsed.candles.length, 3);
   assert.equal(parsed.quality.invalidRows, 1);
+});
+
+
+test("requires an explicit broker-server timezone offset for AlgoSpecial", () => {
+  const rows = ["00:00", "00:01", "00:02"].map((time, i) => ({
+    Timestamp: `2026.10.29 ${time}:00`, Open: 2700+i, High: 2702+i,
+    Low: 2699+i, Close: 2701+i, TickVolume: 12, Spread: 25
+  }));
+  assert.throws(() => parseAlgoSpecialOHLCJSON({ data: rows }), /Fuseau AlgoSpecial non vérifié/);
+  const parsed = parseAlgoSpecialOHLCJSON({ data: rows }, { serverTimeOffsetMinutes: 120 });
+  assert.equal(parsed.candles.length, 3);
+  assert.equal(parsed.candles[0].timestamp, Date.UTC(2026, 9, 28, 22, 0));
+  assert.equal(parsed.candles[0].spreadPoints, 25);
+  assert.equal(parsed.quality.serverTimeOffsetMinutes, 120);
+});
+
+test("rejects duplicate AlgoSpecial wall-clock timestamps", () => {
+  const row = { Timestamp: "2026.10.29 00:00:00", Open: 2700, High: 2702,
+    Low: 2699, Close: 2701, TickVolume: 12, Spread: 25 };
+  assert.throws(() => parseAlgoSpecialOHLCJSON({ data: [row, row, { ...row, Timestamp: "2026.10.29 00:02:00" }] },
+    { serverTimeOffsetMinutes: 120 }), /non chronologiques ou doublon/);
 });
