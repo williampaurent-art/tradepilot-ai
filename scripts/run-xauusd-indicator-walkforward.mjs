@@ -1,0 +1,63 @@
+import fs from "node:fs";
+import { parseOHLCVCSV } from "../src/historical-ohlcv.js";
+import { buildStandaloneIndicatorCandidates } from "../src/indicator-candidate-strategies.mjs";
+import { compareSignalSetsWalkForward } from "../signal-backtest.mjs";
+
+const input = process.argv[2] ?? "data/xauusd_ticks_m1.csv";
+const output = process.argv[3] ?? "artifacts/xauusd-indicator-walkforward.json";
+const csv = fs.readFileSync(input, "utf8");
+const { candles, quality } = parseOHLCVCSV(csv);
+const lines = csv.replace(/^\uFEFF/, "").trim().split(/\r?\n/);
+const headers = lines[0].split(",").map(x => x.trim().toLowerCase());
+const spreadColumn = headers.indexOf("spread_price");
+if (spreadColumn < 0) throw new Error("Historical spread_price column is required.");
+for (let i = 0; i < candles.length; i++) {
+  const spreadPrice = Number(lines[i + 1].split(",")[spreadColumn]);
+  if (!Number.isFinite(spreadPrice) || spreadPrice < 0) throw new Error("Invalid observed spread at row " + (i + 2));
+  candles[i].spreadPrice = spreadPrice;
+}
+if (candles.length < 1_000_000) throw new Error("Expected at least one million M1 bars; got " + candles.length);
+const signals = buildStandaloneIndicatorCandidates(candles);
+const prices = candles.filter((_, i) => i % 1000 === 0).map(x => x.close).sort((a,b) => a-b);
+const referencePrice = prices[Math.floor(prices.length / 2)];
+const scenarios = [
+  { label: "observed_spread_only", slippageBpsPerSide: 0, commissionRoundTripBps: 0 },
+  { label: "observed_spread_plus_moderate_costs", slippageBpsPerSide: 0.5, commissionRoundTripBps: 4 },
+  { label: "observed_spread_plus_stress_costs", slippageBpsPerSide: 1, commissionRoundTripBps: 8 }
+];
+const reports = [];
+for (const scenario of scenarios) {
+  const result = compareSignalSetsWalkForward(candles, signals, {
+    initialCapital: 10_000, riskPerTrade: 0.5, maxHoldBars: 12,
+    testBars: 30_000, warmupBars: 2_000, spread: 0,
+    slippage: referencePrice * scenario.slippageBpsPerSide / 10_000,
+    commissionPerUnit: referencePrice * scenario.commissionRoundTripBps / 10_000
+  });
+  const candidates = signals.map(set => {
+    const rows = result.folds.flatMap(f => f.comparison.filter(x => x.indicator === set.name));
+    const valid = rows.filter(x => x.trades > 0);
+    return {
+      indicator: set.name, folds: valid.length,
+      foldsPositiveExpectancy: valid.filter(x => x.expectancy > 0).length,
+      totalTrades: valid.reduce((sum, x) => sum + x.trades, 0),
+      meanFoldExpectancy: valid.length ? Number((valid.reduce((sum,x)=>sum+x.expectancy,0)/valid.length).toFixed(6)) : null,
+      medianFoldExpectancy: valid.length ? Number([...valid].map(x=>x.expectancy).sort((a,b)=>a-b)[Math.floor(valid.length/2)].toFixed(6)) : null,
+      meanProfitFactor: valid.length ? Number((valid.reduce((sum,x)=>sum+x.profitFactor,0)/valid.length).toFixed(4)) : null,
+      meanWinRate: valid.length ? Number((valid.reduce((sum,x)=>sum+x.winRate,0)/valid.length).toFixed(3)) : null,
+      worstFoldDrawdownPercent: valid.length ? Number(Math.max(...valid.map(x=>x.maxDrawdownPercent)).toFixed(3)) : null
+    };
+  });
+  reports.push({ scenario, candidates, foldCount: result.folds.length, protocol: result.protocol });
+}
+const report = {
+  instrument: "XAUUSD spot gold reconstructed broker feed; not Ultima quote stream",
+  source: "CarlosSilva1/xauusd-ticks, 2021-05-24 to 2026-05-24, CC BY 4.0",
+  attribution: "Silva, C. (2026). XAU/USD Tick Data (May 2021–May 2026). Hugging Face. https://huggingface.co/datasets/CarlosSilva1/xauusd-ticks",
+  aggregation: "UTC M1 midpoint OHLC from bid/ask ticks; mean observed tick spread per minute applied at entry/exit. OHLC intrabar stop/target remains an approximation.",
+  sourceBars: candles.length, quality,
+  referencePriceForAssumedSlippageAndCommission: referencePrice,
+  researchOnly: true, productionEligible: false, scenarios: reports
+};
+fs.mkdirSync(new URL("../artifacts/", import.meta.url), { recursive: true });
+fs.writeFileSync(output, JSON.stringify(report, null, 2));
+console.log(JSON.stringify(report, null, 2));
