@@ -153,7 +153,7 @@ test("parses Kraken headerless OHLCVT, volume and trade count without filling ga
     "1704067200,100,101,99,100.5,2.5,12",
     "1704067260,100.5,102,100,101,3,18",
     "1704067380,101,103,100,102,4,22"
-  ].join("\\n");
+  ].join("\n");
   const parsed = parseKrakenOHLCVTCSV(csv);
   assert.equal(parsed.candles.length, 3);
   assert.equal(parsed.candles[0].timestamp, 1704067200000);
@@ -168,7 +168,7 @@ test("rejects duplicate or out-of-order Kraken timestamps", () => {
     "1704067200,100,101,99,100,2,12",
     "1704067260,100,101,99,100,2,12",
     "1704067260,100,101,99,100,2,12"
-  ].join("\\n");
+  ].join("\n");
   assert.throws(() => parseKrakenOHLCVTCSV(csv), /non chronologique ou doublon/);
 });
 
@@ -178,7 +178,7 @@ test("rejects invalid Kraken OHLCVT values and non-minute timestamps", () => {
     "1704067260,100,98,99,100,2,12",
     "1704067320,100,101,99,100,2,12",
     "1704067380,100,101,99,100,2,12"
-  ].join("\\n");
+  ].join("\n");
   const parsed = parseKrakenOHLCVTCSV(malformed);
   assert.equal(parsed.quality.invalidRows, 1);
   assert.equal(parsed.candles.length, 3);
@@ -186,5 +186,5 @@ test("rejects invalid Kraken OHLCVT values and non-minute timestamps", () => {
     "1704067201,100,101,99,100,2,12",
     "1704067261,100,101,99,100,2,12",
     "1704067321,100,101,99,100,2,12"
-  ].join("\\n")), /invalide ou non aligné/);
+  ].join("\n")), /invalide ou non aligné/);
 });
