@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import { parseOHLCVCSV } from "../src/historical-ohlcv.js";
-import { buildStandaloneIndicatorCandidates } from "../src/indicator-candidate-strategies.mjs";
+import { buildStandaloneIndicatorCandidates, buildCombinedIndicatorCandidates } from "../src/indicator-candidate-strategies.mjs";
 import { compareSignalSetsWalkForward } from "../signal-backtest.mjs";
 
 const input = process.argv[2] ?? "data/xauusd_ticks_m1.csv";
@@ -17,7 +17,11 @@ for (let i = 0; i < candles.length; i++) {
   candles[i].spreadPrice = spreadPrice;
 }
 if (candles.length < 1_000_000) throw new Error("Expected at least one million M1 bars; got " + candles.length);
-const signals = buildStandaloneIndicatorCandidates(candles);
+const standalone = buildStandaloneIndicatorCandidates(candles);
+const combined = buildCombinedIndicatorCandidates(candles, { maxSwingAge: 30, confluenceBars: 5 });
+const signals = [...standalone, ...combined];
+const spreads = candles.map(x => x.spreadPrice).sort((a,b) => a-b);
+const percentile = p => spreads[Math.min(spreads.length - 1, Math.floor((spreads.length - 1) * p))];
 const prices = candles.filter((_, i) => i % 1000 === 0).map(x => x.close).sort((a,b) => a-b);
 const referencePrice = prices[Math.floor(prices.length / 2)];
 const scenarios = [
@@ -55,6 +59,16 @@ const report = {
   attribution: "Silva, C. (2026). XAU/USD Tick Data (May 2021–May 2026). Hugging Face. https://huggingface.co/datasets/CarlosSilva1/xauusd-ticks",
   aggregation: "UTC M1 midpoint OHLC from bid/ask ticks; mean observed tick spread per minute applied at entry/exit. OHLC intrabar stop/target remains an approximation.",
   sourceBars: candles.length, quality,
+  observedSpreadPrice: {
+    min: spreads[0], median: percentile(0.5), p90: percentile(0.9),
+    p95: percentile(0.95), p99: percentile(0.99), max: spreads[spreads.length - 1]
+  },
+  candidateGroups: {
+    standalone: standalone.map(x => x.name),
+    combined: combined.map(x => x.name),
+    structureLookbackBars: 30,
+    confluenceBars: 5
+  },
   referencePriceForAssumedSlippageAndCommission: referencePrice,
   researchOnly: true, productionEligible: false, scenarios: reports
 };
