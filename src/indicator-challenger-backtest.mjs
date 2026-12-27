@@ -151,3 +151,77 @@ export function compareChampionToChallenger(input, championSignals, backtestOpti
     { name: "Challenger", signals: generated.signals }
   ], backtestOptions);
 }
+
+
+/**
+ * Chronological out-of-sample evaluation in disjoint test windows.
+ * The challenger is replayed causally over the full history, then only signals
+ * whose decision candle belongs to each test window are scored. A warm-up
+ * prefix is retained so indicators and structure have prior context.
+ */
+export function runWalkForwardComparison({
+  m1, m5, m15, championSignals,
+  instrument = "XAUUSD",
+  testBars = 5_000,
+  warmupBars = 500,
+  stopAtrMultiple = 1.2,
+  rewardRisk = 1.5,
+  backtestOptions = {}
+} = {}) {
+  if (!Array.isArray(championSignals)) {
+    throw new Error("Fournissez les signaux historiques du moteur champion.");
+  }
+  if (!Number.isInteger(testBars) || testBars < 100 ||
+      !Number.isInteger(warmupBars) || warmupBars < 22) {
+    throw new Error("testBars doit être >= 100 et warmupBars >= 22.");
+  }
+  assertChronological(m1, "M1");
+  const generated = buildChallengerSignals({
+    m1, m5, m15, instrument, stopAtrMultiple, rewardRisk
+  });
+  const folds = [];
+
+  for (let testStart = warmupBars; testStart < m1.length - 2; testStart += testBars) {
+    const testEnd = Math.min(m1.length, testStart + testBars);
+    // Keep one final candle for next-open entry; no signal is admitted on it.
+    const candles = m1.slice(testStart, testEnd);
+    if (candles.length < 3) break;
+
+    const challenger = generated.signals
+      .filter(s => s.index >= testStart && s.index < testEnd - 1)
+      .map(s => ({ ...s, index: s.index - testStart }));
+    const champion = championSignals
+      .filter(s => s.index >= testStart && s.index < testEnd - 1)
+      .map(s => ({ ...s, index: s.index - testStart }));
+
+    const comparison = compareSignalSets(candles, [
+      { name: "Champion", signals: champion },
+      { name: "Challenger", signals: challenger }
+    ], backtestOptions);
+
+    folds.push({
+      fold: folds.length + 1,
+      warmupStartTimestamp: m1[Math.max(0, testStart - warmupBars)].timestamp,
+      testStartTimestamp: candles[0].timestamp,
+      testEndTimestamp: candles[candles.length - 1].timestamp,
+      bars: candles.length,
+      comparison
+    });
+  }
+
+  return {
+    folds,
+    diagnostics: generated.diagnostics,
+    researchOnly: true,
+    productionEligible: false,
+    protocol: {
+      method: "Expanding historical warm-up + disjoint chronological test windows",
+      testBars,
+      warmupBars,
+      noRandomShuffle: true,
+      noParameterOptimization: true,
+      sameBarsAndCosts: true,
+      limitation: "This is rolling out-of-sample evaluation, not proof of future profitability. Parameters must be frozen before reading fold results."
+    }
+  };
+}
