@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildStandaloneIndicatorCandidates, buildStructureIndicatorCandidates, buildStructureBreakCandidates, buildEqualLiquidityContext, buildAdxRegimeContext, buildCombinedIndicatorCandidates } from "../src/indicator-candidate-strategies.mjs";
+import { buildStandaloneIndicatorCandidates, buildStructureIndicatorCandidates, buildStructureBreakCandidates, buildEqualLiquidityContext, buildAdxRegimeContext, buildCombinedIndicatorCandidates, buildSwingLevelBreaksCandidates } from "../src/indicator-candidate-strategies.mjs";
 import { runSignalBacktest, compareSignalSets } from "../signal-backtest.mjs";
 
 function bars(count = 240) {
@@ -188,4 +188,37 @@ test("standalone indicator candidates process a long history without prefix resc
   const result = buildStandaloneIndicatorCandidates(input);
   assert.equal(result.length, 3);
   assert.ok(result.every(candidate => Array.isArray(candidate.signals)));
+});
+
+
+test("SwingLevelBreaks-style candidates use confirmed swings and tick-volume context causally", () => {
+  const input = bars(900);
+  const prefix = 650;
+  const before = buildSwingLevelBreaksCandidates(input.slice(0, prefix + 1));
+  const after = buildSwingLevelBreaksCandidates(input);
+  assert.deepEqual(after.map(x => x.name), [
+    "SwingLevelBreaks-style — all breaks",
+    "SwingLevelBreaks-style — volume surge",
+    "SwingLevelBreaks-style — wick rejection",
+    "SwingLevelBreaks-style — weak break"
+  ]);
+  for (const candidate of before) {
+    const later = after.find(x => x.name === candidate.name);
+    assert.deepEqual(later.signals.filter(x => x.index <= prefix - 1), candidate.signals);
+  }
+  for (const candidate of after) {
+    let last = -1;
+    for (const item of candidate.signals) {
+      assert.ok(item.index > last && item.index < input.length - 1);
+      assert.ok(["BUY", "SELL"].includes(item.direction));
+      assert.ok(item.stopDistance > 0 && item.targetDistance > item.stopDistance);
+      assert.ok(["volume_surge", "wick_rejection", "weak_break"].includes(item.context.mark));
+      last = item.index;
+    }
+  }
+});
+
+test("SwingLevelBreaks-style candidate refuses histories without a volume proxy", () => {
+  const input = bars(100).map(({ volume, ...candle }) => candle);
+  assert.throws(() => buildSwingLevelBreaksCandidates(input), /volume/i);
 });
