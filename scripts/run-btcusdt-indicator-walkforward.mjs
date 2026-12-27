@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import { parseOHLCVCSV } from "../src/historical-ohlcv.js";
-import { buildStandaloneIndicatorCandidates, buildCombinedIndicatorCandidates, buildSwingLevelBreaksCandidates } from "../src/indicator-candidate-strategies.mjs";
+import { buildStandaloneIndicatorCandidates, buildCombinedIndicatorCandidates, buildSwingLevelBreaksCandidates, buildPriceChannelStopCandidates } from "../src/indicator-candidate-strategies.mjs";
 import { compareSignalSetsWalkForward } from "../signal-backtest.mjs";
 
 const input = process.argv[2] ?? "data/btcusdt_1min_2021_2025.csv";
@@ -13,7 +13,8 @@ if (candles.length !== 2_629_440) {
 const standalone = buildStandaloneIndicatorCandidates(candles);
 const combined = buildCombinedIndicatorCandidates(candles, { maxSwingAge: 30, confluenceBars: 5 });
 const swingLevelBreaks = buildSwingLevelBreaksCandidates(candles, { left: 15, right: 15, surgePercent: 20, keep: 3 });
-const signals = [...standalone, ...combined, ...swingLevelBreaks];
+const priceChannelStop = buildPriceChannelStopCandidates(candles, { period: 9, risk: 0.3 });
+const signals = [...standalone, ...combined, ...swingLevelBreaks, ...priceChannelStop];
 const samplePrices = candles.filter((_, i) => i % 1000 === 0).map(x => x.close).sort((a,b) => a-b);
 const referencePrice = samplePrices[Math.floor(samplePrices.length / 2)];
 const scenarios = [
@@ -60,7 +61,8 @@ const report = {
   candidateGroups: {
     standalone: standalone.map(x => x.name),
     combined: combined.map(x => x.name),
-    telegramInspired: swingLevelBreaks.map(x => x.name),
+    telegramInspired: [...swingLevelBreaks, ...priceChannelStop].map(x => x.name),
+    priceChannelStopMethod: "Public PriceChannel_Stop v1.2 core reimplementation, single timeframe only; period 9, risk 0.30; signal on closed-bar trend flip. Not the Telegram MTF/filled binary.",
     swingLevelBreaksMethod: "Public-logic reimplementation, not the compiled Telegram binary; 15/15 confirmed swings, 3 live levels per side, 5/10 EMA volume, 20% surge threshold."
   },
   referencePriceForCostScaling: referencePrice,
