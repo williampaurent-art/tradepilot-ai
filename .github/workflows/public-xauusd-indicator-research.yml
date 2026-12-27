@@ -47,4 +47,4 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-# Fixed $5 XAUUSD TP/SL research run; retry workflow no longer races this primary job.
+# Fixed $5 XAUUSD TP/SL research run; isolated retry concurrency.
