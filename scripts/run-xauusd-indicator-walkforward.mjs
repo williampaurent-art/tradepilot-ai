@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import { parseOHLCVCSV } from "../src/historical-ohlcv.js";
-import { buildStandaloneIndicatorCandidates, buildCombinedIndicatorCandidates } from "../src/indicator-candidate-strategies.mjs";
+import { buildStandaloneIndicatorCandidates, buildCombinedIndicatorCandidates, buildSwingLevelBreaksCandidates } from "../src/indicator-candidate-strategies.mjs";
 import { compareSignalSetsWalkForward } from "../signal-backtest.mjs";
 
 const input = process.argv[2] ?? "data/xauusd_ticks_m1.csv";
@@ -19,7 +19,8 @@ for (let i = 0; i < candles.length; i++) {
 if (candles.length < 1_000_000) throw new Error("Expected at least one million M1 bars; got " + candles.length);
 const standalone = buildStandaloneIndicatorCandidates(candles);
 const combined = buildCombinedIndicatorCandidates(candles, { maxSwingAge: 30, confluenceBars: 5 });
-const signals = [...standalone, ...combined];
+const swingLevelBreaks = buildSwingLevelBreaksCandidates(candles, { left: 15, right: 15, surgePercent: 20, keep: 3 });
+const signals = [...standalone, ...combined, ...swingLevelBreaks];
 const spreads = candles.map(x => x.spreadPrice).sort((a,b) => a-b);
 const percentile = p => spreads[Math.min(spreads.length - 1, Math.floor((spreads.length - 1) * p))];
 const prices = candles.filter((_, i) => i % 1000 === 0).map(x => x.close).sort((a,b) => a-b);
@@ -66,6 +67,8 @@ const report = {
   candidateGroups: {
     standalone: standalone.map(x => x.name),
     combined: combined.map(x => x.name),
+    telegramInspired: swingLevelBreaks.map(x => x.name),
+    swingLevelBreaksMethod: "Public-logic reimplementation, not the compiled Telegram binary; 15/15 confirmed swings, 3 live levels per side, 5/10 EMA tick-volume proxy, 20% surge threshold.",
     structureLookbackBars: 30,
     confluenceBars: 5
   },
