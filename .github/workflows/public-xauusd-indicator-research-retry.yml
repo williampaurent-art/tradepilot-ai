@@ -8,9 +8,6 @@ on:
       - scripts/aggregate-xauusd-ticks.py
       - scripts/run-xauusd-indicator-walkforward.mjs
       - .github/workflows/public-xauusd-indicator-research-retry.yml
-  push:
-    branches:
-      - feature/indicator-shadow-research
   workflow_dispatch:
 
 permissions:
