@@ -115,3 +115,34 @@ test("rejects negative or non-finite per-candle observed spreads", () => {
     spread: 0, slippage: 0, commissionPerUnit: 0
   }), /Spread historique invalide/);
 });
+
+
+test("sizes positions against stop distance plus round-trip execution costs", () => {
+  const data = candles();
+  const result = runSignalBacktest(data, [{ index: 0, direction: "BUY", stopDistance: 2, targetDistance: 2 }], {
+    initialCapital: 1000, riskPerTrade: 1,
+    spread: 0.2, slippage: 0.1, commissionPerUnit: 0.1
+  });
+  const trade = result.history[0];
+  assert.equal(trade.estimatedRoundTripCostPerUnit, 0.5);
+  assert.equal(trade.riskPerUnit, 2.5);
+  assert.equal(trade.units, 4);
+  assert.ok(trade.netPnl <= 10);
+});
+
+test("does not open new positions after capital is exhausted", () => {
+  const data = [
+    { open: 100, high: 101, low: 99, close: 100 },
+    { open: 100, high: 101, low: 90, close: 90 },
+    { open: 90, high: 91, low: 89, close: 90 },
+    { open: 90, high: 91, low: 89, close: 90 },
+    { open: 90, high: 91, low: 89, close: 90 }
+  ];
+  const result = runSignalBacktest(data, [
+    { index: 0, direction: "BUY", stopDistance: 2, targetDistance: 2 },
+    { index: 2, direction: "BUY", stopDistance: 2, targetDistance: 2 }
+  ], {
+    initialCapital: 100, riskPerTrade: 2, spread: 0, slippage: 0, commissionPerUnit: 0
+  });
+  assert.equal(result.trades, 1);
+});
