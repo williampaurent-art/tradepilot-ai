@@ -123,3 +123,95 @@ export function resampleOHLCV(candles, minutes) {
   }
   return output;
 }
+
+
+/**
+ * Parses the Bitstamp provenance sidecar. Its interval convention is
+ * [start_timestamp, end_timestamp), with Unix timestamps in seconds.
+ */
+export function parseProvenanceCSV(csv) {
+  if (typeof csv !== "string" || !csv.trim()) {
+    throw new Error("CSV de provenance vide.");
+  }
+  const lines = csv.replace(/^\\uFEFF/, "").trim().split(/\\r?\\n/);
+  const headers = lines[0].split(",").map(x => x.trim().toLowerCase());
+  const required = ["start_timestamp", "end_timestamp", "duration_minutes", "flag"];
+  if (required.some(key => !headers.includes(key))) {
+    throw new Error("Colonnes de provenance requises : start_timestamp, end_timestamp, duration_minutes, flag.");
+  }
+  const column = Object.fromEntries(headers.map((h, i) => [h, i]));
+  const intervals = [];
+  let invalidRows = 0;
+  for (let line = 1; line < lines.length; line++) {
+    if (!lines[line].trim()) continue;
+    const cells = lines[line].split(",");
+    const startSeconds = Number(cells[column.start_timestamp]);
+    const endSeconds = Number(cells[column.end_timestamp]);
+    const durationMinutes = Number(cells[column.duration_minutes]);
+    const flag = String(cells[column.flag] ?? "").trim().toLowerCase();
+    if (!finite(startSeconds) || !finite(endSeconds) || !finite(durationMinutes) ||
+        startSeconds % 60 !== 0 || endSeconds % 60 !== 0 ||
+        endSeconds <= startSeconds || durationMinutes !== (endSeconds - startSeconds) / 60 ||
+        !["suspected_outage", "confirmed_outage", "scheduled_maintenance"].includes(flag)) {
+      invalidRows++;
+      continue;
+    }
+    intervals.push({
+      startTimestamp: startSeconds * 1000,
+      endTimestamp: endSeconds * 1000,
+      durationMinutes,
+      flag,
+      priceJump: column.price_jump === undefined || cells[column.price_jump] === ""
+        ? null : Number(cells[column.price_jump]),
+      reference: column.reference === undefined ? "" : String(cells[column.reference] ?? "").trim()
+    });
+  }
+  intervals.sort((a, b) => a.startTimestamp - b.startTimestamp);
+  for (let i = 1; i < intervals.length; i++) {
+    if (intervals[i].startTimestamp < intervals[i - 1].endTimestamp) {
+      throw new Error("Intervalles de provenance qui se chevauchent.");
+    }
+  }
+  return { intervals, quality: { rowsRead: lines.length - 1, validRows: intervals.length, invalidRows } };
+}
+
+/**
+ * Removes candles falling inside flagged provenance intervals. Zero-volume
+ * candles outside those intervals are preserved: zero volume alone is not
+ * proof of an outage or bad data.
+ */
+export function excludeProvenanceIntervals(candles, provenance, options = {}) {
+  if (!Array.isArray(candles) || !Array.isArray(provenance)) {
+    throw new Error("Bougies et intervalles de provenance requis.");
+  }
+  const excludedFlags = new Set(options.flags ?? [
+    "suspected_outage", "confirmed_outage", "scheduled_maintenance"
+  ]);
+  const intervals = provenance.filter(x => excludedFlags.has(x.flag));
+  const kept = [];
+  const excluded = [];
+  let intervalIndex = 0;
+  for (const candle of candles) {
+    while (intervalIndex < intervals.length &&
+      intervals[intervalIndex].endTimestamp <= candle.timestamp) intervalIndex++;
+    const active = intervals[intervalIndex];
+    if (active && candle.timestamp >= active.startTimestamp &&
+        candle.timestamp < active.endTimestamp) {
+      excluded.push({ candle, flag: active.flag });
+    } else {
+      kept.push(candle);
+    }
+  }
+  return {
+    candles: kept,
+    excluded,
+    quality: {
+      inputCandles: candles.length,
+      keptCandles: kept.length,
+      excludedCandles: excluded.length,
+      excludedByFlag: Object.fromEntries([...excludedFlags].map(flag => [
+        flag, excluded.filter(x => x.flag === flag).length
+      ]))
+    }
+  };
+}
