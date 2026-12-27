@@ -15,12 +15,18 @@ for n, path in enumerate(files, 1):
     frame = table.to_pandas()
     if frame.empty:
         continue
-    ts = pd.to_datetime(frame["timestamp"], utc=True)
+    raw_ts = frame["timestamp"]
+    if pd.api.types.is_integer_dtype(raw_ts.dtype):
+        ts = pd.to_datetime(raw_ts, unit="ms", utc=True)
+    else:
+        ts = pd.to_datetime(raw_ts, utc=True)
     bid = frame["bid_price"].to_numpy(dtype="float64")
     ask = frame["ask_price"].to_numpy(dtype="float64")
     if not np.isfinite(bid).all() or not np.isfinite(ask).all() or (bid <= 0).any() or (ask < bid).any():
         raise SystemExit(f"Invalid bid/ask values in {path}")
     ns = ts.astype("int64").to_numpy()
+    if ns.size and (ns.min() < 1_000_000_000_000_000_000 or ns.max() > 2_000_000_000_000_000_000):
+        raise SystemExit(f"Timestamp conversion did not produce nanoseconds since epoch in {path}")
     order = np.argsort(ns, kind="stable")
     ns, bid, ask = ns[order], bid[order], ask[order]
     minute = (ns // 60_000_000_000) * 60_000
