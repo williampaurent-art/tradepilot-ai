@@ -101,3 +101,15 @@ Sources:
 - https://support.kraken.com/articles/360047543791-downloadable-historical-market-data-time-and-sales-
 - https://docs.kraken.com/exchange/guides/general/historical-data
 - https://docs-legacy.kraken.com/api/docs/guides/global-intro/
+
+
+### Kraken archive format and gap semantics — verified 2026-12-27
+- Kraken's official downloadable OHLCVT archive contains headerless CSV rows in this exact order: `timestamp,open,high,low,close,volume,trades`; Unix timestamps; intervals are 1, 5, 15, 60, 240, 720 and 1440 minutes.
+- The archive omits intervals in which no trades occurred. Therefore an absent M1 row is **not automatically a feed outage or a missing vendor record**; it means no trade was recorded for that market interval in Kraken's archive. Do not fabricate a flat candle. Keep these intervals distinct from provider outages and exclude incomplete M5/M15 aggregates when constituent M1 rows are absent.
+- Kraken's complete archive is distributed as five approximately 2 GB parts and, at the time of this review, covers market history through 2026-09-30. It is not a lightweight file to fetch from an iPhone or embed in this repository. Quarterly update ZIPs are also published.
+- The REST OHLC endpoint is limited to 720 recent candles per interval; it is useful for recent sample validation, not full multi-year backfill.
+- Kraken's API guidance requires prior permission for certain non-personal commercial uses of public endpoint data, including market data, via marketdata@kraken.com. Treat the planned TradePilot SaaS use as **not cleared** until written approval; the downloadable archive's availability does not itself grant commercial rights.
+- The importer now reports `noTradeMinutes` alongside the legacy `missingMinutes` counter, so downstream research can distinguish absent trade intervals from confirmed provider outages.
+Sources:
+- https://support.kraken.com/articles/360047124832-downloadable-historical-ohlcvt-open-high-low-close-volume-trades-data
+- https://docs-legacy.kraken.com/api/docs/guides/global-intro/
