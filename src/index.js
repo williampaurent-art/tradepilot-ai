@@ -9,6 +9,7 @@ import { buildLiquidityMap } from "./liquidity-engine.js";
 import { buildOracleFutureRadar } from "./oracle-future-radar.js";
 import { buildOracleIntelligence } from "./oracle-intelligence.js";
 import { buildQuantumScalpingSignal } from "./quantum-scalper-engine.js";
+import { buildIndicatorChallenger } from "./indicator-challenger-engine.js";
 import { evaluateDualScenarios } from "./dual-scenario-engine.js";
 import { getGoldNewsIntelligence, getFallbackGoldCalendar } from "./gold-intelligence.js";
 import { fetchXausMarketReference } from "./xaus-market-data.js";
@@ -5120,6 +5121,9 @@ async function handleDashboardData(env) {
     instrument: CONFIG.SYMBOL, results, quote, marketOpen, calendar, now: Date.now(),
     options: { minimumSetupScore: 62, maxQuoteAgeSeconds: CONFIG.LIVE_QUOTE_MAX_AGE_SECONDS, alertCooldownMinutes: 6 }
   });
+  // Experimental indicator challenger is exposed for shadow research only.
+  // It cannot alter the production signal, Telegram alerts, or execution.
+  const indicatorChallenger = buildIndicatorChallenger({ instrument: CONFIG.SYMBOL, results });
   const multiTimeframeConfluence = analyzeMultiTimeframeConfluence(results, marketOpen);
   const setupConfluence = analyzeSetupConfluence(results, marketOpen);
   const reversalMultiTimeframe = analyzeReversalMultiTimeframe(results, marketOpen);
@@ -5221,6 +5225,7 @@ async function handleDashboardData(env) {
     source: CONFIG.SOURCE_URL,
     timeframes: results,
     quantumScalpingSignal,
+    indicatorChallenger,
     multiAgentAnalysis,
     multiTimeframeConfluence,
     setupConfluence,
