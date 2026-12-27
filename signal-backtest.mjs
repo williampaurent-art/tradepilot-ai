@@ -99,10 +99,19 @@ export function runSignalBacktest(inputCandles, inputSignals, overrides = {}) {
     const entryBar = candles[entryIndex];
     const entrySpreadPrice = Number.isFinite(entryBar.spreadPrice) ? entryBar.spreadPrice : options.spread;
     const entry = entryBar.open + direction * (entrySpreadPrice / 2 + options.slippage);
+    // Do not open new positions after account equity has been exhausted.
+    if (capital <= 0) break;
     const riskCash = capital * options.riskPerTrade / 100;
     const stopDistance = signal.stopDistance ?? options.stopDistance;
     const targetDistance = signal.targetDistance ?? options.targetDistance;
-    const units = riskCash / stopDistance;
+    // Size on stop distance PLUS a conservative round-trip cost estimate:
+    // full entry spread (half paid on each side), two-sided slippage and
+    // round-trip commission. The actual exit spread may differ and gaps can
+    // still exceed planned risk; both remain visible in realized trade P&L.
+    const estimatedRoundTripCostPerUnit =
+      entrySpreadPrice + 2 * options.slippage + options.commissionPerUnit;
+    const riskPerUnit = stopDistance + estimatedRoundTripCostPerUnit;
+    const units = riskCash / riskPerUnit;
     const stop = entry - direction * stopDistance;
     const target = entry + direction * targetDistance;
     const lastIndex = Math.min(candles.length - 1, entryIndex + options.maxHoldBars - 1);
@@ -142,7 +151,8 @@ export function runSignalBacktest(inputCandles, inputSignals, overrides = {}) {
     trades.push({
       signalIndex: i, entryIndex, exitIndex, direction: signal.direction,
       indicator: signal.indicator ?? null, entry: Number(entry.toFixed(8)), exit: Number(exit.toFixed(8)),
-      stopDistance, targetDistance, units: Number(units.toFixed(8)),
+      stopDistance, targetDistance, estimatedRoundTripCostPerUnit: Number(estimatedRoundTripCostPerUnit.toFixed(8)),
+      riskPerUnit: Number(riskPerUnit.toFixed(8)), units: Number(units.toFixed(8)),
       entrySpreadPrice: Number(entrySpreadPrice.toFixed(8)),
       exitSpreadPrice: Number(exitSpreadPrice.toFixed(8)),
       grossPnl: Number(grossPnl.toFixed(4)),
