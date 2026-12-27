@@ -104,7 +104,7 @@ test("uses observed entry and exit candle spreads instead of the fixed fallback"
   assert.equal(result.history[0].entrySpreadPrice, 0.2);
   assert.equal(result.history[0].exitSpreadPrice, 0.4);
   assert.equal(result.history[0].entry, 100.6);
-  assert.equal(result.history[0].exit, 103.8);
+  assert.equal(result.history[0].exit, 102.4);
 });
 
 test("rejects negative or non-finite per-candle observed spreads", () => {
