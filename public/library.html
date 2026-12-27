@@ -1,20 +1,70 @@
 <!doctype html>
-<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#080d17"><title>Bibliothèque d'indicateurs · TradePilot AI">
+<html lang="fr">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#080d17"><title>Bibliothèque d'indicateurs · TradePilot AI</title>
 <style>
-:root{color-scheme:dark;--bg:#080d17;--panel:#111b2b;--line:#263650;--text:#edf3fc;--muted:#91a1b9;--gold:#f3c86b;--green:#42d6a0;--blue:#79aaff}
-*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 75% -10%,#28456b55,transparent 36%),var(--bg);color:var(--text);font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}main{max-width:1180px;margin:auto;padding:22px 16px 100px}a{color:inherit;text-decoration:none}.top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:24px}.brand{font-weight:900;font-size:18px}.btn{display:inline-flex;align-items:center;justify-content:center;padding:10px 13px;border:1px solid var(--line);border-radius:10px;background:#172338;color:var(--text);font-weight:800;font-size:12px}.btn.gold{background:var(--gold);color:#1b160d;border-color:var(--gold)}.eyebrow{font-size:10px;letter-spacing:1.6px;color:var(--gold);font-weight:900}.hero{padding:24px;border:1px solid #f3c86b44;border-radius:18px;background:linear-gradient(120deg,#1a2a42,#0e1929 70%,#211d16)}h1{font-size:clamp(26px,4vw,38px);letter-spacing:-1px;margin:7px 0}.hero p{color:#bdc9d9;max-width:760px;line-height:1.7;margin:0}.toolbar{display:flex;gap:9px;flex-wrap:wrap;margin:18px 0}.toolbar input,.toolbar select{min-width:0;flex:1;padding:12px;border:1px solid var(--line);border-radius:10px;background:#0b1422;color:var(--text)}.status{color:var(--muted);font-size:11px;margin:10px 0 14px}.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.item{padding:16px;border:1px solid var(--line);border-radius:14px;background:linear-gradient(150deg,#152238,#0c1626);min-width:0}.item h3{font-size:14px;margin:0 0 8px;overflow-wrap:anywhere}.meta{display:flex;gap:7px;flex-wrap:wrap;margin:10px 0;color:var(--muted);font-size:10px}.tag{padding:4px 7px;border-radius:99px;background:#f3c86b18;color:var(--gold);font-weight:900}.item p{color:var(--muted);font-size:11px;line-height:1.6;max-height:72px;overflow:hidden}.item .btn{margin-top:10px}.item details{margin-top:12px;border-top:1px solid var(--line);padding-top:10px}.item summary{cursor:pointer;color:var(--blue);font-size:11px;font-weight:800}.item details p{max-height:none;overflow:visible}.empty{padding:28px;border:1px dashed var(--line);border-radius:14px;color:var(--muted);text-align:center;grid-column:1/-1}.notice{margin-top:18px;padding:13px;border:1px solid #5b4b2b;border-radius:12px;background:#211c13;color:#d9c99e;font-size:11px;line-height:1.7}
-@media(max-width:850px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:580px){main{padding:14px 12px 100px}.grid{grid-template-columns:1fr}.hero{padding:18px}.top{align-items:flex-start}}
-</style></head><body><main>
-<header class="top"><div><div class="brand">◈ TradePilot AI</div><div style="font-size:10px;color:var(--muted)">Bibliothèque de trading</div></div><div style="display:flex;gap:7px;flex-wrap:wrap"><a class="btn" href="/portal.html">Espace client</a><a class="btn" href="/">Terminal</a></div></header>
-<section class="hero"><div class="eyebrow">INDICATORS VAULT · MT4 / MT5</div><h1>Bibliothèque d'indicateurs & EA</h1><p>Retrouve les fichiers partagés publiquement sur le canal Indicators MT5 MT4. Recherche par nom, filtre par plateforme et ouvre la publication source.</p></section>
-<div class="toolbar"><input id="q" type="search" placeholder="Rechercher un indicateur, EA, mot-clé…"><select id="platform"><option value="all">Toutes plateformes</option><option value="MT5">MT5</option><option value="MT4">MT4</option><option value="other">Autres</option></select><select id="category"><option value="all">Toutes catégories</option><option value="indicator">Indicateurs</option><option value="expert-advisor">Expert Advisors</option><option value="strategy">Stratégies</option><option value="preset">Presets</option><option value="tool-doc">Outils / Documentation</option></select><button class="btn gold" id="refresh">↻ Actualiser</button></div>
-<div class="status" id="status" aria-live="polite">Chargement de la bibliothèque…</div><section class="grid" id="items"><div class="empty">Récupération des publications publiques…</div></section><div style="display:flex;justify-content:center;margin:16px 0"><button class="btn" id="more" hidden>Charger plus de publications</button></div>
-<div class="notice"><strong>Important :</strong> les publications restent hébergées par Telegram. Cette première version indexe les fichiers et renvoie vers leur publication d'origine ; elle ne contourne pas les restrictions du canal et ne copie pas automatiquement les archives dans TradePilot.</div>
-</main><script>
-const $=id=>document.getElementById(id);let records=[],nextBefore=null,loading=false;
-function platform(name){const n=String(name||"").toUpperCase();return n.includes("MT5")?"MT5":n.includes("MT4")?"MT4":"other"}
-function render(){const q=$("q").value.trim().toLowerCase(),p=$("platform").value,c=$("category").value;const filtered=records.filter(x=>(!q||[x.name,x.description,x.platform,x.categoryLabel].join(" ").toLowerCase().includes(q))&&(p==="all"||platform(x.name)===p)&&(c==="all"||(x.category||"indicator")===c));$("items").innerHTML=filtered.length?filtered.map(x=>'<article class="item"><div class="eyebrow">'+escapeHtml(x.categoryLabel||"Indicateur")+' · '+platform(x.name)+'</div><h3>'+escapeHtml(x.name)+'</h3><div class="meta"><span class="tag">'+escapeHtml(platform(x.name))+'</span><span class="tag">TELEGRAM</span><span>'+escapeHtml(x.date?new Date(x.date).toLocaleDateString("fr-FR"):"Publication publique")+'</span></div><a class="btn gold" href="'+escapeAttr(x.url)+'" target="_blank" rel="noopener">Ouvrir la publication ↗</a><details><summary>Voir la fiche détaillée</summary><p>'+escapeHtml(x.description||"Aucune description supplémentaire dans la publication publique.")+'</p><p>Catégorie : '+escapeHtml(x.categoryLabel||"Indicateur")+'<br>Plateforme : '+escapeHtml(platform(x.name))+'<br>Source : canal public @indicatorsmt5mt4<br>Fichier hébergé par Telegram.</p></details></article>').join(""):'<div class="empty">Aucun fichier ne correspond à cette recherche.</div>'}
-function escapeHtml(v){return String(v||"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}function escapeAttr(v){return escapeHtml(v)}
-async function load(reset=false){if(loading)return;loading=true;$("refresh").disabled=true;$("more").disabled=true;$("status").textContent=reset?"Actualisation depuis le canal public…":"Chargement des publications plus anciennes…";try{const endpoint="/api/library"+(!reset&&nextBefore?"?before="+encodeURIComponent(nextBefore):"");const r=await fetch(endpoint,{cache:"no-store"});const d=await r.json();if(!r.ok||!d.ok)throw new Error(d.error||"Flux indisponible");if(reset)records=[];const known=new Set(records.map(x=>x.key));for(const item of d.items||[])if(!known.has(item.key)){records.push(item);known.add(item.key)}nextBefore=d.nextBefore||null;$("status").textContent=records.length+" fichier(s) indexé(s) · "+(nextBefore?"d'autres publications peuvent être chargées":"fin des publications accessibles")+" · "+new Date().toLocaleTimeString("fr-FR");$("more").hidden=!nextBefore;render()}catch(e){$("status").textContent="Impossible de charger le flux : "+e.message;if(!records.length)$("items").innerHTML='<div class="empty">Le flux Telegram est momentanément indisponible. <a href="https://t.me/s/indicatorsmt5mt4" target="_blank" rel="noopener">Consulter le canal directement ↗</a></div>'}finally{loading=false;$("refresh").disabled=false;$("more").disabled=false}}
-$("q").addEventListener("input",render);$("platform").addEventListener("change",render);$("category").addEventListener("change",render);$("refresh").addEventListener("click",()=>load(true));$("more").addEventListener("click",()=>load(false));load(true);
-</script></body></html>
+:root{color-scheme:dark;background:#080d17;color:#edf3fc;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+*{box-sizing:border-box}html,body{min-height:100%;margin:0;background:#080d17;color:#edf3fc}body{font-size:14px;line-height:1.5;background:radial-gradient(ellipse at 75% -10%,#28456b55,transparent 36%),#080d17}
+main{max-width:1180px;margin:0 auto;padding:22px 16px 90px}a{color:inherit;text-decoration:none}.top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:24px}.brand{font-weight:900;font-size:18px}.sub{font-size:10px;color:#91a1b9}.actions{display:flex;gap:7px;flex-wrap:wrap}.btn{display:inline-flex;align-items:center;justify-content:center;padding:10px 13px;border:1px solid #263650;border-radius:10px;background:#172338;color:#edf3fc;font-weight:800;font-size:12px;cursor:pointer}.btn.gold{background:#f3c86b;color:#1b160d;border-color:#f3c86b}.btn:disabled{opacity:.55;cursor:wait}.eyebrow{font-size:10px;letter-spacing:1.6px;color:#f3c86b;font-weight:900}.hero{padding:24px;border:1px solid #f3c86b44;border-radius:18px;background:linear-gradient(120deg,#1a2a42,#0e1929 70%,#211d16)}h1{font-size:clamp(26px,4vw,38px);letter-spacing:-1px;margin:7px 0}.hero p{color:#bdc9d9;max-width:760px;line-height:1.7;margin:0}.toolbar{display:flex;gap:9px;flex-wrap:wrap;margin:18px 0}.toolbar input,.toolbar select{min-width:0;flex:1;padding:12px;border:1px solid #263650;border-radius:10px;background:#0b1422;color:#edf3fc}.status{color:#c1ccda;font-size:12px;margin:10px 0 14px;min-height:20px}.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.item{padding:16px;border:1px solid #263650;border-radius:14px;background:linear-gradient(150deg,#152238,#0c1626);min-width:0}.item h3{font-size:14px;margin:0 0 8px;overflow-wrap:anywhere}.meta{display:flex;gap:7px;flex-wrap:wrap;margin:10px 0;color:#91a1b9;font-size:10px}.tag{padding:4px 7px;border-radius:99px;background:#f3c86b18;color:#f3c86b;font-weight:900}.item p{color:#91a1b9;font-size:11px;line-height:1.6}.item .btn{margin-top:10px}.item details{margin-top:12px;border-top:1px solid #263650;padding-top:10px}.item summary{cursor:pointer;color:#79aaff;font-size:11px;font-weight:800}.empty{padding:28px;border:1px dashed #263650;border-radius:14px;color:#bdc9d9;text-align:center;grid-column:1/-1}.notice{margin-top:18px;padding:13px;border:1px solid #5b4b2b;border-radius:12px;background:#211c13;color:#d9c99e;font-size:11px;line-height:1.7}
+@media(max-width:850px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:580px){main{padding:14px 12px 100px}.grid{grid-template-columns:1fr}.hero{padding:18px}.top{align-items:flex-start;flex-direction:column}}
+</style>
+</head>
+<body>
+<main>
+<header class="top"><div><div class="brand">◈ TradePilot AI</div><div class="sub">Bibliothèque de trading · MT4 / MT5</div></div><div class="actions"><a class="btn" href="/portal.html">Espace client</a><a class="btn" href="/">Terminal</a></div></header>
+<section class="hero"><div class="eyebrow">INDICATORS VAULT · MT4 / MT5</div><h1>Bibliothèque d'indicateurs & EA</h1><p>Retrouve les fichiers partagés publiquement sur le canal Indicators MT5 MT4. Recherche par nom, filtre par plateforme et catégorie, puis ouvre la publication source.</p></section>
+<div class="toolbar"><input id="q" type="search" placeholder="Rechercher un indicateur, EA, mot-clé…" aria-label="Rechercher"><select id="platform" aria-label="Filtrer par plateforme"><option value="all">Toutes plateformes</option><option value="MT5">MT5</option><option value="MT4">MT4</option><option value="other">Autres</option></select><select id="category" aria-label="Filtrer par catégorie"><option value="all">Toutes catégories</option><option value="indicator">Indicateurs</option><option value="expert-advisor">Expert Advisors</option><option value="strategy">Stratégies</option><option value="preset">Presets</option><option value="tool-doc">Outils / Documentation</option></select><button class="btn gold" id="refresh" type="button">↻ Actualiser</button></div>
+<div class="status" id="status" role="status" aria-live="polite">La bibliothèque est prête. Connexion au flux public Telegram…</div>
+<section class="grid" id="items"><div class="empty">Les publications du canal seront affichées ici.</div></section>
+<div style="display:flex;justify-content:center;margin:16px 0"><button class="btn" id="more" type="button" hidden>Charger plus de publications</button></div>
+<div class="notice"><strong>À savoir :</strong> les publications restent hébergées par Telegram. TradePilot indexe les fichiers visibles dans l'aperçu public et renvoie vers leur publication d'origine ; il ne contourne pas les restrictions du canal et ne copie pas automatiquement les archives.</div>
+</main>
+<script>
+(function(){
+"use strict";
+var byId=function(id){return document.getElementById(id);};
+var records=[],nextBefore=null,loading=false;
+function esc(value){return String(value==null?"":value).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
+function platform(name){var n=String(name||"").toUpperCase();return n.indexOf("MT5")>=0?"MT5":n.indexOf("MT4")>=0?"MT4":"Autres";}
+function render(){
+ var q=byId("q").value.trim().toLowerCase(),p=byId("platform").value,c=byId("category").value;
+ var filtered=records.filter(function(x){return (!q||[x.name,x.description,x.platform,x.categoryLabel].join(" ").toLowerCase().indexOf(q)>=0)&&(p==="all"||platform(x.name)===p)&&(c==="all"||(x.category||"indicator")===c);});
+ if(!filtered.length){byId("items").innerHTML='<div class="empty">'+(records.length?'Aucun fichier ne correspond à ces filtres.':'Aucune publication indexée pour le moment.')+'</div>';return;}
+ byId("items").innerHTML=filtered.map(function(x){
+  var url=/^https:\/\/t\.me\//.test(x.url||"")?x.url:"https://t.me/indicatorsmt5mt4";
+  return '<article class="item"><div class="eyebrow">'+esc(x.categoryLabel||"Indicateur")+' · '+esc(platform(x.name))+'</div><h3>'+esc(x.name)+'</h3><div class="meta"><span class="tag">'+esc(platform(x.name))+'</span><span class="tag">TELEGRAM</span><span>'+esc(x.date?new Date(x.date).toLocaleDateString("fr-FR"):"Publication publique")+'</span></div><p>'+esc(x.description||"Aucune description supplémentaire dans la publication publique.")+'</p><a class="btn gold" href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">Ouvrir la publication ↗</a><details><summary>Voir la fiche détaillée</summary><p>Catégorie : '+esc(x.categoryLabel||"Indicateur")+'<br>Plateforme : '+esc(platform(x.name))+'<br>Source : canal public @indicatorsmt5mt4<br>Fichier hébergé par Telegram.</p></details></article>';
+ }).join("");
+}
+async function load(reset){
+ if(loading)return;loading=true;
+ byId("refresh").disabled=true;byId("more").disabled=true;
+ byId("status").textContent=reset?"Actualisation depuis le canal public…":"Chargement des publications plus anciennes…";
+ var timer;
+ try{
+  var endpoint="/api/library"+(!reset&&nextBefore?"?before="+encodeURIComponent(nextBefore):"");
+  var controller=typeof AbortController!=="undefined"?new AbortController():null;
+  var timeout=new Promise(function(_,reject){timer=setTimeout(function(){if(controller)controller.abort();reject(new Error("Délai de réponse dépassé (12 s)."));},12000);});
+  var request=fetch(endpoint,{cache:"no-store",headers:{"accept":"application/json"},signal:controller?controller.signal:undefined});
+  var response=await Promise.race([request,timeout]);
+  clearTimeout(timer);
+  var payload=await response.json();
+  if(!response.ok||!payload||payload.ok!==true)throw new Error((payload&&payload.error)||("Réponse HTTP "+response.status));
+  if(reset)records=[];
+  var known={};records.forEach(function(x){known[x.key]=true;});
+  (Array.isArray(payload.items)?payload.items:[]).forEach(function(item){if(item&&item.key&&!known[item.key]){records.push(item);known[item.key]=true;}});
+  nextBefore=payload.nextBefore||null;
+  byId("status").textContent=records.length+" fichier(s) indexé(s) · "+(nextBefore?"d'autres publications peuvent être chargées":"fin des publications accessibles");
+  byId("more").hidden=!nextBefore;render();
+ }catch(error){
+  if(timer)clearTimeout(timer);
+  byId("status").textContent="Flux Telegram indisponible : "+String(error&&error.message||error);
+  if(!records.length)byId("items").innerHTML='<div class="empty">Impossible de récupérer les publications automatiquement pour le moment.<br><a class="btn gold" style="margin-top:12px" href="https://t.me/s/indicatorsmt5mt4" target="_blank" rel="noopener noreferrer">Consulter le canal Telegram ↗</a></div>';
+ }finally{loading=false;byId("refresh").disabled=false;byId("more").disabled=false;}
+}
+byId("q").addEventListener("input",render);byId("platform").addEventListener("change",render);byId("category").addEventListener("change",render);
+byId("refresh").addEventListener("click",function(){load(true);});byId("more").addEventListener("click",function(){load(false);});
+load(true);
+})();
+</script>
+</body></html>
