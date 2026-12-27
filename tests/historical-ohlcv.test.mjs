@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseOHLCVCSV, resampleOHLCV, parseProvenanceCSV, excludeProvenanceIntervals } from "../src/historical-ohlcv.js";
+import { parseOHLCVCSV, parseKrakenOHLCVTCSV, resampleOHLCV, parseProvenanceCSV, excludeProvenanceIntervals } from "../src/historical-ohlcv.js";
 
 test("parses Unix seconds and reports missing minutes without filling them", () => {
   const csv = [
@@ -145,4 +145,46 @@ test("supports selecting only confirmed outages and counts malformed provenance 
     "120,60,1,confirmed_outage"
   ].join("\n"));
   assert.equal(malformed.quality.invalidRows, 1);
+});
+
+
+test("parses Kraken headerless OHLCVT, volume and trade count without filling gaps", () => {
+  const csv = [
+    "1704067200,100,101,99,100.5,2.5,12",
+    "1704067260,100.5,102,100,101,3,18",
+    "1704067380,101,103,100,102,4,22"
+  ].join("\\n");
+  const parsed = parseKrakenOHLCVTCSV(csv);
+  assert.equal(parsed.candles.length, 3);
+  assert.equal(parsed.candles[0].timestamp, 1704067200000);
+  assert.equal(parsed.candles[0].volume, 2.5);
+  assert.equal(parsed.candles[0].trades, 12);
+  assert.equal(parsed.quality.missingMinutes, 1);
+  assert.equal(parsed.quality.source, "kraken-spot-ohlcvt");
+});
+
+test("rejects duplicate or out-of-order Kraken timestamps", () => {
+  const csv = [
+    "1704067200,100,101,99,100,2,12",
+    "1704067260,100,101,99,100,2,12",
+    "1704067260,100,101,99,100,2,12"
+  ].join("\\n");
+  assert.throws(() => parseKrakenOHLCVTCSV(csv), /non chronologique ou doublon/);
+});
+
+test("rejects invalid Kraken OHLCVT values and non-minute timestamps", () => {
+  const malformed = [
+    "1704067200,100,101,99,100,2,12",
+    "1704067260,100,98,99,100,2,12",
+    "1704067320,100,101,99,100,2,12",
+    "1704067380,100,101,99,100,2,12"
+  ].join("\\n");
+  const parsed = parseKrakenOHLCVTCSV(malformed);
+  assert.equal(parsed.quality.invalidRows, 1);
+  assert.equal(parsed.candles.length, 3);
+  assert.throws(() => parseKrakenOHLCVTCSV([
+    "1704067201,100,101,99,100,2,12",
+    "1704067261,100,101,99,100,2,12",
+    "1704067321,100,101,99,100,2,12"
+  ].join("\\n")), /invalide ou non aligné/);
 });
