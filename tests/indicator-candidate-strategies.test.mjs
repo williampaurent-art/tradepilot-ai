@@ -1,0 +1,71 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { buildStandaloneIndicatorCandidates } from "../src/indicator-candidate-strategies.mjs";
+import { runSignalBacktest, compareSignalSets } from "../signal-backtest.mjs";
+
+function bars(count = 240) {
+  return Array.from({ length: count }, (_, i) => {
+    const trend = i < 80 ? i * 0.02 : i < 160 ? 1.6 - (i - 80) * 0.018 : 0.16 + (i - 160) * 0.035;
+    const wave = Math.sin(i / 3) * 0.12;
+    const close = 200 + trend + wave;
+    return {
+      timestamp: i * 60_000,
+      open: close - 0.025,
+      high: close + 0.12,
+      low: close - 0.12,
+      close,
+      volume: 1
+    };
+  });
+}
+
+test("builds separate standalone candidate signal sets on closed candles", () => {
+  const input = bars();
+  const candidates = buildStandaloneIndicatorCandidates(input);
+  assert.deepEqual(candidates.map(x => x.name), [
+    "EMA9/21 + RSI14 crossback",
+    "ATR Channel Flip EMA20",
+    "Bollinger/Keltner Squeeze Release"
+  ]);
+  for (const candidate of candidates) {
+    let last = -1;
+    for (const item of candidate.signals) {
+      assert.ok(item.index > last && item.index < input.length - 1);
+      assert.ok(["BUY", "SELL"].includes(item.direction));
+      assert.ok(item.stopDistance > 0 && item.targetDistance > item.stopDistance);
+      last = item.index;
+    }
+  }
+});
+
+test("candidate signals are causal: future candles cannot change earlier decisions", () => {
+  const input = bars();
+  const prefixLength = 180;
+  const before = buildStandaloneIndicatorCandidates(input.slice(0, prefixLength + 1));
+  const after = buildStandaloneIndicatorCandidates(input);
+  for (const candidate of before) {
+    const later = after.find(x => x.name === candidate.name);
+    assert.deepEqual(
+      later.signals.filter(x => x.index <= prefixLength - 1),
+      candidate.signals
+    );
+  }
+});
+
+test("standalone candidates can be compared on the same OHLC bars and costs", () => {
+  const input = bars();
+  const sets = buildStandaloneIndicatorCandidates(input);
+  const comparison = compareSignalSets(input, sets, {
+    initialCapital: 10_000,
+    riskPerTrade: 1,
+    stopDistance: 1,
+    targetDistance: 1.5,
+    maxHoldBars: 12,
+    spread: 0.02,
+    slippage: 0.01,
+    commissionPerUnit: 0.001
+  });
+  assert.equal(comparison.length, 3);
+  assert.ok(comparison.every(row => Number.isFinite(row.expectancy)));
+  assert.ok(comparison.every(row => row.parameters.spread === 0.02));
+});
