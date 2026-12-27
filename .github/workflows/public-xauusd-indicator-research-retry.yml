@@ -17,8 +17,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: public-xauusd-indicator-research-optimized
-  cancel-in-progress: false
+  group: public-xauusd-indicator-research
+  cancel-in-progress: true
 
 jobs:
   xauusd-m1-walkforward:
