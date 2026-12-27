@@ -40,7 +40,7 @@ function validate(candles, signals, options) {
     if (!Number.isInteger(signal.index) || signal.index < 0 || signal.index >= candles.length - 1) {
       throw new Error("Chaque signal doit référencer une bougie clôturée ayant une bougie suivante.");
     }
-    if (signal.index < previousSignalIndex) throw new Error("Les signaux doivent être triés par index croissant.");
+    if (signal.index <= previousSignalIndex) throw new Error("Un seul signal par bougie est accepté; les doublons doivent être consolidés avant le test.");
     if (!["BUY", "SELL"].includes(signal.direction)) throw new Error("Direction de signal invalide : utilisez BUY ou SELL.");
     previousSignalIndex = signal.index;
   }
