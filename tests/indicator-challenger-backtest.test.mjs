@@ -101,3 +101,17 @@ test("walk-forward comparison uses disjoint chronological test windows", async (
   assert.equal(result.researchOnly, true);
   assert.equal(result.productionEligible, false);
 });
+
+
+test("refuses challenger research when broker costs are omitted", () => {
+  assert.throws(() => runChallengerResearch(dataset(), {
+    initialCapital: 1000, riskPerTrade: 1, stopDistance: 1, targetDistance: 1
+  }), /coûts broker explicites requis/);
+});
+
+test("requires all three explicit broker cost fields even when a cost is zero", () => {
+  assert.throws(() => compareChampionToChallenger(dataset(), [], {
+    initialCapital: 1000, riskPerTrade: 1, stopDistance: 1, targetDistance: 1,
+    spread: 0, slippage: 0
+  }), /commissionPerUnit/);
+});
