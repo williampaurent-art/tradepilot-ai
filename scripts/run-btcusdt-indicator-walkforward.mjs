@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import { parseOHLCVCSV } from "../src/historical-ohlcv.js";
-import { buildStandaloneIndicatorCandidates, buildCombinedIndicatorCandidates, buildSwingLevelBreaksCandidates, buildPriceChannelStopCandidates } from "../src/indicator-candidate-strategies.mjs";
+import { buildStandaloneIndicatorCandidates, buildCombinedIndicatorCandidates, buildSwingLevelBreaksCandidates, buildPriceChannelStopCandidates, aggregateClosedTimeframeBars, buildMultiTimeframeIndicatorCandidates } from "../src/indicator-candidate-strategies.mjs";
 import { compareSignalSetsWalkForward } from "../signal-backtest.mjs";
 
 const input = process.argv[2] ?? "data/btcusdt_1min_2021_2025.csv";
@@ -14,7 +14,11 @@ const standalone = buildStandaloneIndicatorCandidates(candles);
 const combined = buildCombinedIndicatorCandidates(candles, { maxSwingAge: 30, confluenceBars: 5 });
 const swingLevelBreaks = buildSwingLevelBreaksCandidates(candles, { left: 15, right: 15, surgePercent: 20, keep: 3 });
 const priceChannelStop = buildPriceChannelStopCandidates(candles, { period: 9, risk: 0.3 });
-const signals = [...standalone, ...combined, ...swingLevelBreaks, ...priceChannelStop];
+const baseSignals = [...standalone, ...combined, ...swingLevelBreaks, ...priceChannelStop];
+const m5 = aggregateClosedTimeframeBars(candles, 5);
+const m15 = aggregateClosedTimeframeBars(candles, 15);
+const multiTimeframe = buildMultiTimeframeIndicatorCandidates({ m1: candles, m5, m15, signalSets: baseSignals });
+const signals = [...baseSignals, ...multiTimeframe];
 const samplePrices = candles.filter((_, i) => i % 1000 === 0).map(x => x.close).sort((a,b) => a-b);
 const referencePrice = samplePrices[Math.floor(samplePrices.length / 2)];
 const scenarios = [
@@ -63,6 +67,8 @@ const report = {
     combined: combined.map(x => x.name),
     telegramInspired: [...swingLevelBreaks, ...priceChannelStop].map(x => x.name),
     priceChannelStopMethod: "Public PriceChannel_Stop v1.2 core reimplementation, single timeframe only; period 9, risk 0.30; signal on closed-bar trend flip. Not the Telegram MTF/filled binary.",
+    multiTimeframe: multiTimeframe.map(x => x.name),
+    multiTimeframeMethod: "M1 trigger with EMA9/21 M5 direction and ADX/DI M15 regime; M5/M15 intervals are complete contiguous UTC bars and admitted only after their close; stale HTF contexts are rejected.",
     swingLevelBreaksMethod: "Public-logic reimplementation, not the compiled Telegram binary; 15/15 confirmed swings, 3 live levels per side, 5/10 EMA volume, 20% surge threshold."
   },
   referencePriceForCostScaling: referencePrice,
