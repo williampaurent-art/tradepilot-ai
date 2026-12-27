@@ -136,7 +136,7 @@ export function parseKrakenOHLCVTCSV(csv) {
   if (typeof csv !== "string" || !csv.trim()) {
     throw new Error("Archive Kraken OHLCVT vide.");
   }
-  const lines = csv.replace(/^\\uFEFF/, "").trim().split(/\\r?\\n/);
+  const lines = csv.replace(/^\uFEFF/, "").trim().split(/\r?\n/);
   const candles = [];
   let previousTimestamp = -Infinity;
   let missingMinutes = 0;
