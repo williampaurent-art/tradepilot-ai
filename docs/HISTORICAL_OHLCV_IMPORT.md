@@ -111,3 +111,18 @@ Tests : `node --test tests/broker-cost-models.test.mjs`.
 Tant que les scénarios ne proviennent pas de cotations MT5 Ultima horodatées, ils sont des stress tests hypothétiques uniquement. Ils ne constituent pas un backtest de rentabilité sur le flux Ultima. Les tests vérifient que tous les indicateurs sont comparés avec les mêmes coûts et que les hypothèses restent explicitement étiquetées.
 
 Tests : `node --test tests/ultima-stp-sensitivity.test.mjs`.
+
+
+## Import direct des exports MetaTrader 5 — Ultima XAUUSD STP
+
+`parseMT5XAUUSDCSV(csv, { serverTimeOffsetMinutes, priceDigits })` accepte les exports M1 MT5 séparés par tabulation, virgule ou point-virgule avec les colonnes DATE, TIME, OPEN, HIGH, LOW, CLOSE et SPREAD. Le champ SPREAD est requis : les exports sans spread historique sont refusés pour ce chemin de validation.
+
+- Le fuseau serveur MT5 et le nombre de décimales du symbole doivent être fournis explicitement. Aucun offset n'est déduit de l'heure française ni du système.
+- Chaque bougie conserve `spreadPoints` et calcule `spreadPrice` à partir de `priceDigits`.
+- Le backtester utilise le spread de la bougie d'entrée et celui de la bougie de sortie, chacun appliqué à moitié au prix correspondant. Le spread fixe explicite n'est utilisé qu'en fallback si la bougie ne porte pas de spread observé.
+- Le rapport qualité indique le nombre de spreads distincts, le minimum, le maximum et si le spread est constant.
+- Les changements d'heure nécessitent de découper l'export et d'appliquer l'offset correct à chaque tranche. Vérifier l'historique exporté directement depuis le compte Ultima Markets et le symbole standard XAUUSD, pas XAUUSD247/XAUUSD.sc.
+
+Tests : `node --test tests/historical-ohlcv.test.mjs tests/signal-backtest.test.mjs`.
+
+Ce parseur prépare l'ingestion, mais aucun historique MT5 Ultima n'est encore présent dans le dépôt. Aucun résultat de performance ne doit être calculé à partir de bougies synthétiques ou d'un flux tiers présenté comme équivalent à Ultima.
