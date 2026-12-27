@@ -7336,7 +7336,13 @@ async function handleWorkerRequest(request, env) {
         return await handleBotMarket(request);
       }
 
-      if (path === "/api/library" && request.method === "GET") {\n        const limited = await enforcePublicRateLimit(request, env, path, "standard");\n        if (limited) return limited;\n        return await handlePublicIndicatorLibrary();\n      }\n\n      if (path === "/api/public-config" && request.method === "GET") {
+      if (path === "/api/library" && request.method === "GET") {
+        const limited = await enforcePublicRateLimit(request, env, path, "standard");
+        if (limited) return limited;
+        return await handlePublicIndicatorLibrary();
+      }
+
+      if (path === "/api/public-config" && request.method === "GET") {
         return await handlePublicConfig(env);
       }
 
