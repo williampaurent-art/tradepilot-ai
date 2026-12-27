@@ -27,7 +27,7 @@ function dataset() {
 }
 
 test("replays M1/M5 only after higher-timeframe candles have fully closed", () => {
-  const result = buildChallengerSignals(dataset());
+  const input = dataset();\n  const direct = buildIndicatorChallenger({ instrument: "XAUUSD", results: [\n    { timeframe: "M1", ok: true, analysis: { dataQuality: { ok: true }, candles: input.m1.slice(0, 120), indicators: {} } },\n    { timeframe: "M5", ok: true, analysis: { dataQuality: { ok: true }, candles: input.m5, indicators: {} } }\n  ] });\n  assert.equal(direct.status, "CANDIDATE", JSON.stringify(direct));\n  const result = buildChallengerSignals(input);
   assert.equal(result.signals.length, 1, JSON.stringify(result.diagnostics));
   assert.equal(result.signals[0].index, 119);
   assert.equal(result.signals[0].direction, "BUY");
