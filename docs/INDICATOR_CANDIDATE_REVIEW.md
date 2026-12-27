@@ -113,3 +113,32 @@ Sources:
 Sources:
 - https://support.kraken.com/articles/360047124832-downloadable-historical-ohlcvt-open-high-low-close-volume-trades-data
 - https://docs-legacy.kraken.com/api/docs/guides/global-intro/
+
+
+### AlgoSpecial XAUUSD M1 — live API sample audit (2026-12-27)
+A one-day public API sample was fetched from the documented `/api/ohlc.php` endpoint, using the provider's `XAUUSDM` request alias (response canonical symbol: `XAUUSD`), timeframe M1, date 2026-10-30. No paid file was used and no raw provider data was committed.
+
+Observed response:
+- 1,258 M1 rows, from broker-server timestamp `2026.10.30 00:00:00` through `20:57:00`.
+- 0 duplicate timestamps, 0 missing minute intervals in the returned sequence, 0 invalid OHLC rows, 0 zero-volume rows.
+- TickVolume ranged from 64 to 1,199.
+- Spread was exactly 240 points on all 1,258 rows (one unique value). This is a material warning: the field exists but does not show variation in this sample, so it must not be assumed to represent realistic variable execution spread. It is not converted into money because the broker point/contract mapping is not verified.
+- Prices ranged from low 3869.928 to high 4018.809 during the returned sample. This range is descriptive only and is not treated as an execution-feed validation.
+
+Cross-timeframe consistency:
+- The provider's same-day M5 endpoint returned 252 bars; M15 returned 84 bars.
+- Rebuilt M5 from M1 using complete five-minute buckets: 251 full buckets matched the provider's M5 bars exactly on Open, High, Low, Close and summed TickVolume (1,255 field comparisons, zero mismatches).
+- Rebuilt M15 from M1 using complete fifteen-minute buckets: 83 full buckets matched the provider's M15 bars exactly on Open, High, Low, Close and summed TickVolume (415 field comparisons, zero mismatches).
+- One final partial M1 bucket remained in each timeframe at the end of the sample; it was excluded from exact aggregation comparison. It must not be used as a completed candle in backtests.
+
+Important limitations:
+- This is an internal consistency check across three timeframes from the same provider, not an independent feed comparison and not evidence that the prices match the target CFD broker.
+- AlgoSpecial labels timestamps as broker-server time. The broker UTC offset for this dataset has not been independently established, so this sample is not yet eligible for session-of-day research or UTC-based walk-forward slicing.
+- The API overview states a 2,000-row/31-day preview ceiling, while specialized pages advertise 50,000 rows/366 days. This one-day request returned 1,258 rows and stayed below the stricter ceiling; continue to use 2,000/31 days conservatively.
+- Constant spread makes cost-aware M1 scalping conclusions unreliable until independently calibrated against the target broker's live/historical spread.
+- No strategy backtest, signal hit-rate, net expectancy or profitability conclusion was produced from this sample.
+
+Source pages:
+- https://www.algospecial.com/data-api/xauusd/
+- https://www.algospecial.com/data-api/
+- https://www.algospecial.com/data-api/rate-limits/
