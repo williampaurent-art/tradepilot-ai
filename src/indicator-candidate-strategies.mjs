@@ -516,9 +516,21 @@ export function buildCombinedIndicatorCandidates(candles, options = {}) {
 
   const confluence = (name, left, right) => {
     const signals = [];
+    const byDirection = { BUY: new Map(), SELL: new Map() };
+    for (const candidate of right) {
+      if (!byDirection[candidate.direction].has(candidate.index)) {
+        byDirection[candidate.direction].set(candidate.index, candidate);
+      }
+    }
     for (const event of left) {
-      const match = right.find(candidate => candidate.direction === event.direction &&
-        candidate.index <= event.index && candidate.index >= event.index - confluenceBars + 1);
+      let match = null;
+      const firstIndex = Math.max(0, event.index - confluenceBars + 1);
+      // Preserve Array.find's original chronological-first match while making
+      // lookup O(confluenceBars) rather than scanning the full opposite signal set.
+      for (let index = firstIndex; index <= event.index; index++) {
+        match = byDirection[event.direction].get(index) ?? null;
+        if (match) break;
+      }
       if (!match) continue;
       signals.push({
         ...event, indicator: name,
