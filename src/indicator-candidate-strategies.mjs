@@ -123,3 +123,74 @@ export function buildStandaloneIndicatorCandidates(candles, options = {}) {
   }
   return Object.entries(sets).map(([name, signals]) => ({ name, signals }));
 }
+
+
+/**
+ * Structure/liquidity baselines with confirmed pivots and first FVG retests.
+ * Pivot strength is 3 on both sides, so a pivot is only usable after three
+ * subsequent candles have closed. The signal itself is confirmed at index close.
+ */
+export function buildStructureIndicatorCandidates(candles, options = {}) {
+  assertBars(candles);
+  const strength = 3;
+  const maxAge = options.maxSwingAge ?? 200;
+  const stopAtrMultiple = options.stopAtrMultiple ?? 1.2;
+  const rewardRisk = options.rewardRisk ?? 1.5;
+  if (!Number.isInteger(maxAge) || maxAge < 10 ||
+      ![stopAtrMultiple, rewardRisk].every(Number.isFinite) ||
+      stopAtrMultiple <= 0 || rewardRisk <= 0) throw new Error("Paramètres de structure invalides.");
+  const sweeps = [], fvgRetests = [];
+  for (let i = 30; i < candles.length - 1; i++) {
+    const history = candles.slice(0, i + 1);
+    const atr = calculateBacktestAtr14(history);
+    if (!Number.isFinite(atr) || atr <= 0) continue;
+    const earliest = Math.max(strength, i - strength - maxAge);
+    let pivotHigh = null, pivotLow = null;
+    for (let p = i - strength; p >= earliest; p--) {
+      let highOk = true, lowOk = true;
+      for (let k = p - strength; k <= p + strength; k++) {
+        if (k === p) continue;
+        if (candles[k].high >= candles[p].high) highOk = false;
+        if (candles[k].low <= candles[p].low) lowOk = false;
+        if (!highOk && !lowOk) break;
+      }
+      if (!pivotHigh && highOk) pivotHigh = { index: p, value: candles[p].high };
+      if (!pivotLow && lowOk) pivotLow = { index: p, value: candles[p].low };
+      if (pivotHigh && pivotLow) break;
+    }
+    const bar = candles[i];
+    if (pivotLow && pivotLow.value - bar.low >= atr * 0.1 && bar.close > pivotLow.value) {
+      sweeps.push(signal(i, "BUY", atr, "Confirmed Swing Liquidity Sweep", stopAtrMultiple, rewardRisk));
+    } else if (pivotHigh && bar.high - pivotHigh.value >= atr * 0.1 && bar.close < pivotHigh.value) {
+      sweeps.push(signal(i, "SELL", atr, "Confirmed Swing Liquidity Sweep", stopAtrMultiple, rewardRisk));
+    }
+
+    const firstPossible = Math.max(2, i - 24);
+    for (let created = i - 1; created >= firstPossible; created--) {
+      const first = candles[created - 2], gapBar = candles[created];
+      let direction, lower, upper;
+      if (gapBar.low > first.high) {
+        direction = "BUY"; lower = first.high; upper = gapBar.low;
+      } else if (gapBar.high < first.low) {
+        direction = "SELL"; lower = gapBar.high; upper = first.low;
+      } else continue;
+      let touchedEarlier = false;
+      for (let j = created + 1; j < i; j++) {
+        if (candles[j].low <= upper && candles[j].high >= lower) {
+          touchedEarlier = true; break;
+        }
+      }
+      if (touchedEarlier || bar.low > upper || bar.high < lower) continue;
+      const midpoint = (lower + upper) / 2;
+      if ((direction === "BUY" && bar.close > midpoint) ||
+          (direction === "SELL" && bar.close < midpoint)) {
+        fvgRetests.push(signal(i, direction, atr, "FVG First Retest", stopAtrMultiple, rewardRisk));
+        break;
+      }
+    }
+  }
+  return [
+    { name: "Confirmed Swing Liquidity Sweep", signals: sweeps },
+    { name: "FVG First Retest", signals: fvgRetests }
+  ];
+}
