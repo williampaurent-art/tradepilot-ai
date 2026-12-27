@@ -17,7 +17,7 @@ function frame(timeframe, candles) {
 test("closed-bar liquidity sweeps form a research candidate only with multi-timeframe agreement", () => {
   const results = ["M1", "M5", "M15"].map(timeframe => {
     const candles = flatCandles();
-    candles[21] = { time: 21 * 60_000, open: 99.5, high: 100, low: 97.5, close: 99, isOpen: false };
+    candles[21] = { time: 21 * 60_000, open: 99.5, high: 100.5, low: 97.5, close: 99.5, isOpen: false };
     return frame(timeframe, candles);
   });
   const result = buildIndicatorChallenger({ results, instrument: "XAUUSD" });
@@ -30,7 +30,7 @@ test("closed-bar liquidity sweeps form a research candidate only with multi-time
 test("an explicitly open last candle is never used as a confirmed signal", () => {
   const results = ["M1", "M5", "M15"].map(timeframe => {
     const candles = flatCandles();
-    candles[21] = { time: 21 * 60_000, open: 99.5, high: 100, low: 97.5, close: 99, isOpen: true };
+    candles[21] = { time: 21 * 60_000, open: 99.5, high: 100.5, low: 97.5, close: 99.5, isOpen: true };
     return frame(timeframe, candles);
   });
   const result = buildIndicatorChallenger({ results });
@@ -54,8 +54,10 @@ test("opposing evidence does not produce a candidate", () => {
   const results = ["M1", "M5", "M15"].map((timeframe, index) => {
     const candles = flatCandles();
     candles[21] = index === 0
-      ? { time: 21 * 60_000, open: 99.5, high: 100, low: 97.5, close: 99, isOpen: false }
-      : { time: 21 * 60_000, open: 100.5, high: 102.5, low: 100, close: 100.5, isOpen: false };
+      ? { time: 21 * 60_000, open: 99.5, high: 100.5, low: 97.5, close: 99.5, isOpen: false }
+      : index === 1
+        ? { time: 21 * 60_000, open: 100.5, high: 102.5, low: 100, close: 100.5, isOpen: false }
+        : { time: 21 * 60_000, open: 100, high: 101, low: 99, close: 100, isOpen: false };
     return frame(timeframe, candles);
   });
   const result = buildIndicatorChallenger({ results });
