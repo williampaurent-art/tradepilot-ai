@@ -8,7 +8,7 @@ function assertChronological(candles, timeframe) {
   let previous = -Infinity;
   for (const [index, candle] of candles.entries()) {
     if (!candle || !Number.isFinite(candle.timestamp) ||
-        candle.timestamp <= previous || candle.timestamp % 60_000 !== 0 ||
+        candle.timestamp <= previous || candle.timestamp % FRAME_MS[timeframe] !== 0 ||
         ![candle.open, candle.high, candle.low, candle.close].every(Number.isFinite) ||
         candle.high < Math.max(candle.open, candle.close) ||
         candle.low > Math.min(candle.open, candle.close) || candle.high < candle.low ||
