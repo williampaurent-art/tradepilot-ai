@@ -188,3 +188,26 @@ test("rejects invalid Kraken OHLCVT values and non-minute timestamps", () => {
     "1704067321,100,101,99,100,2,12"
   ].join("\n")), /invalide ou non aligné/);
 });
+
+
+test("rejects duplicate timestamps hidden in malformed Kraken rows", () => {
+  const csv = [
+    "1704067200,100,101,99,100,2,12",
+    "1704067260,100,101,99,100,2,12",
+    "1704067260,100,101,99,100,2",
+    "1704067320,100,101,99,100,2,12"
+  ].join("\n");
+  assert.throws(() => parseKrakenOHLCVTCSV(csv), /non chronologique ou doublon/);
+});
+
+test("counts malformed Kraken rows with valid timestamps without fabricating candles", () => {
+  const csv = [
+    "1704067200,100,101,99,100,2,12",
+    "1704067260,100,101,99,100,2",
+    "1704067320,100,101,99,100,2,12",
+    "1704067380,100,101,99,100,2,12"
+  ].join("\n");
+  const parsed = parseKrakenOHLCVTCSV(csv);
+  assert.equal(parsed.candles.length, 3);
+  assert.equal(parsed.quality.invalidRows, 1);
+});
