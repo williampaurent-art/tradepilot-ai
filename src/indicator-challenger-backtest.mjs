@@ -33,7 +33,7 @@ function assertChronological(candles, timeframe) {
   }
 }
 
-function atr14(candles) {
+export function calculateBacktestAtr14(candles) {
   if (candles.length < 15) return null;
   const ranges = [];
   for (let i = 1; i < candles.length; i++) {
@@ -101,7 +101,7 @@ export function buildChallengerSignals({
       diagnostics.insufficientHistory++;
       continue;
     }
-    const volatility = atr14(currentM1);
+    const volatility = calculateBacktestAtr14(currentM1);
     if (!Number.isFinite(volatility) || volatility <= 0) {
       diagnostics.skippedNoAtr++;
       continue;
