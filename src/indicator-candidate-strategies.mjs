@@ -262,6 +262,115 @@ export function buildStructureBreakCandidates(candles, options = {}) {
 }
 
 /**
+ * Research reimplementation of the publicly visible SwingLevelBreaks logic:
+ * confirmed left/right swings, live support/resistance levels, and volume-surge
+ * grading. This is not the compiled Telegram binary. Volume must be supplied;
+ * in the public XAU tick feed it is minute tick-count proxy, not exchange volume.
+ */
+export function buildSwingLevelBreaksCandidates(candles, options = {}) {
+  assertBars(candles);
+  const left = options.left ?? 15;
+  const right = options.right ?? 15;
+  const surgePercent = options.surgePercent ?? 20;
+  const keep = options.keep ?? 3;
+  const stopAtrMultiple = options.stopAtrMultiple ?? 1.2;
+  const rewardRisk = options.rewardRisk ?? 1.5;
+  if (!Number.isInteger(left) || left < 1 || !Number.isInteger(right) || right < 1 ||
+      !Number.isFinite(surgePercent) || surgePercent < 0 ||
+      !Number.isInteger(keep) || keep < 1 || keep > 10 ||
+      ![stopAtrMultiple, rewardRisk].every(Number.isFinite) ||
+      stopAtrMultiple <= 0 || rewardRisk <= 0 ||
+      candles.some((c, i) => !Number.isFinite(c.volume) || c.volume < 0)) {
+    throw new Error("SwingLevelBreaks requires valid swing, volume and risk parameters.");
+  }
+  const atr = buildAtr14Series(candles);
+  const volumeAverage = (period) => {
+    const out = Array(candles.length).fill(null);
+    if (candles.length < period) return out;
+    let sum = 0;
+    for (let i = 0; i < period; i++) sum += candles[i].volume;
+    let value = sum / period;
+    out[period - 1] = value;
+    const alpha = 2 / (period + 1);
+    for (let i = period; i < candles.length; i++) {
+      value = alpha * candles[i].volume + (1 - alpha) * value;
+      out[i] = value;
+    }
+    return out;
+  };
+  const fastVolume = volumeAverage(5);
+  const slowVolume = volumeAverage(10);
+  const liveHighs = [], liveLows = [];
+  const sets = {
+    "SwingLevelBreaks-style — all breaks": [],
+    "SwingLevelBreaks-style — volume surge": [],
+    "SwingLevelBreaks-style — wick rejection": [],
+    "SwingLevelBreaks-style — weak break": []
+  };
+  const adopt = (levels, price, pivot, born) => {
+    if (levels.some(level => level.price === price)) return;
+    while (levels.length >= keep) levels.shift();
+    levels.push({ price, pivot, born });
+  };
+  for (let i = 1 + right + left; i < candles.length - 1; i++) {
+    // At close i, the pivot at i-1-right has all right-side bars completed.
+    const pivot = i - 1 - right;
+    let swingHigh = true, swingLow = true;
+    for (let j = pivot - left; j < pivot; j++) {
+      if (candles[j].high >= candles[pivot].high) swingHigh = false;
+      if (candles[j].low <= candles[pivot].low) swingLow = false;
+      if (!swingHigh && !swingLow) break;
+    }
+    if (swingHigh || swingLow) {
+      for (let j = pivot + 1; j <= pivot + right; j++) {
+        if (candles[j].high > candles[pivot].high) swingHigh = false;
+        if (candles[j].low < candles[pivot].low) swingLow = false;
+        if (!swingHigh && !swingLow) break;
+      }
+    }
+    if (swingHigh) adopt(liveHighs, candles[pivot].high, pivot, i);
+    if (swingLow) adopt(liveLows, candles[pivot].low, pivot, i);
+
+    const bar = candles[i];
+    let brokeUp = 0, brokeDown = 0;
+    for (let j = liveHighs.length - 1; j >= 0; j--) {
+      if (bar.close > liveHighs[j].price) {
+        liveHighs.splice(j, 1);
+        brokeUp++;
+      }
+    }
+    for (let j = liveLows.length - 1; j >= 0; j--) {
+      if (bar.close < liveLows[j].price) {
+        liveLows.splice(j, 1);
+        brokeDown++;
+      }
+    }
+    if ((brokeUp > 0) === (brokeDown > 0)) continue;
+    if (!Number.isFinite(atr[i]) || atr[i] <= 0) continue;
+    const surge = Number.isFinite(fastVolume[i]) && Number.isFinite(slowVolume[i]) && slowVolume[i] > 0
+      ? 100 * (fastVolume[i] - slowVolume[i]) / slowVolume[i]
+      : null;
+    const surging = surge !== null && surge > surgePercent;
+    const lowerWick = bar.open - bar.low > bar.close - bar.open;
+    const upperWick = bar.open - bar.close < bar.high - bar.open;
+    const direction = brokeUp > 0 ? "BUY" : "SELL";
+    const mark = direction === "BUY"
+      ? (lowerWick ? "wick_rejection" : surging ? "volume_surge" : "weak_break")
+      : (upperWick ? "wick_rejection" : surging ? "volume_surge" : "weak_break");
+    const common = {
+      ...signal(i, direction, atr[i], "SwingLevelBreaks-style", stopAtrMultiple, rewardRisk),
+      context: { mark, volumeSurgePercent: surge, brokenLevels: direction === "BUY" ? brokeUp : brokeDown }
+    };
+    sets["SwingLevelBreaks-style — all breaks"].push(common);
+    if (mark === "volume_surge") sets["SwingLevelBreaks-style — volume surge"].push(common);
+    if (mark === "wick_rejection") sets["SwingLevelBreaks-style — wick rejection"].push(common);
+    if (mark === "weak_break") sets["SwingLevelBreaks-style — weak break"].push(common);
+  }
+  return Object.entries(sets).map(([name, signals]) => ({ name, signals }));
+}
+
+
+/**
  * Equal-high / equal-low liquidity pools are context, not directional entries.
  * Each record only uses pivots confirmed by the current candle close.
  */
