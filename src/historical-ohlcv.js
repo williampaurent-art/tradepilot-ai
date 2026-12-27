@@ -192,7 +192,10 @@ export function parseAlgoSpecialOHLCJSON(payload, options = {}) {
       missingMinutes, firstTimestamp: candles[0].timestamp,
       lastTimestamp: candles[candles.length - 1].timestamp,
       hasVolume: candles.some(x => x.volume > 0),
+      zeroVolumeRows: candles.filter(x => x.volume === 0).length,
       hasSpread: candles.some(x => x.spreadPoints > 0),
+      spreadUniqueValues: new Set(candles.map(x => x.spreadPoints)).size,
+      spreadConstant: new Set(candles.map(x => x.spreadPoints)).size === 1,
       serverTimeOffsetMinutes: offset,
       source: "algospecial-ohlc-api"
     }
