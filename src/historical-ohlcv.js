@@ -133,7 +133,7 @@ export function parseProvenanceCSV(csv) {
   if (typeof csv !== "string" || !csv.trim()) {
     throw new Error("CSV de provenance vide.");
   }
-  const lines = csv.replace(/^\\uFEFF/, "").trim().split(/\\r?\\n/);
+  const lines = csv.replace(/^\uFEFF/, "").trim().split(/\r?\n/);
   const headers = lines[0].split(",").map(x => x.trim().toLowerCase());
   const required = ["start_timestamp", "end_timestamp", "duration_minutes", "flag"];
   if (required.some(key => !headers.includes(key))) {
