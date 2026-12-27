@@ -23,6 +23,8 @@ const samplePrices = candles.filter((_, i) => i % 1000 === 0).map(x => x.close).
 const referencePrice = samplePrices[Math.floor(samplePrices.length / 2)];
 const scenarios = [
   { label: "gross_no_cost", spreadBps: 0, slippageBpsPerSide: 0, commissionRoundTripBps: 0 },
+  { label: "very_low_cost", spreadBps: 0.1, slippageBpsPerSide: 0.05, commissionRoundTripBps: 0.5 },
+  { label: "low_cost", spreadBps: 0.25, slippageBpsPerSide: 0.125, commissionRoundTripBps: 1 },
   { label: "moderate_cost", spreadBps: 1, slippageBpsPerSide: 0.5, commissionRoundTripBps: 4 },
   { label: "stress_cost", spreadBps: 2, slippageBpsPerSide: 1, commissionRoundTripBps: 8 }
 ];
