@@ -96,7 +96,7 @@ test("walk-forward comparison uses disjoint chronological test windows", async (
       spread: 0.1, slippage: 0.02, commissionPerUnit: 0.01
     }
   });
-  assert.equal(result.folds.length, 3);
+  assert.equal(result.folds.length, 4);
   assert.equal(result.folds[0].signalStartIndex, 22);
   assert.equal(result.folds[0].signalEndIndexExclusive, 122);
   assert.equal(result.folds[0].evaluationEndIndexExclusive, 134);
