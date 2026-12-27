@@ -345,3 +345,70 @@ export function buildAdxRegimeContext(candles, options = {}) {
   }
   return output;
 }
+
+
+/**
+ * Same-bar / recent-context combinations for controlled comparison.
+ * ADX is a regime filter; DI must agree with the entry direction. Structure
+ * confluence is restricted to a short lookback and never changes the event time.
+ * This is still single-timeframe research, not the final M15/M5/M1 engine.
+ */
+export function buildCombinedIndicatorCandidates(candles, options = {}) {
+  assertBars(candles);
+  const adxThreshold = options.adxThreshold ?? 20;
+  const confluenceBars = options.confluenceBars ?? 5;
+  if (!Number.isFinite(adxThreshold) || adxThreshold <= 0 ||
+      !Number.isInteger(confluenceBars) || confluenceBars < 1 || confluenceBars > 20) {
+    throw new Error("Paramètres de confluence invalides.");
+  }
+  const standalone = buildStandaloneIndicatorCandidates(candles, options);
+  const structure = buildStructureIndicatorCandidates(candles, options);
+  const breaks = buildStructureBreakCandidates(candles, options);
+  const adx = new Map(buildAdxRegimeContext(candles, { trendThreshold: adxThreshold }).map(x => [x.index, x]));
+  const equal = new Map(buildEqualLiquidityContext(candles, options).map(x => [x.index, x]));
+  const byName = name => standalone.find(x => x.name === name).signals;
+  const sweeps = structure.find(x => x.name === "Confirmed Swing Liquidity Sweep").signals;
+  const fvgs = structure.find(x => x.name === "FVG First Retest").signals;
+  const bos = breaks[0].signals;
+  const result = [];
+
+  const addAdxFiltered = (name, source) => {
+    const signals = source.filter(s => {
+      const regime = adx.get(s.index);
+      return regime && regime.adx >= adxThreshold &&
+        ((s.direction === "BUY" && regime.plusDi > regime.minusDi) ||
+         (s.direction === "SELL" && regime.minusDi > regime.plusDi));
+    }).map(s => ({
+      ...s, indicator: name,
+      context: { adx: adx.get(s.index).adx, regime: adx.get(s.index).regime,
+        directionalBias: adx.get(s.index).directionalBias,
+        equalHighs: equal.get(s.index)?.equalHighs ?? null,
+        equalLows: equal.get(s.index)?.equalLows ?? null }
+    }));
+    result.push({ name, signals });
+  };
+
+  addAdxFiltered("EMA9/21 RSI14 + ADX/DI filter", byName("EMA9/21 + RSI14 crossback"));
+  addAdxFiltered("ATR Channel Flip + ADX/DI filter", byName("ATR Channel Flip EMA20"));
+  addAdxFiltered("Squeeze Release + ADX/DI filter", byName("Bollinger/Keltner Squeeze Release"));
+
+  const confluence = (name, left, right) => {
+    const signals = [];
+    for (const event of left) {
+      const match = right.find(candidate => candidate.direction === event.direction &&
+        candidate.index <= event.index && candidate.index >= event.index - confluenceBars + 1);
+      if (!match) continue;
+      signals.push({
+        ...event, indicator: name,
+        context: { confirmingEvent: match.indicator, confirmingIndex: match.index,
+          barsApart: event.index - match.index,
+          equalHighs: equal.get(event.index)?.equalHighs ?? null,
+          equalLows: equal.get(event.index)?.equalLows ?? null }
+      });
+    }
+    result.push({ name, signals });
+  };
+  confluence("Liquidity Sweep + FVG first retest", fvgs, sweeps);
+  confluence("Liquidity Sweep + BOS/CHoCH", sweeps, bos);
+  return result;
+}
