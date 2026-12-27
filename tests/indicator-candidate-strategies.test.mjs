@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildStandaloneIndicatorCandidates, buildStructureIndicatorCandidates } from "../src/indicator-candidate-strategies.mjs";
+import { buildStandaloneIndicatorCandidates, buildStructureIndicatorCandidates, buildStructureBreakCandidates, buildEqualLiquidityContext, buildAdxRegimeContext } from "../src/indicator-candidate-strategies.mjs";
 import { runSignalBacktest, compareSignalSets } from "../signal-backtest.mjs";
 
 function bars(count = 240) {
@@ -98,4 +98,31 @@ test("structure candidates do not use pivots before three right-side bars close"
     const later = after.find(x => x.name === candidate.name);
     assert.deepEqual(later.signals.filter(x => x.index <= prefix - 1), candidate.signals);
   }
+});
+
+
+test("BOS/CHoCH signals use confirmed swing levels and remain causal", () => {
+  const input = bars();
+  const prefix = 150;
+  const before = buildStructureBreakCandidates(input.slice(0, prefix + 1));
+  const after = buildStructureBreakCandidates(input);
+  assert.equal(before[0].name, "BOS / CHoCH confirmed swing break");
+  assert.deepEqual(after[0].signals.filter(x => x.index <= prefix - 1), before[0].signals);
+  for (const item of after[0].signals) {
+    assert.ok(item.index < input.length - 1);
+    assert.ok(item.indicator.includes("BOS") || item.indicator.includes("CHoCH"));
+  }
+});
+
+test("equal-high/low pools and ADX regimes are context-only and causal", () => {
+  const input = bars();
+  const prefix = 160;
+  const eqBefore = buildEqualLiquidityContext(input.slice(0, prefix + 1));
+  const eqAfter = buildEqualLiquidityContext(input);
+  assert.deepEqual(eqAfter.filter(x => x.index <= prefix), eqBefore);
+  const adxBefore = buildAdxRegimeContext(input.slice(0, prefix + 1));
+  const adxAfter = buildAdxRegimeContext(input);
+  assert.deepEqual(adxAfter.filter(x => x.index <= prefix), adxBefore);
+  assert.ok(adxAfter.every(x => ["TREND", "RANGE"].includes(x.regime)));
+  assert.ok(eqAfter.every(x => Number.isFinite(x.tolerance)));
 });
