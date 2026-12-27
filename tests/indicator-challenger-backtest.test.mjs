@@ -28,7 +28,7 @@ function dataset() {
 
 test("replays M1/M5 only after higher-timeframe candles have fully closed", () => {
   const result = buildChallengerSignals(dataset());
-  assert.equal(result.signals.length, 1);
+  assert.equal(result.signals.length, 1, JSON.stringify(result.diagnostics));
   assert.equal(result.signals[0].index, 119);
   assert.equal(result.signals[0].direction, "BUY");
   assert.ok(result.signals[0].stopDistance > 0);
@@ -64,5 +64,5 @@ test("compares champion and challenger on the same candles and cost assumptions"
     stopDistance: 1, targetDistance: 1,
     spread: 0.1, slippage: 0.02, commissionPerUnit: 0.01
   });
-  assert.deepEqual(result.map(x => x.indicator).sort(), ["Champion", "Challenger"]);
+  assert.deepEqual(result.map(x => x.indicator).sort(), ["Challenger", "Champion"]);
 });
