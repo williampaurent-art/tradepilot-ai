@@ -36,12 +36,16 @@ for n, path in enumerate(files, 1):
     mid = (bid + ask) / 2.0
     spread = ask - bid
     work = pd.DataFrame({
-        "minute": minute, "tick_ts": ns, "mid": mid, "spread": spread
+        "minute": minute, "tick_ts": ns, "mid": mid, "spread": spread,
+        "bid": bid, "ask": ask
     })
     grouped = work.groupby("minute", sort=True).agg(
         first_ts=("tick_ts", "min"), last_ts=("tick_ts", "max"),
         open=("mid", "first"), high=("mid", "max"), low=("mid", "min"),
-        close=("mid", "last"), spread_sum=("spread", "sum"),
+        close=("mid", "last"),
+        bid_open=("bid", "first"), bid_high=("bid", "max"), bid_low=("bid", "min"), bid_close=("bid", "last"),
+        ask_open=("ask", "first"), ask_high=("ask", "max"), ask_low=("ask", "min"), ask_close=("ask", "last"),
+        spread_sum=("spread", "sum"),
         ticks=("spread", "size")
     ).reset_index()
     parts.append(grouped)
@@ -56,7 +60,10 @@ minute_rows["spread_weighted"] = minute_rows["spread_sum"]
 minute_rows["spread_ticks"] = minute_rows["ticks"]
 final = minute_rows.groupby("minute", sort=True).agg(
     open=("open", "first"), high=("high", "max"), low=("low", "min"),
-    close=("close", "last"), spread_sum=("spread_weighted", "sum"),
+    close=("close", "last"),
+    bid_open=("bid_open", "first"), bid_high=("bid_high", "max"), bid_low=("bid_low", "min"), bid_close=("bid_close", "last"),
+    ask_open=("ask_open", "first"), ask_high=("ask_high", "max"), ask_low=("ask_low", "min"), ask_close=("ask_close", "last"),
+    spread_sum=("spread_weighted", "sum"),
     ticks=("spread_ticks", "sum")
 ).reset_index()
 final["spread_price"] = final["spread_sum"] / final["ticks"]
@@ -65,13 +72,13 @@ if not np.all(np.diff(final["minute"].to_numpy()) > 0):
 out = Path("data/xauusd_ticks_m1.csv")
 with out.open("w", newline="") as handle:
     writer = csv.writer(handle)
-    writer.writerow(["timestamp", "open", "high", "low", "close", "volume", "spread_price"])
+    writer.writerow(["timestamp", "open", "high", "low", "close", "volume", "spread_price", "bid_open", "bid_high", "bid_low", "bid_close", "ask_open", "ask_high", "ask_low", "ask_close"])
     for row in final.itertuples(index=False):
-        writer.writerow([int(row.minute), row.open, row.high, row.low, row.close, int(row.ticks), row.spread_price])
+        writer.writerow([int(row.minute), row.open, row.high, row.low, row.close, int(row.ticks), row.spread_price, row.bid_open, row.bid_high, row.bid_low, row.bid_close, row.ask_open, row.ask_high, row.ask_low, row.ask_close])
 print(json.dumps({
     "parquet_files": len(files), "ticks": total_ticks, "m1_bars": len(final),
     "first_utc": pd.to_datetime(int(final.minute.iloc[0]), unit="ms", utc=True).isoformat(),
     "last_utc": pd.to_datetime(int(final.minute.iloc[-1]), unit="ms", utc=True).isoformat(),
     "missing_minutes": int(np.maximum(0, np.diff(final.minute.to_numpy()) // 60000 - 1).sum()),
-    "source": "CarlosSilva1/xauusd-ticks, CC BY 4.0; bid/ask midpoint OHLC and observed mean tick spread"
+    "source": "CarlosSilva1/xauusd-ticks, CC BY 4.0; midpoint and separate bid/ask OHLC from observed ticks; mean tick spread"
 }, indent=2))
