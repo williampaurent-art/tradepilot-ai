@@ -46,5 +46,5 @@ test("rejects a single scenario and duplicate labels", () => {
   assert.throws(() => runUltimaStpCostSensitivity(history(), [], {
     ...base, scenarios: [base.scenarios[0]]
   }), /au moins deux scénarios/);
-  assert.throws(() => runUltimaStpCostSensitivity(history(), [], base), /libellé unique/);
+  assert.throws(() => runUltimaStpCostSensitivity(history(), [{ name: "A", signals: [] }], base), /libellé unique/);
 });
