@@ -225,6 +225,9 @@ test("requires an explicit broker-server timezone offset for AlgoSpecial", () =>
   assert.equal(parsed.candles[0].timestamp, Date.UTC(2026, 9, 28, 22, 0));
   assert.equal(parsed.candles[0].spreadPoints, 25);
   assert.equal(parsed.quality.serverTimeOffsetMinutes, 120);
+  assert.equal(parsed.quality.spreadUniqueValues, 1);
+  assert.equal(parsed.quality.spreadConstant, true);
+  assert.equal(parsed.quality.zeroVolumeRows, 0);
 });
 
 test("rejects duplicate AlgoSpecial wall-clock timestamps", () => {
