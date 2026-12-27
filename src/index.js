@@ -7218,6 +7218,72 @@ async function enforcePublicRateLimit(request, env, route, tier = "standard") {
 }
 
 // --------------------------------------------------
+// PUBLIC INDICATOR LIBRARY — Telegram public preview
+// --------------------------------------------------
+async function handlePublicIndicatorLibrary() {
+  const channelUrl = "https://t.me/s/indicatorsmt5mt4";
+  const response = await fetch(channelUrl, {
+    headers: { "accept": "text/html", "user-agent": "TradePilotAI/1.0 (+public channel index)" },
+    signal: AbortSignal.timeout(10000)
+  });
+  if (!response.ok) {
+    return json({ ok: false, error: "Le flux public Telegram est indisponible.", upstreamStatus: response.status }, 502);
+  }
+  const html = await response.text();
+  if (!html.includes("tgme_widget_message")) {
+    return json({ ok: false, error: "Le format du flux Telegram a changé. Indexation suspendue." }, 502);
+  }
+  const clean = value => String(value || "")
+    .replace(/<script[\s\S]*?<\/script>/gi, " ")
+    .replace(/<style[\s\S]*?<\/style>/gi, " ")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
+    .replace(/\s+/g, " ").trim();
+  const items = [];
+  const docPattern = /<a\b[^>]*class=["'][^"']*tgme_widget_message_document_wrap[^"']*["'][^>]*>[\s\S]*?<\/a>/gi;
+  let match;
+  while ((match = docPattern.exec(html)) && items.length < 60) {
+    const block = match[0];
+    const href = (block.match(/\bhref=["']([^"']+)["']/i) || [])[1] || "";
+    const titleHtml = (block.match(/class=["'][^"']*tgme_widget_message_document_title[^"']*["'][^>]*>([\s\S]*?)<\/[^>]+>/i) || [])[1] || block;
+    const name = clean(titleHtml);
+    if (!name || !/\.(zip|rar|7z|ex4|ex5|mq4|mq5|set|pdf)$/i.test(name)) continue;
+    const before = html.slice(Math.max(0, match.index - 12000), match.index);
+    const postMatches = [...before.matchAll(/data-post=["']indicatorsmt5mt4\/(\d+)["']/g)];
+    const postId = postMatches.length ? postMatches[postMatches.length - 1][1] : "";
+    const postUrl = postId ? "https://t.me/indicatorsmt5mt4/" + postId : (href.startsWith("http") ? href : channelUrl);
+    const description = clean(before.slice(Math.max(0, before.lastIndexOf("tgme_widget_message_text")), before.length)).slice(-500);
+    const key = postId + ":" + name.toLowerCase();
+    if (items.some(item => item.key === key)) continue;
+    items.push({
+      key,
+      name,
+      platform: /mt5/i.test(name) ? "MT5" : /mt4/i.test(name) ? "MT4" : "Autre",
+      description: description.slice(-240),
+      url: postUrl,
+      source: "telegram-public"
+    });
+  }
+  return new Response(JSON.stringify({
+    ok: true,
+    channel: "@indicatorsmt5mt4",
+    count: items.length,
+    items,
+    generatedAt: new Date().toISOString(),
+    note: "Index des fichiers visibles dans l’aperçu public. Les fichiers restent hébergés par Telegram."
+  }), {
+    headers: {
+      "content-type": "application/json; charset=utf-8",
+      "cache-control": "public, max-age=300"
+    }
+  });
+}
+
+// --------------------------------------------------
 // CLOUDFLARE WORKER
 // --------------------------------------------------
 
@@ -7230,7 +7296,7 @@ async function handleWorkerRequest(request, env) {
       "/analyze", "/scalp", "/api/market-reference"
     ]);
     const publicApiRoutes = new Set([
-      "/api/public-config", "/signal-history", "/x10",
+      "/api/public-config", "/api/library", "/signal-history", "/x10",
       "/dashboard-data", "/api/oracle/market", "/edge-stats", "/sniper-stats", "/api/market-vision/performance", "/api/regime-transition/performance", "/api/oracle/latest"
     ]);
     if (request.method === "GET" && upstreamRoutes.has(path)) {
@@ -7268,6 +7334,12 @@ async function handleWorkerRequest(request, env) {
 
       if (path === "/api/bot-market" && request.method === "GET") {
         return await handleBotMarket(request);
+      }
+
+      if (path === "/api/library" && request.method === "GET") {
+        const limited = await enforcePublicRateLimit(request, env, path, "standard");
+        if (limited) return limited;
+        return await handlePublicIndicatorLibrary();
       }
 
       if (path === "/api/public-config" && request.method === "GET") {
