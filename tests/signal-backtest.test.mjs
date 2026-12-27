@@ -133,7 +133,7 @@ test("sizes positions against stop distance plus round-trip execution costs", ()
 test("does not open new positions after capital is exhausted", () => {
   const data = [
     { open: 100, high: 101, low: 99, close: 100 },
-    { open: 100, high: 101, low: 90, close: 90 },
+    { open: 100, high: 101, low: 0, close: 0 },
     { open: 90, high: 91, low: 89, close: 90 },
     { open: 90, high: 91, low: 89, close: 90 },
     { open: 90, high: 91, low: 89, close: 90 }
