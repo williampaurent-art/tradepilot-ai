@@ -149,7 +149,7 @@ export function parseAlgoSpecialOHLCJSON(payload, options = {}) {
   for (let i = 0; i < rows.length; i++) {
     const row = rows[i];
     const raw = String(row?.Timestamp ?? row?.timestamp ?? "");
-    const match = /^(\\d{4})[.-](\\d{2})[.-](\\d{2})[ T](\\d{2}):(\\d{2}):(\\d{2})$/.exec(raw);
+    const match = /^(\d{4})[.-](\d{2})[.-](\d{2})[ T](\d{2}):(\d{2}):(\d{2})$/.exec(raw);
     if (!match) throw new Error(`Horodatage AlgoSpecial invalide à la ligne ${i + 1}.`);
     const [, y, mo, d, h, mi, sec] = match;
     const wallTime = Date.UTC(Number(y), Number(mo) - 1, Number(d), Number(h), Number(mi), Number(sec));
