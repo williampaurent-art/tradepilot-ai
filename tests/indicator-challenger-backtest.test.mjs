@@ -78,3 +78,26 @@ test("compares champion and challenger on the same candles and cost assumptions"
   });
   assert.deepEqual(result.map(x => x.indicator).sort(), ["Challenger", "Champion"]);
 });
+
+test("walk-forward comparison uses disjoint chronological test windows", async () => {
+  const { runWalkForwardComparison } = await import("../src/indicator-challenger-backtest.mjs");
+  const input = {
+    m1: makeBars(250, 60_000, false),
+    m5: makeBars(50, 300_000, false),
+    m15: []
+  };
+  const result = runWalkForwardComparison({
+    ...input, championSignals: [], testBars: 100, warmupBars: 22,
+    backtestOptions: {
+      initialCapital: 1000, riskPerTrade: 1,
+      stopDistance: 1, targetDistance: 1,
+      spread: 0.1, slippage: 0.02, commissionPerUnit: 0.01
+    }
+  });
+  assert.equal(result.folds.length, 3);
+  assert.equal(result.folds[0].testStartTimestamp, input.m1[22].timestamp);
+  assert.equal(result.folds[1].testStartTimestamp, input.m1[122].timestamp);
+  assert.equal(result.folds[0].comparison.length, 2);
+  assert.equal(result.researchOnly, true);
+  assert.equal(result.productionEligible, false);
+});
