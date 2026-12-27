@@ -84,8 +84,8 @@ test("compares champion and challenger on the same candles and cost assumptions"
 test("walk-forward comparison uses disjoint chronological test windows", async () => {
   const { runWalkForwardComparison } = await import("../src/indicator-challenger-backtest.mjs");
   const input = {
-    m1: makeBars(250, 60_000, false),
-    m5: makeBars(50, 300_000, false),
+    m1: makeBars(500, 60_000, false),
+    m5: makeBars(100, 300_000, false),
     m15: []
   };
   const result = runWalkForwardComparison({
@@ -97,9 +97,13 @@ test("walk-forward comparison uses disjoint chronological test windows", async (
     }
   });
   assert.equal(result.folds.length, 3);
-  assert.equal(result.folds[0].testStartTimestamp, input.m1[22].timestamp);
-  assert.equal(result.folds[1].testStartTimestamp, input.m1[122].timestamp);
+  assert.equal(result.folds[0].signalStartIndex, 22);
+  assert.equal(result.folds[0].signalEndIndexExclusive, 122);
+  assert.equal(result.folds[0].evaluationEndIndexExclusive, 134);
+  assert.equal(result.folds[1].signalStartIndex, 134);
+  assert.equal(result.folds[1].signalEndIndexExclusive, 234);
   assert.equal(result.folds[0].comparison.length, 2);
+  assert.equal(result.protocol.method, "Chronological walk-forward with post-window exit buffer and purge");
   assert.equal(result.researchOnly, true);
   assert.equal(result.productionEligible, false);
 });
