@@ -448,6 +448,136 @@ export function buildPriceChannelStopCandidates(candles, options = {}) {
 }
 
 
+/** Aggregate only complete, contiguous UTC M1 intervals into closed M5/M15 bars. */
+export function aggregateClosedTimeframeBars(m1, minutes) {
+  assertBars(m1);
+  if (!Number.isInteger(minutes) || minutes < 2 || minutes > 60) {
+    throw new Error("Timeframe aggregation minutes must be an integer from 2 to 60.");
+  }
+  const intervalMs = minutes * 60_000;
+  const output = [];
+  let bucketStart = null, bucket = [];
+  const flush = () => {
+    if (bucket.length !== minutes) return;
+    for (let j = 0; j < minutes; j++) {
+      if (bucket[j].timestamp !== bucketStart + j * 60_000) return;
+    }
+    const row = {
+      timestamp: bucketStart,
+      open: bucket[0].open,
+      high: Math.max(...bucket.map(x => x.high)),
+      low: Math.min(...bucket.map(x => x.low)),
+      close: bucket[bucket.length - 1].close,
+      isOpen: false
+    };
+    if (bucket.every(x => Number.isFinite(x.volume))) {
+      row.volume = bucket.reduce((sum, x) => sum + x.volume, 0);
+    }
+    output.push(row);
+  };
+  for (const candle of m1) {
+    const nextBucket = Math.floor(candle.timestamp / intervalMs) * intervalMs;
+    if (bucketStart !== null && nextBucket !== bucketStart) {
+      flush();
+      bucket = [];
+    }
+    bucketStart = nextBucket;
+    bucket.push(candle);
+  }
+  flush();
+  return output;
+}
+
+/**
+ * M1 trigger with closed M5 EMA direction and closed M15 ADX/DI regime.
+ * Higher-timeframe bars are used only when their full interval has elapsed
+ * and are rejected when stale across market closures.
+ */
+export function buildMultiTimeframeIndicatorCandidates({
+  m1, m5, m15, signalSets, options = {}
+} = {}) {
+  assertBars(m1);
+  assertBars(m5);
+  assertBars(m15);
+  if (!Array.isArray(signalSets) || !signalSets.length) {
+    throw new Error("Multi-timeframe candidate sources are required.");
+  }
+  const adxThreshold = options.adxThreshold ?? 20;
+  const maxM5AgeMs = options.maxM5AgeMs ?? 5 * 60_000;
+  const maxM15AgeMs = options.maxM15AgeMs ?? 15 * 60_000;
+  if (!Number.isFinite(adxThreshold) || adxThreshold <= 0 ||
+      !Number.isFinite(maxM5AgeMs) || maxM5AgeMs < 0 ||
+      !Number.isFinite(maxM15AgeMs) || maxM15AgeMs < 0) {
+    throw new Error("Multi-timeframe context parameters are invalid.");
+  }
+  const m5Close = m5.map(x => x.close);
+  const m5Ema9 = buildEmaSeries(m5Close, 9);
+  const m5Ema21 = buildEmaSeries(m5Close, 21);
+  const m15Adx = new Map(buildAdxRegimeContext(m15, { trendThreshold: adxThreshold }).map(x => [x.index, x]));
+  const source = name => signalSets.find(x => x.name === name)?.signals ?? [];
+  const definitions = [
+    {
+      source: "EMA9/21 + RSI14 crossback",
+      name: "MTF EMA/RSI M1 + EMA9/21 M5 + ADX/DI M15"
+    },
+    {
+      source: "Liquidity Sweep + FVG first retest",
+      name: "MTF FVG retest M1 + EMA9/21 M5 + ADX/DI M15"
+    },
+    {
+      source: "PriceChannel_Stop-style trend flip (9, 0.30)",
+      name: "MTF PriceChannel_Stop M1 + EMA9/21 M5 + ADX/DI M15"
+    },
+    {
+      source: "SwingLevelBreaks-style — wick rejection",
+      name: "MTF SwingLevelBreaks wick M1 + EMA9/21 M5 + ADX/DI M15"
+    }
+  ];
+  return definitions.map(definition => {
+    const inputSignals = source(definition.source);
+    const signals = [];
+    let m5Cursor = 0, m15Cursor = 0;
+    for (const event of inputSignals) {
+      const decisionCloseTime = m1[event.index]?.timestamp + 60_000;
+      if (!Number.isFinite(decisionCloseTime)) continue;
+      while (m5Cursor < m5.length && m5[m5Cursor].timestamp + 5 * 60_000 <= decisionCloseTime) m5Cursor++;
+      while (m15Cursor < m15.length && m15[m15Cursor].timestamp + 15 * 60_000 <= decisionCloseTime) m15Cursor++;
+      const m5Index = m5Cursor - 1, m15Index = m15Cursor - 1;
+      if (m5Index < 20 || m15Index < 0) continue;
+      const m5Age = decisionCloseTime - (m5[m5Index].timestamp + 5 * 60_000);
+      const m15Age = decisionCloseTime - (m15[m15Index].timestamp + 15 * 60_000);
+      if (m5Age > maxM5AgeMs || m15Age > maxM15AgeMs) continue;
+      const m5Up = m5Ema9[m5Index] > m5Ema21[m5Index];
+      const m5Down = m5Ema9[m5Index] < m5Ema21[m5Index];
+      const regime = m15Adx.get(m15Index);
+      if (!regime || regime.adx < adxThreshold) continue;
+      const m15Up = regime.plusDi > regime.minusDi;
+      const m15Down = regime.minusDi > regime.plusDi;
+      const aligned = event.direction === "BUY"
+        ? m5Up && m15Up
+        : m5Down && m15Down;
+      if (!aligned) continue;
+      signals.push({
+        ...event,
+        indicator: definition.name,
+        context: {
+          ...(event.context ?? {}),
+          m5Index, m15Index,
+          m5Ema9: Number(m5Ema9[m5Index].toFixed(8)),
+          m5Ema21: Number(m5Ema21[m5Index].toFixed(8)),
+          m15Adx: regime.adx,
+          m15PlusDi: regime.plusDi,
+          m15MinusDi: regime.minusDi,
+          m5AgeMs: m5Age,
+          m15AgeMs: m15Age
+        }
+      });
+    }
+    return { name: definition.name, signals };
+  });
+}
+
+
 /**
  * Equal-high / equal-low liquidity pools are context, not directional entries.
  * Each record only uses pivots confirmed by the current candle close.
