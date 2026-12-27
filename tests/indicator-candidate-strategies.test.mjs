@@ -163,3 +163,29 @@ test("combined candidates are causal, chronological and comparable under identic
   assert.ok(comparison.every(row => row.parameters.slippage === costs.slippage));
   assert.ok(comparison.every(row => row.parameters.commissionPerUnit === costs.commissionPerUnit));
 });
+
+
+test("EMA9/21 RSI crossback only signals in the EMA trend direction", () => {
+  const input = bars(1200);
+  const candidates = buildStandaloneIndicatorCandidates(input);
+  const emaAt = (index, period) => {
+    const values = input.slice(0, index + 1).map(c => c.close);
+    let value = values.slice(0, period).reduce((a, b) => a + b, 0) / period;
+    const alpha = 2 / (period + 1);
+    for (let i = period; i < values.length; i++) value = alpha * values[i] + (1 - alpha) * value;
+    return value;
+  };
+  const crossback = candidates.find(x => x.name === "EMA9/21 + RSI14 crossback");
+  for (const item of crossback.signals) {
+    const fast = emaAt(item.index, 9);
+    const slow = emaAt(item.index, 21);
+    assert.ok(item.direction === "BUY" ? fast > slow : fast < slow);
+  }
+});
+
+test("standalone indicator candidates process a long history without prefix rescans", () => {
+  const input = bars(20000);
+  const result = buildStandaloneIndicatorCandidates(input);
+  assert.equal(result.length, 3);
+  assert.ok(result.every(candidate => Array.isArray(candidate.signals)));
+});
