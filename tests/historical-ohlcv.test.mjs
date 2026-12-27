@@ -236,3 +236,37 @@ test("rejects duplicate AlgoSpecial wall-clock timestamps", () => {
   assert.throws(() => parseAlgoSpecialOHLCJSON({ data: [row, row, { ...row, Timestamp: "2026.10.29 00:02:00" }] },
     { serverTimeOffsetMinutes: 120 }), /non chronologiques ou doublon/);
 });
+
+test("parses MetaTrader 5 XAUUSD export with explicit server offset and variable spread", async () => {
+  const { parseMT5XAUUSDCSV } = await import("../src/historical-ohlcv.js");
+  const csv = [
+    "<DATE>\t<TIME>\t<OPEN>\t<HIGH>\t<LOW>\t<CLOSE>\t<TICKVOL>\t<VOLUME>\t<SPREAD>",
+    "2026.12.01\t10:00\t2650.00\t2651.00\t2649.50\t2650.50\t120\t0\t18",
+    "2026.12.01\t10:01\t2650.50\t2652.00\t2650.00\t2651.50\t140\t0\t24",
+    "2026.12.01\t10:02\t2651.50\t2652.50\t2651.00\t2652.00\t160\t0\t30"
+  ].join("\n");
+  assert.throws(() => parseMT5XAUUSDCSV(csv, { priceDigits: 2 }), /Fuseau serveur MT5 non vérifié/);
+  const parsed = parseMT5XAUUSDCSV(csv, { serverTimeOffsetMinutes: 120, priceDigits: 2 });
+  assert.equal(parsed.candles.length, 3);
+  assert.equal(parsed.candles[0].timestamp, Date.UTC(2026, 11, 1, 8, 0));
+  assert.deepEqual(parsed.candles.map(c => c.spreadPoints), [18, 24, 30]);
+  assert.deepEqual(parsed.candles.map(c => c.spreadPrice), [0.18, 0.24, 0.3]);
+  assert.equal(parsed.quality.spreadUniqueValues, 3);
+  assert.equal(parsed.quality.spreadConstant, false);
+  assert.equal(parsed.quality.minSpreadPoints, 18);
+  assert.equal(parsed.quality.maxSpreadPoints, 30);
+});
+
+test("rejects MT5 export without historical spread or with duplicate time", async () => {
+  const { parseMT5XAUUSDCSV } = await import("../src/historical-ohlcv.js");
+  const header = "<DATE>,<TIME>,<OPEN>,<HIGH>,<LOW>,<CLOSE>,<SPREAD>";
+  const row = "2026.12.01,10:00,2650,2651,2649,2650.5,20";
+  assert.throws(() => parseMT5XAUUSDCSV([
+    "<DATE>,<TIME>,<OPEN>,<HIGH>,<LOW>,<CLOSE>",
+    "2026.12.01,10:00,2650,2651,2649,2650.5",
+    "2026.12.01,10:01,2650,2651,2649,2650.5",
+    "2026.12.01,10:02,2650,2651,2649,2650.5"
+  ].join("\n"), { serverTimeOffsetMinutes: 120, priceDigits: 2 }), /SPREAD/);
+  assert.throws(() => parseMT5XAUUSDCSV([header, row, row, row.replace("10:00", "10:02")].join("\n"),
+    { serverTimeOffsetMinutes: 120, priceDigits: 2 }), /non chronologique ou doublon/);
+});
