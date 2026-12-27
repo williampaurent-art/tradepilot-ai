@@ -42,6 +42,11 @@ function validate(candles, signals, options) {
     }
     if (signal.index <= previousSignalIndex) throw new Error("Un seul signal par bougie est accepté; les doublons doivent être consolidés avant le test.");
     if (!["BUY", "SELL"].includes(signal.direction)) throw new Error("Direction de signal invalide : utilisez BUY ou SELL.");
+    for (const key of ["stopDistance", "targetDistance"]) {
+      if (signal[key] !== undefined && (!Number.isFinite(signal[key]) || signal[key] <= 0)) {
+        throw new Error("Distance de risque invalide sur le signal à l’index " + signal.index + ".");
+      }
+    }
     previousSignalIndex = signal.index;
   }
   const numeric = ["initialCapital", "riskPerTrade", "stopDistance", "targetDistance", "maxHoldBars", "spread", "slippage", "commissionPerUnit"];
@@ -91,9 +96,11 @@ export function runSignalBacktest(inputCandles, inputSignals, overrides = {}) {
     const entryBar = candles[entryIndex];
     const entry = entryBar.open + direction * (options.spread / 2 + options.slippage);
     const riskCash = capital * options.riskPerTrade / 100;
-    const units = riskCash / options.stopDistance;
-    const stop = entry - direction * options.stopDistance;
-    const target = entry + direction * options.targetDistance;
+    const stopDistance = signal.stopDistance ?? options.stopDistance;
+    const targetDistance = signal.targetDistance ?? options.targetDistance;
+    const units = riskCash / stopDistance;
+    const stop = entry - direction * stopDistance;
+    const target = entry + direction * targetDistance;
     const lastIndex = Math.min(candles.length - 1, entryIndex + options.maxHoldBars - 1);
     let exitIndex = lastIndex;
     let rawExit = candles[lastIndex].close;
@@ -129,7 +136,7 @@ export function runSignalBacktest(inputCandles, inputSignals, overrides = {}) {
     trades.push({
       signalIndex: i, entryIndex, exitIndex, direction: signal.direction,
       indicator: signal.indicator ?? null, entry: Number(entry.toFixed(8)), exit: Number(exit.toFixed(8)),
-      units: Number(units.toFixed(8)), grossPnl: Number(grossPnl.toFixed(4)),
+      stopDistance, targetDistance, units: Number(units.toFixed(8)), grossPnl: Number(grossPnl.toFixed(4)),
       costs: Number((grossPnl - netPnl).toFixed(4)), netPnl: Number(netPnl.toFixed(4)),
       outcome: netPnl > 0 ? "WIN" : "LOSS", exitReason
     });
