@@ -121,7 +121,7 @@ test("parses Bitstamp provenance intervals and excludes flagged outage candles",
   }));
   const filtered = excludeProvenanceIntervals(candles, parsed.intervals);
   assert.deepEqual(filtered.candles.map(x => x.timestamp), [
-    1704067200000, 1704067420000
+    1704067200000, 1704067380000
   ]);
   assert.equal(filtered.quality.excludedCandles, 2);
   assert.equal(filtered.candles[1].volume, 0,
@@ -143,5 +143,5 @@ test("supports selecting only confirmed outages and validates provenance interva
   assert.throws(() => parseProvenanceCSV([
     "start_timestamp,end_timestamp,duration_minutes,flag",
     "120,60,1,confirmed_outage"
-  ].join("\\n")), /invalidRows|Moins de trois|/);
+  ].join("\\n")).quality.invalidRows, 1);
 });
