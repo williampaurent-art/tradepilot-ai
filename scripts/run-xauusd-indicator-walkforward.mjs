@@ -26,13 +26,17 @@ const percentile = p => spreads[Math.min(spreads.length - 1, Math.floor((spreads
 const prices = candles.filter((_, i) => i % 1000 === 0).map(x => x.close).sort((a,b) => a-b);
 const referencePrice = prices[Math.floor(prices.length / 2)];
 const scenarios = [
-  { label: "observed_spread_only", slippageBpsPerSide: 0, commissionRoundTripBps: 0 },
-  { label: "observed_spread_plus_moderate_costs", slippageBpsPerSide: 0.5, commissionRoundTripBps: 4 },
-  { label: "observed_spread_plus_stress_costs", slippageBpsPerSide: 1, commissionRoundTripBps: 8 }
+  { label: "gross_no_spread", applyObservedSpread: false, slippageBpsPerSide: 0, commissionRoundTripBps: 0 },
+  { label: "observed_spread_only", applyObservedSpread: true, slippageBpsPerSide: 0, commissionRoundTripBps: 0 },
+  { label: "observed_spread_plus_moderate_costs", applyObservedSpread: true, slippageBpsPerSide: 0.5, commissionRoundTripBps: 4 },
+  { label: "observed_spread_plus_stress_costs", applyObservedSpread: true, slippageBpsPerSide: 1, commissionRoundTripBps: 8 }
 ];
 const reports = [];
 for (const scenario of scenarios) {
-  const result = compareSignalSetsWalkForward(candles, signals, {
+  const backtestCandles = scenario.applyObservedSpread
+    ? candles
+    : candles.map(candle => ({ ...candle, spreadPrice: 0 }));
+  const result = compareSignalSetsWalkForward(backtestCandles, signals, {
     initialCapital: 10_000, riskPerTrade: 0.5, maxHoldBars: 12,
     testBars: 30_000, warmupBars: 2_000, spread: 0,
     slippage: referencePrice * scenario.slippageBpsPerSide / 10_000,
