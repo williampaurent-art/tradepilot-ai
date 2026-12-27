@@ -86,6 +86,10 @@ export function buildChallengerSignals({
   const diagnostics = { evaluatedBars: 0, candidates: 0, skippedNoAtr: 0, insufficientHistory: 0 };
   let m5Cursor = 0, m15Cursor = 0;
   let closedM5 = [], closedM15 = [];
+  // The challenger only inspects the last 200 bars for confirmed pivots,
+  // the last 24 for FVG retests, and 14 for ATR. Keep a 210-bar safety
+  // window: replay cost stays bounded instead of rescanning all prior history.
+  const REPLAY_LOOKBACK = 210;
 
   for (let i = 21; i < m1.length - 1; i++) {
     const closeTime = m1[i].timestamp + FRAME_MS.M1;
@@ -96,8 +100,10 @@ export function buildChallengerSignals({
       closedM15.push(m15[m15Cursor++]);
     }
 
-    const currentM1 = m1.slice(0, i + 1);
-    if (currentM1.length < 22 || closedM5.length < 22) {
+    const currentM1 = m1.slice(Math.max(0, i + 1 - REPLAY_LOOKBACK), i + 1);
+    const currentM5 = closedM5.slice(-REPLAY_LOOKBACK);
+    const currentM15 = closedM15.slice(-REPLAY_LOOKBACK);
+    if (currentM1.length < 22 || currentM5.length < 22) {
       diagnostics.insufficientHistory++;
       continue;
     }
@@ -112,8 +118,8 @@ export function buildChallengerSignals({
       instrument,
       results: [
         frame("M1", currentM1),
-        frame("M5", closedM5),
-        frame("M15", closedM15)
+        frame("M5", currentM5),
+        frame("M15", currentM15)
       ]
     });
     if (challenger.status !== "CANDIDATE" ||
