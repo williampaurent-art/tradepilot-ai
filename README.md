@@ -103,6 +103,13 @@ Le Cron `*/3 * * * *` est déjà déclaré dans `wrangler.toml`.
 
 ---
 
+### Bibliothèque d’indicateurs MT4 / MT5
+
+- Interface accessible sur `/library.html` et depuis la navigation principale du terminal.
+- Indexation des fichiers visibles dans l’aperçu public du canal Telegram `@indicatorsmt5mt4`, avec recherche, filtres par plateforme et catégorie, et pagination.
+- Les fichiers restent hébergés par Telegram ; TradePilot renvoie vers les publications sources et ne contourne pas les restrictions d’accès.
+- API publique : `GET /api/library` ; pagination des publications plus anciennes via `?before=<post_id>`.
+
 ## Activation du SaaS
 
 Avant d'ouvrir les inscriptions :
