@@ -1,0 +1,68 @@
+from pathlib import Path
+import csv, json
+import numpy as np
+import pandas as pd
+import pyarrow.parquet as pq
+
+root = Path("data/xauusd-ticks")
+files = sorted(root.rglob("*.parquet"))
+if not files:
+    raise SystemExit("No Parquet tick files found")
+parts = []
+total_ticks = 0
+for n, path in enumerate(files, 1):
+    table = pq.read_table(path, columns=["timestamp", "bid_price", "ask_price"])
+    frame = table.to_pandas()
+    if frame.empty:
+        continue
+    ts = pd.to_datetime(frame["timestamp"], utc=True)
+    bid = frame["bid_price"].to_numpy(dtype="float64")
+    ask = frame["ask_price"].to_numpy(dtype="float64")
+    if not np.isfinite(bid).all() or not np.isfinite(ask).all() or (bid <= 0).any() or (ask < bid).any():
+        raise SystemExit(f"Invalid bid/ask values in {path}")
+    ns = ts.astype("int64").to_numpy()
+    order = np.argsort(ns, kind="stable")
+    ns, bid, ask = ns[order], bid[order], ask[order]
+    minute = (ns // 60_000_000_000) * 60_000
+    mid = (bid + ask) / 2.0
+    spread = ask - bid
+    work = pd.DataFrame({
+        "minute": minute, "tick_ts": ns, "mid": mid, "spread": spread
+    })
+    grouped = work.groupby("minute", sort=True).agg(
+        first_ts=("tick_ts", "min"), last_ts=("tick_ts", "max"),
+        open=("mid", "first"), high=("mid", "max"), low=("mid", "min"),
+        close=("mid", "last"), spread_sum=("spread", "sum"),
+        ticks=("spread", "size")
+    ).reset_index()
+    parts.append(grouped)
+    total_ticks += len(frame)
+    del frame, table, work, grouped
+    if n % 50 == 0:
+        print(f"Processed {n}/{len(files)} Parquet files; {total_ticks:,} ticks")
+
+minute_rows = pd.concat(parts, ignore_index=True)
+minute_rows.sort_values(["minute", "first_ts", "last_ts"], inplace=True)
+minute_rows["spread_weighted"] = minute_rows["spread_sum"]
+minute_rows["spread_ticks"] = minute_rows["ticks"]
+final = minute_rows.groupby("minute", sort=True).agg(
+    open=("open", "first"), high=("high", "max"), low=("low", "min"),
+    close=("close", "last"), spread_sum=("spread_weighted", "sum"),
+    ticks=("spread_ticks", "sum")
+).reset_index()
+final["spread_price"] = final["spread_sum"] / final["ticks"]
+if not np.all(np.diff(final["minute"].to_numpy()) > 0):
+    raise SystemExit("Aggregated M1 timestamps are not strictly increasing")
+out = Path("data/xauusd_ticks_m1.csv")
+with out.open("w", newline="") as handle:
+    writer = csv.writer(handle)
+    writer.writerow(["timestamp", "open", "high", "low", "close", "volume", "spread_price"])
+    for row in final.itertuples(index=False):
+        writer.writerow([int(row.minute), row.open, row.high, row.low, row.close, int(row.ticks), row.spread_price])
+print(json.dumps({
+    "parquet_files": len(files), "ticks": total_ticks, "m1_bars": len(final),
+    "first_utc": pd.to_datetime(int(final.minute.iloc[0]), unit="ms", utc=True).isoformat(),
+    "last_utc": pd.to_datetime(int(final.minute.iloc[-1]), unit="ms", utc=True).isoformat(),
+    "missing_minutes": int(np.maximum(0, np.diff(final.minute.to_numpy()) // 60000 - 1).sum()),
+    "source": "CarlosSilva1/xauusd-ticks, CC BY 4.0; bid/ask midpoint OHLC and observed mean tick spread"
+}, indent=2))
