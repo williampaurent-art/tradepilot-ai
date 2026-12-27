@@ -35,22 +35,26 @@ export function parseOHLCVCSV(csv) {
     if (!lines[line].trim()) continue;
     const cells = lines[line].split(",");
     const timestamp = parseTimestamp(cells[column[timeKey]]);
+    if (!Number.isFinite(timestamp)) {
+      throw new Error(`Horodatage invalide à la ligne ${line + 1}.`);
+    }
+    if (timestamp % 60000 !== 0) {
+      throw new Error(`Horodatage non aligné sur une minute à la ligne ${line + 1}.`);
+    }
 
     // Validate chronology independently of OHLC validity. A malformed price
     // row must never hide a duplicate or an out-of-order timestamp.
-    if (Number.isFinite(timestamp)) {
-      if (timestamp <= previousTimestamp) {
-        throw new Error(`Données non chronologiques ou doublon à la ligne ${line + 1}.`);
-      }
-      if (previousTimestamp > -Infinity) {
-        const delta = timestamp - previousTimestamp;
-        if (delta % 60000 !== 0) {
-          throw new Error(`Pas temporel non multiple d'une minute à la ligne ${line + 1}.`);
-        }
-        missingMinutes += Math.max(0, delta / 60000 - 1);
-      }
-      previousTimestamp = timestamp;
+    if (timestamp <= previousTimestamp) {
+      throw new Error(`Données non chronologiques ou doublon à la ligne ${line + 1}.`);
     }
+    if (previousTimestamp > -Infinity) {
+      const delta = timestamp - previousTimestamp;
+      if (delta % 60000 !== 0) {
+        throw new Error(`Pas temporel non multiple d'une minute à la ligne ${line + 1}.`);
+      }
+      missingMinutes += Math.max(0, delta / 60000 - 1);
+    }
+    previousTimestamp = timestamp;
 
     const candle = {
       timestamp,
@@ -60,7 +64,7 @@ export function parseOHLCVCSV(csv) {
       close: Number(cells[column.close]),
       volume: column.volume === undefined ? null : Number(cells[column.volume])
     };
-    if (!Number.isFinite(timestamp) || !REQUIRED.every(k => finite(candle[k])) ||
+    if (!REQUIRED.every(k => finite(candle[k])) ||
         candle.high < Math.max(candle.open, candle.close) ||
         candle.low > Math.min(candle.open, candle.close) || candle.high < candle.low ||
         (candle.volume !== null && !finite(candle.volume))) {
