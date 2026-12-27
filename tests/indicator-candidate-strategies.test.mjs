@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildStandaloneIndicatorCandidates, buildStructureIndicatorCandidates, buildStructureBreakCandidates, buildEqualLiquidityContext, buildAdxRegimeContext, buildCombinedIndicatorCandidates, buildSwingLevelBreaksCandidates, buildPriceChannelStopCandidates } from "../src/indicator-candidate-strategies.mjs";
+import { buildStandaloneIndicatorCandidates, buildStructureIndicatorCandidates, buildStructureBreakCandidates, buildEqualLiquidityContext, buildAdxRegimeContext, buildCombinedIndicatorCandidates, buildSwingLevelBreaksCandidates, buildPriceChannelStopCandidates, aggregateClosedTimeframeBars, buildMultiTimeframeIndicatorCandidates } from "../src/indicator-candidate-strategies.mjs";
 import { runSignalBacktest, compareSignalSets } from "../signal-backtest.mjs";
 
 function bars(count = 240) {
@@ -239,5 +239,55 @@ test("PriceChannel_Stop-style trend flips use prior confirmed bands and remain c
     assert.equal(item.context.channelPeriod, 9);
     assert.equal(item.context.risk, 0.3);
     last = item.index;
+  }
+});
+
+
+test("M5/M15 aggregation admits only complete contiguous UTC intervals", () => {
+  const input = bars(1200);
+  assert.equal(aggregateClosedTimeframeBars(input, 5).length, 240);
+  assert.equal(aggregateClosedTimeframeBars(input, 15).length, 80);
+  const withGap = input.filter((_, i) => i !== 2);
+  assert.equal(aggregateClosedTimeframeBars(withGap, 5).length, 239);
+  assert.equal(aggregateClosedTimeframeBars(withGap, 15).length, 79);
+});
+
+test("M1/M5/M15 candidate filters use only higher-timeframe bars already closed", () => {
+  const input = bars(1200);
+  const prefixLength = 900;
+  const buildSources = candles => [
+    ...buildStandaloneIndicatorCandidates(candles),
+    ...buildCombinedIndicatorCandidates(candles, { maxSwingAge: 30, confluenceBars: 5 }),
+    ...buildSwingLevelBreaksCandidates(candles),
+    ...buildPriceChannelStopCandidates(candles)
+  ];
+  const before = buildMultiTimeframeIndicatorCandidates({
+    m1: input.slice(0, prefixLength),
+    m5: aggregateClosedTimeframeBars(input.slice(0, prefixLength), 5),
+    m15: aggregateClosedTimeframeBars(input.slice(0, prefixLength), 15),
+    signalSets: buildSources(input.slice(0, prefixLength))
+  });
+  const after = buildMultiTimeframeIndicatorCandidates({
+    m1: input,
+    m5: aggregateClosedTimeframeBars(input, 5),
+    m15: aggregateClosedTimeframeBars(input, 15),
+    signalSets: buildSources(input)
+  });
+  assert.equal(after.length, 4);
+  for (const candidate of before) {
+    const later = after.find(x => x.name === candidate.name);
+    assert.deepEqual(later.signals.filter(x => x.index <= prefixLength - 1), candidate.signals);
+  }
+  for (const candidate of after) {
+    let last = -1;
+    for (const item of candidate.signals) {
+      assert.ok(item.index > last && item.index < input.length - 1);
+      assert.ok(item.context.m5Index >= 20);
+      assert.ok(item.context.m15Index >= 0);
+      assert.ok(item.context.m15Adx >= 20);
+      assert.ok(item.context.m5AgeMs <= 5 * 60_000);
+      assert.ok(item.context.m15AgeMs <= 15 * 60_000);
+      last = item.index;
+    }
   }
 });
