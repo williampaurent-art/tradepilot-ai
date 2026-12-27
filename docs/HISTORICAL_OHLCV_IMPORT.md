@@ -19,6 +19,16 @@ Une bougie à volume nul hors d'un intervalle signalé est conservée : volume n
 
 `resampleOHLCV(candles, 5)` et `resampleOHLCV(candles, 15)` construisent des bougies M5/M15 uniquement à partir de toutes les minutes attendues d'un bucket UTC. Un bucket incomplet est exclu.
 
+## Replay du challenger et comparaison au champion
+
+Le module `src/indicator-challenger-backtest.mjs` rejoue le challenger bougie M1 par bougie M1. Il ne rend une bougie M5/M15 visible qu'après la clôture complète de son intervalle, confirme le signal à la clôture M1 et simule l'entrée à l'ouverture M1 suivante. Les stops et objectifs sont dérivés de l'ATR M1 : stop = ATR(14) × multiplicateur, objectif = stop × ratio rendement/risque.
+
+- `buildChallengerSignals({ m1, m5, m15, instrument, stopAtrMultiple, rewardRisk })` génère les événements horodatés et les diagnostics.
+- `runChallengerResearch(input, backtestOptions)` calcule les résultats du challenger.
+- `compareChampionToChallenger(input, championSignals, backtestOptions)` compare champion et challenger sur les mêmes bougies et les mêmes coûts.
+
+Fournir les coûts du broker dans les unités de prix de la série : spread, slippage et commission par unité. Les résultats actuels sont exprimés en unités abstraites prix × unités ; ils ne représentent pas des euros, des dollars de compte ni des lots MT5 sans calibrage du contrat, de la taille de tick et de la valeur du point du broker. Les signaux de ce module restent exclusivement recherche.
+
 ## Limites de recherche
 
 - Ce parseur ne corrige pas les prix, fuseaux, symboles ou sessions du fournisseur.
