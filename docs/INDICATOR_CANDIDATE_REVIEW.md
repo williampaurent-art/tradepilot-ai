@@ -142,3 +142,23 @@ Source pages:
 - https://www.algospecial.com/data-api/xauusd/
 - https://www.algospecial.com/data-api/
 - https://www.algospecial.com/data-api/rate-limits/
+
+
+## Combination research stage — 2026-12-27
+
+Five additional comparison sets are now generated without changing production:
+- EMA9/21 + RSI14 entries filtered by ADX >= configurable threshold and DI direction.
+- ATR Channel Flip entries filtered by the same ADX/DI rule.
+- Bollinger/Keltner Squeeze Release entries filtered by the same ADX/DI rule.
+- FVG first retest requiring a same-direction confirmed liquidity sweep in the preceding configurable 1–5 bars.
+- Confirmed liquidity sweep requiring a same-direction BOS/CHoCH event in the preceding configurable 1–5 bars.
+
+Equal Highs/Lows are attached as contextual metadata only; they do not add a directional vote. All combination sets are compared alongside the three standalone baselines using the same candle array, spread, slippage, commission, stop-first same-bar policy and holding horizon.
+
+Important limitations:
+- The confluence candidates currently operate on one timeframe only. They are not yet the intended M15 context / M5 confirmation / M1 trigger pipeline.
+- The CI dataset is deterministic synthetic OHLC. Its purpose is causality, indexing, and regression testing, not market-performance measurement.
+- A zero-signal candidate is not a failed test; it may be too restrictive. A small trade count cannot support a reliable ranking.
+- Do not select a champion from synthetic results or tune thresholds on the eventual untouched test window.
+
+Current status: combination builders and deterministic tests are committed on the research branch. No real historical profitability backtest has been run. The AlgoSpecial XAUUSD feed remains provisional until broker-time offset and spread units are validated; the currently audited BTCUSD feed remains unsuitable for cost-aware scalping.
