@@ -80,3 +80,24 @@ Sources:
 - Bitstamp official API and commercial data licensing: https://www.bitstamp.net/api/
 - Binance official public data repository: https://github.com/binance/binance-public-data
 - Binance public dataset FAQ (2026-12-21): https://github.com/binance/binance-public-data/blob/master/FAQ.md
+
+
+### Kraken BTC/USD historical data candidate — 2026-12-27
+
+Kraken is the strongest newly identified technical candidate for a BTC/USD research feed:
+- Kraken publishes downloadable OHLCVT CSV archives for each listed pair, including 1-minute, 5-minute and 15-minute bars, from each market's first trade through 2026-09-30. Rows contain timestamp, OHLC, volume and trade count; timestamps are Unix epoch. Missing intervals are not zero-filled and indicate no trades in the source archive.
+- Kraken also publishes downloadable time-and-sales archives with individual public trades (timestamp, price, volume, side/type and trade ID), which could support independent M1 candle reconstruction and execution/microstructure research.
+- The public REST OHLC endpoint is not a historical backfill solution: it returns at most 720 completed candles plus the current candle (about 12 hours for M1). Full history requires the downloadable archive or trade history.
+- Crucial licensing gate: Kraken's API guidance says prior permission is required for certain non-personal commercial uses of data from publicly accessible endpoints, including market data, and directs applicants to marketdata@kraken.com. The downloadable archive availability does not itself establish a commercial licence.
+
+Decision:
+1. Promote Kraken BTC/USD to the **first technical candidate for a licensing inquiry and sample audit**, ahead of the previously rejected AlgoSpecial BTCUSD M1 file.
+2. Do not ingest Kraken data into the commercial TradePilot pipeline, publish results based on it commercially, or redistribute it until Kraken confirms the intended use in writing.
+3. If written permission is granted, audit the BTC/USD M1 archive for chronology, duplicates, gaps, no-trade intervals, OHLC integrity, volume/trade-count consistency and venue-specific spread/slippage assumptions. Kraken spot BTC/USD is not interchangeable with a CFD broker's BTCUSD quote.
+4. Keep any research-only evaluation clearly venue-labelled (Kraken BTC/USD spot) and separate from the target broker execution feed.
+
+Sources:
+- https://support.kraken.com/articles/360047124832-downloadable-historical-ohlcvt-open-high-low-close-volume-trades-data
+- https://support.kraken.com/articles/360047543791-downloadable-historical-market-data-time-and-sales-
+- https://docs.kraken.com/exchange/guides/general/historical-data
+- https://docs-legacy.kraken.com/api/docs/guides/global-intro/
