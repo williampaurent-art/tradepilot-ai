@@ -232,6 +232,11 @@ export function compareSignalSetsWalkForward(inputCandles, signalSets, options =
     }
   }
 
+  for (const key of ["spread", "slippage", "commissionPerUnit"]) {
+    if (!Object.prototype.hasOwnProperty.call(options, key) || !Number.isFinite(options[key]) || options[key] < 0) {
+      throw new Error("Backtest walk-forward refusé : coût broker explicite requis (" + key + ").");
+    }
+  }
   const backtestOptions = { ...options };
   delete backtestOptions.testBars;
   delete backtestOptions.warmupBars;
