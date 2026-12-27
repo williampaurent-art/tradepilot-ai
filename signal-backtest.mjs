@@ -177,3 +177,102 @@ export function compareSignalSets(candles, signalSets, overrides = {}) {
     ...runSignalBacktest(candles, item.signals, overrides)
   })).sort((a, b) => b.expectancy - a.expectancy);
 }
+
+
+/**
+ * Compare precomputed causal signal sets on purged chronological test folds.
+ * Each fold admits signals only from its test window, but retains enough
+ * subsequent bars for every trade to reach its configured max holding horizon.
+ * The next fold starts after that exit horizon, preventing cross-fold trades.
+ */
+export function compareSignalSetsWalkForward(inputCandles, signalSets, options = {}) {
+  const testBars = options.testBars ?? 1000;
+  const warmupBars = options.warmupBars ?? 500;
+  const maxHoldBars = options.maxHoldBars ?? DEFAULTS.maxHoldBars;
+  if (!Array.isArray(inputCandles) || inputCandles.length < 3) {
+    throw new Error("Historique insuffisant pour le walk-forward.");
+  }
+  if (!Number.isInteger(testBars) || testBars < 30 ||
+      !Number.isInteger(warmupBars) || warmupBars < 22 ||
+      !Number.isInteger(maxHoldBars) || maxHoldBars < 1) {
+    throw new Error("Paramètres walk-forward invalides.");
+  }
+  if (!Array.isArray(signalSets) || !signalSets.length) {
+    throw new Error("Fournissez au moins un jeu de signaux.");
+  }
+  // Validate the full chronological price history and every signal set before
+  // slicing, so malformed data cannot hide outside the first fold.
+  let previousTime = -Infinity;
+  for (const [index, candle] of inputCandles.entries()) {
+    const { open, high, low, close } = candle ?? {};
+    if (![open, high, low, close].every(Number.isFinite) ||
+        high < Math.max(open, close) || low > Math.min(open, close) || high < low ||
+        candle.isOpen === true) throw new Error("Bougie invalide à l'index " + index + ".");
+    const rawTime = candle.timestamp ?? candle.time ?? candle.datetime;
+    if (rawTime !== undefined) {
+      const time = parseTime(rawTime);
+      if (!Number.isFinite(time) || time <= previousTime) {
+        throw new Error("Historique walk-forward non chronologique ou avec doublons.");
+      }
+      previousTime = time;
+    }
+  }
+  for (const set of signalSets) {
+    if (!set || typeof set.name !== "string" || !Array.isArray(set.signals)) {
+      throw new Error("Jeu de signaux walk-forward invalide.");
+    }
+    let previousIndex = -1;
+    for (const signal of set.signals) {
+      if (!Number.isInteger(signal.index) || signal.index <= previousIndex ||
+          signal.index < 0 || signal.index >= inputCandles.length - 1 ||
+          !["BUY", "SELL"].includes(signal.direction)) {
+        throw new Error("Signaux non chronologiques ou invalides dans " + set.name + ".");
+      }
+      previousIndex = signal.index;
+    }
+  }
+
+  const backtestOptions = { ...options };
+  delete backtestOptions.testBars;
+  delete backtestOptions.warmupBars;
+  const folds = [];
+  let testStart = warmupBars;
+  while (testStart + testBars + maxHoldBars <= inputCandles.length) {
+    const testEnd = testStart + testBars;
+    const evaluationEnd = testEnd + maxHoldBars;
+    const candles = inputCandles.slice(testStart, evaluationEnd);
+    const slicedSets = signalSets.map(set => ({
+      name: set.name,
+      signals: set.signals
+        .filter(signal => signal.index >= testStart && signal.index < testEnd)
+        .map(signal => ({ ...signal, index: signal.index - testStart }))
+    }));
+    const comparison = compareSignalSets(candles, slicedSets, {
+      ...backtestOptions, maxHoldBars
+    });
+    folds.push({
+      fold: folds.length + 1,
+      signalStartIndex: testStart,
+      signalEndIndexExclusive: testEnd,
+      evaluationEndIndexExclusive: evaluationEnd,
+      barsAvailableForExits: maxHoldBars,
+      comparison
+    });
+    // Purge the full maximum holding horizon before the next signal window.
+    testStart = evaluationEnd;
+  }
+  return {
+    folds,
+    researchOnly: true,
+    productionEligible: false,
+    protocol: {
+      method: "Chronological walk-forward with post-window exit buffer and purge",
+      testBars, warmupBars, maxHoldBars,
+      sameBarsAndCosts: true,
+      noRandomShuffle: true,
+      signalsPrecomputedCausally: true,
+      incompleteFinalFoldDiscarded: true,
+      limitation: "The function does not tune parameters. Freeze signal-generation rules before evaluating folds; market-data and broker-cost validity remain external requirements."
+    }
+  };
+}
