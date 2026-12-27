@@ -1,0 +1,68 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  buildChallengerSignals, runChallengerResearch, compareChampionToChallenger
+} from "../src/indicator-challenger-backtest.mjs";
+
+function makeBars(count, interval, sweepLast = false) {
+  return Array.from({ length: count }, (_, i) => {
+    const sweep = sweepLast && i === count - 1;
+    return {
+      timestamp: i * interval,
+      open: 100,
+      high: sweep ? 101 : 101,
+      low: sweep ? 98.5 : 99,
+      close: 100,
+      volume: 1
+    };
+  });
+}
+
+function dataset() {
+  return {
+    m1: makeBars(121, 60_000, true),
+    m5: makeBars(24, 300_000, true),
+    m15: []
+  };
+}
+
+test("replays M1/M5 only after higher-timeframe candles have fully closed", () => {
+  const result = buildChallengerSignals(dataset());
+  assert.equal(result.signals.length, 1);
+  assert.equal(result.signals[0].index, 119);
+  assert.equal(result.signals[0].direction, "BUY");
+  assert.ok(result.signals[0].stopDistance > 0);
+  assert.ok(result.signals[0].targetDistance > result.signals[0].stopDistance);
+});
+
+test("does not use a still-forming M5 candle to create a signal", () => {
+  const input = dataset();
+  input.m5[input.m5.length - 1].timestamp = 116 * 60_000;
+  const result = buildChallengerSignals(input);
+  assert.equal(result.signals.length, 0);
+});
+
+test("runs a research backtest with ATR-derived per-signal distances", () => {
+  const result = runChallengerResearch(dataset(), {
+    initialCapital: 1000, riskPerTrade: 1,
+    stopDistance: 1, targetDistance: 1,
+    spread: 0.1, slippage: 0.02, commissionPerUnit: 0.01,
+    maxHoldBars: 3
+  });
+  assert.equal(result.signals, 1);
+  assert.equal(result.trades, 1);
+  assert.equal(result.history[0].stopDistance, result.history[0].targetDistance / 1.5);
+  assert.equal(result.researchOnly, true);
+  assert.equal(result.productionEligible, false);
+  assert.match(result.assumptions.pnlUnits, /not broker account currency/);
+});
+
+test("compares champion and challenger on the same candles and cost assumptions", () => {
+  const input = dataset();
+  const result = compareChampionToChallenger(input, [], {
+    initialCapital: 1000, riskPerTrade: 1,
+    stopDistance: 1, targetDistance: 1,
+    spread: 0.1, slippage: 0.02, commissionPerUnit: 0.01
+  });
+  assert.deepEqual(result.map(x => x.indicator).sort(), ["Champion", "Challenger"]);
+});
