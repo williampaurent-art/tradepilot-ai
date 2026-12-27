@@ -21,12 +21,14 @@ function makeBars(count, interval, sweepLast = false) {
 
 function dataset() {
   const m1 = makeBars(121, 60_000, false);
+  // Confirmed swing low at 115 (three right-hand bars at 116–118),
+  // swept by the completed M1 candle at 119.
+  m1[115].low = 98;
   m1[119].low = 95;
-  return {
-    m1,
-    m5: makeBars(24, 300_000, true),
-    m15: []
-  };
+  const m5 = makeBars(24, 300_000, true);
+  // Same confirmed-pivot structure on M5, before its final sweep candle.
+  m5[19].low = 98;
+  return { m1, m5, m15: [] };
 }
 
 test("replays M1/M5 only after higher-timeframe candles have fully closed", () => {
