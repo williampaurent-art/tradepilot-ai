@@ -7220,9 +7220,16 @@ async function enforcePublicRateLimit(request, env, route, tier = "standard") {
 // --------------------------------------------------
 // PUBLIC INDICATOR LIBRARY — Telegram public preview
 // --------------------------------------------------
-async function handlePublicIndicatorLibrary() {
+async function handlePublicIndicatorLibrary(request) {
   const channelUrl = "https://t.me/s/indicatorsmt5mt4";
-  const response = await fetch(channelUrl, {
+  const url = new URL(request.url);
+  const before = url.searchParams.get("before") || "";
+  if (before && !/^\d{1,20}$/.test(before)) {
+    return json({ ok: false, error: "Curseur de pagination invalide." }, 400);
+  }
+  const feedUrl = new URL(channelUrl);
+  if (before) feedUrl.searchParams.set("before", before);
+  const response = await fetch(feedUrl.toString(), {
     headers: { "accept": "text/html", "user-agent": "TradePilotAI/1.0 (+public channel index)" },
     signal: AbortSignal.timeout(10000)
   });
@@ -7243,42 +7250,49 @@ async function handlePublicIndicatorLibrary() {
     .replace(/&#39;|&apos;/gi, "'")
     .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
     .replace(/\s+/g, " ").trim();
+  const blocks = [...html.matchAll(/<div\b[^>]*class=["'][^"']*tgme_widget_message_wrap[^"']*["'][^>]*>[\s\S]*?(?=<div\b[^>]*class=["'][^"']*tgme_widget_message_wrap|$)/gi)];
   const items = [];
-  const docPattern = /<a\b[^>]*class=["'][^"']*tgme_widget_message_document_wrap[^"']*["'][^>]*>[\s\S]*?<\/a>/gi;
-  let match;
-  while ((match = docPattern.exec(html)) && items.length < 60) {
-    const block = match[0];
-    const href = (block.match(/\bhref=["']([^"']+)["']/i) || [])[1] || "";
-    const titleHtml = (block.match(/class=["'][^"']*tgme_widget_message_document_title[^"']*["'][^>]*>([\s\S]*?)<\/[^>]+>/i) || [])[1] || block;
-    const name = clean(titleHtml);
-    if (!name || !/\.(zip|rar|7z|ex4|ex5|mq4|mq5|set|pdf)$/i.test(name)) continue;
-    const before = html.slice(Math.max(0, match.index - 12000), match.index);
-    const postMatches = [...before.matchAll(/data-post=["']indicatorsmt5mt4\/(\d+)["']/g)];
-    const postId = postMatches.length ? postMatches[postMatches.length - 1][1] : "";
-    const postUrl = postId ? "https://t.me/indicatorsmt5mt4/" + postId : (href.startsWith("http") ? href : channelUrl);
-    const description = clean(before.slice(Math.max(0, before.lastIndexOf("tgme_widget_message_text")), before.length)).slice(-500);
-    const key = postId + ":" + name.toLowerCase();
-    if (items.some(item => item.key === key)) continue;
-    items.push({
-      key,
-      name,
-      platform: /mt5/i.test(name) ? "MT5" : /mt4/i.test(name) ? "MT4" : "Autre",
-      description: description.slice(-240),
-      url: postUrl,
-      source: "telegram-public"
-    });
+  const postIds = [];
+  for (const entry of blocks) {
+    const block = entry[0];
+    const postId = (block.match(/data-post=["']indicatorsmt5mt4\/(\d+)["']/i) || [])[1] || "";
+    if (postId) postIds.push(Number(postId));
+    const docs = [...block.matchAll(/<a\b[^>]*class=["'][^"']*tgme_widget_message_document_wrap[^"']*["'][^>]*>[\s\S]*?<\/a>/gi)];
+    for (const doc of docs) {
+      const docHtml = doc[0];
+      const titleHtml = (docHtml.match(/class=["'][^"']*tgme_widget_message_document_title[^"']*["'][^>]*>([\s\S]*?)<\//i) || [])[1] || "";
+      const name = clean(titleHtml);
+      if (!name || !/\.(zip|rar|7z|ex4|ex5|mq4|mq5|set|pdf)$/i.test(name)) continue;
+      const textHtml = (block.match(/class=["'][^"']*tgme_widget_message_text[^"']*["'][^>]*>([\s\S]*?)<\/div>/i) || [])[1] || "";
+      const description = clean(textHtml).slice(0, 240);
+      const time = (block.match(/<time\b[^>]*datetime=["']([^"']+)["']/i) || [])[1] || "";
+      const key = postId + ":" + name.toLowerCase();
+      if (items.some(item => item.key === key)) continue;
+      items.push({
+        key,
+        name,
+        platform: /mt5/i.test(name) ? "MT5" : /mt4/i.test(name) ? "MT4" : "Autre",
+        description,
+        date: time,
+        url: postId ? "https://t.me/indicatorsmt5mt4/" + postId : channelUrl,
+        source: "telegram-public"
+      });
+    }
   }
+  const nextBefore = postIds.length ? String(Math.min(...postIds)) : null;
   return new Response(JSON.stringify({
     ok: true,
     channel: "@indicatorsmt5mt4",
     count: items.length,
     items,
+    nextBefore,
+    hasMore: Boolean(nextBefore),
     generatedAt: new Date().toISOString(),
     note: "Index des fichiers visibles dans l’aperçu public. Les fichiers restent hébergés par Telegram."
   }), {
     headers: {
       "content-type": "application/json; charset=utf-8",
-      "cache-control": "public, max-age=300"
+      "cache-control": "public, max-age=120"
     }
   });
 }
@@ -7337,9 +7351,7 @@ async function handleWorkerRequest(request, env) {
       }
 
       if (path === "/api/library" && request.method === "GET") {
-        const limited = await enforcePublicRateLimit(request, env, path, "standard");
-        if (limited) return limited;
-        return await handlePublicIndicatorLibrary();
+        return await handlePublicIndicatorLibrary(request);
       }
 
       if (path === "/api/public-config" && request.method === "GET") {
