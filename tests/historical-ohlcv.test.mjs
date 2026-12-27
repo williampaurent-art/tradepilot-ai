@@ -160,6 +160,7 @@ test("parses Kraken headerless OHLCVT, volume and trade count without filling ga
   assert.equal(parsed.candles[0].volume, 2.5);
   assert.equal(parsed.candles[0].trades, 12);
   assert.equal(parsed.quality.missingMinutes, 1);
+  assert.equal(parsed.quality.noTradeMinutes, 1);
   assert.equal(parsed.quality.source, "kraken-spot-ohlcvt");
 });
 
