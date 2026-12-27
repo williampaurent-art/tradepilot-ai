@@ -35,14 +35,22 @@ function assertChronological(candles, timeframe) {
 
 function atr14(candles) {
   if (candles.length < 15) return null;
-  const rows = [];
-  for (let i = candles.length - 14; i < candles.length; i++) {
+  const ranges = [];
+  for (let i = 1; i < candles.length; i++) {
     const current = candles[i], previousClose = candles[i - 1].close;
-    rows.push(Math.max(current.high - current.low,
+    const value = Math.max(current.high - current.low,
       Math.abs(current.high - previousClose),
-      Math.abs(current.low - previousClose)));
+      Math.abs(current.low - previousClose));
+    if (!Number.isFinite(value)) return null;
+    ranges.push(value);
   }
-  return rows.every(Number.isFinite) ? rows.reduce((a, b) => a + b, 0) / rows.length : null;
+  if (ranges.length < 14) return null;
+  // Standard Wilder ATR(14): SMA seed, then recursive Wilder smoothing.
+  let value = ranges.slice(0, 14).reduce((sum, item) => sum + item, 0) / 14;
+  for (let i = 14; i < ranges.length; i++) {
+    value = ((value * 13) + ranges[i]) / 14;
+  }
+  return value;
 }
 
 function frame(timeframe, candles) {
