@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import { parseOHLCVCSV } from "../src/historical-ohlcv.js";
-import { buildStandaloneIndicatorCandidates } from "../src/indicator-candidate-strategies.mjs";
+import { buildStandaloneIndicatorCandidates, buildCombinedIndicatorCandidates, buildSwingLevelBreaksCandidates } from "../src/indicator-candidate-strategies.mjs";
 import { compareSignalSetsWalkForward } from "../signal-backtest.mjs";
 
 const input = process.argv[2] ?? "data/btcusdt_1min_2021_2025.csv";
@@ -10,7 +10,10 @@ const { candles, quality } = parseOHLCVCSV(csv);
 if (candles.length !== 2_629_440) {
   throw new Error(`Expected 2,629,440 source bars; received ${candles.length}`);
 }
-const signals = buildStandaloneIndicatorCandidates(candles);
+const standalone = buildStandaloneIndicatorCandidates(candles);
+const combined = buildCombinedIndicatorCandidates(candles, { maxSwingAge: 30, confluenceBars: 5 });
+const swingLevelBreaks = buildSwingLevelBreaksCandidates(candles, { left: 15, right: 15, surgePercent: 20, keep: 3 });
+const signals = [...standalone, ...combined, ...swingLevelBreaks];
 const samplePrices = candles.filter((_, i) => i % 1000 === 0).map(x => x.close).sort((a,b) => a-b);
 const referencePrice = samplePrices[Math.floor(samplePrices.length / 2)];
 const scenarios = [
@@ -54,6 +57,12 @@ const report = {
   sourceBars: candles.length,
   quality,
   execution: "Signal at completed M1 close; next M1 open entry; OHLC stop/target with stop-first same-bar rule; no funding-rate data available.",
+  candidateGroups: {
+    standalone: standalone.map(x => x.name),
+    combined: combined.map(x => x.name),
+    telegramInspired: swingLevelBreaks.map(x => x.name),
+    swingLevelBreaksMethod: "Public-logic reimplementation, not the compiled Telegram binary; 15/15 confirmed swings, 3 live levels per side, 5/10 EMA volume, 20% surge threshold."
+  },
   referencePriceForCostScaling: referencePrice,
   researchOnly: true,
   productionEligible: false,
