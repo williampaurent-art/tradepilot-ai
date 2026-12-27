@@ -28,6 +28,9 @@ function validate(candles, signals, options) {
       throw new Error(`Bougie OHLC invalide à l'index ${index}.`);
     }
     if (candle.isOpen === true) throw new Error("Retirez la dernière bougie encore ouverte.");
+    if (candle.spreadPrice !== undefined && (!Number.isFinite(candle.spreadPrice) || candle.spreadPrice < 0)) {
+      throw new Error("Spread historique invalide à l'index " + index + ".");
+    }
     const rawTime = candle.timestamp ?? candle.time ?? candle.datetime;
     if (rawTime !== undefined) {
       const time = parseTime(rawTime);
@@ -94,7 +97,8 @@ export function runSignalBacktest(inputCandles, inputSignals, overrides = {}) {
     const direction = signal.direction === "BUY" ? 1 : -1;
     const entryIndex = i + 1;
     const entryBar = candles[entryIndex];
-    const entry = entryBar.open + direction * (options.spread / 2 + options.slippage);
+    const entrySpreadPrice = Number.isFinite(entryBar.spreadPrice) ? entryBar.spreadPrice : options.spread;
+    const entry = entryBar.open + direction * (entrySpreadPrice / 2 + options.slippage);
     const riskCash = capital * options.riskPerTrade / 100;
     const stopDistance = signal.stopDistance ?? options.stopDistance;
     const targetDistance = signal.targetDistance ?? options.targetDistance;
@@ -126,7 +130,9 @@ export function runSignalBacktest(inputCandles, inputSignals, overrides = {}) {
       }
     }
 
-    const exit = rawExit - direction * (options.spread / 2 + options.slippage);
+    const exitBar = candles[exitIndex];
+    const exitSpreadPrice = Number.isFinite(exitBar.spreadPrice) ? exitBar.spreadPrice : options.spread;
+    const exit = rawExit - direction * (exitSpreadPrice / 2 + options.slippage);
     const grossPnl = (exit - entry) * direction * units;
     const commission = options.commissionPerUnit * units;
     const netPnl = grossPnl - commission;
@@ -136,7 +142,10 @@ export function runSignalBacktest(inputCandles, inputSignals, overrides = {}) {
     trades.push({
       signalIndex: i, entryIndex, exitIndex, direction: signal.direction,
       indicator: signal.indicator ?? null, entry: Number(entry.toFixed(8)), exit: Number(exit.toFixed(8)),
-      stopDistance, targetDistance, units: Number(units.toFixed(8)), grossPnl: Number(grossPnl.toFixed(4)),
+      stopDistance, targetDistance, units: Number(units.toFixed(8)),
+      entrySpreadPrice: Number(entrySpreadPrice.toFixed(8)),
+      exitSpreadPrice: Number(exitSpreadPrice.toFixed(8)),
+      grossPnl: Number(grossPnl.toFixed(4)),
       costs: Number((grossPnl - netPnl).toFixed(4)), netPnl: Number(netPnl.toFixed(4)),
       outcome: netPnl > 0 ? "WIN" : "LOSS", exitReason
     });
@@ -163,7 +172,7 @@ export function runSignalBacktest(inputCandles, inputSignals, overrides = {}) {
     assumptions: {
       signalTiming: "Signal à la clôture de la bougie indexée, entrée à l'ouverture suivante.",
       sameBarStopAndTarget: options.sameBarPolicy,
-      costs: "Spread et slippage appliqués à l'entrée et à la sortie; commission par unité aller-retour.",
+      costs: "Spread de chaque bougie d'entrée/sortie lorsqu'il est fourni; sinon spread fixe explicite. Slippage par côté et commission aller-retour par unité.",
       intrabar: "OHLC ne révèle pas l'ordre exact des prix dans une bougie."
     },
     history: trades
