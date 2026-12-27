@@ -3,6 +3,20 @@ import { runSignalBacktest, compareSignalSets } from "../signal-backtest.mjs";
 
 const FRAME_MS = Object.freeze({ M1: 60_000, M5: 300_000, M15: 900_000 });
 
+
+function assertExplicitCostModel(options = {}) {
+  const required = ["spread", "slippage", "commissionPerUnit"];
+  const missing = required.filter(key => !Object.prototype.hasOwnProperty.call(options, key));
+  if (missing.length) {
+    throw new Error("Backtest recherche refusé : coûts broker explicites requis (" + missing.join(", ") + "). Ne pas utiliser les coûts par défaut à zéro.");
+  }
+  for (const key of required) {
+    if (!Number.isFinite(options[key]) || options[key] < 0) {
+      throw new Error("Coût broker invalide : " + key + ".");
+    }
+  }
+}
+
 function assertChronological(candles, timeframe) {
   if (!Array.isArray(candles)) throw new Error("Historique " + timeframe + " manquant.");
   let previous = -Infinity;
@@ -126,6 +140,7 @@ export function buildChallengerSignals({
 
 /** Run a price-unit research backtest; caller must supply broker-specific costs. */
 export function runChallengerResearch(input, backtestOptions = {}) {
+  assertExplicitCostModel(backtestOptions);
   const generated = buildChallengerSignals(input);
   const result = runSignalBacktest(input.m1, generated.signals, backtestOptions);
   return {
@@ -144,6 +159,7 @@ export function runChallengerResearch(input, backtestOptions = {}) {
 
 /** Compare a precomputed champion signal set with the challenger on same bars/costs. */
 export function compareChampionToChallenger(input, championSignals, backtestOptions = {}) {
+  assertExplicitCostModel(backtestOptions);
   if (!Array.isArray(championSignals)) throw new Error("Fournissez les signaux du moteur champion.");
   const generated = buildChallengerSignals(input);
   return compareSignalSets(input.m1, [
@@ -168,6 +184,7 @@ export function runWalkForwardComparison({
   rewardRisk = 1.5,
   backtestOptions = {}
 } = {}) {
+  assertExplicitCostModel(backtestOptions);
   if (!Array.isArray(championSignals)) {
     throw new Error("Fournissez les signaux historiques du moteur champion.");
   }
