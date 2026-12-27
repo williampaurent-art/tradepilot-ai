@@ -119,7 +119,7 @@ export function buildStandaloneIndicatorCandidates(candles, options = {}) {
     throw new Error("Paramètres de risque invalides.");
   }
   const closes = candles.map(c => c.close);
-  const ema9 = buildEmaSeries(closes, 9), ema20 = buildEmaSeries(closes, 20);
+  const ema9 = buildEmaSeries(closes, 9), ema20 = buildEmaSeries(closes, 20), ema21 = buildEmaSeries(closes, 21);
   const rsi = buildRsi14Series(closes), atr = buildAtr14Series(candles);
   const sets = {
     "EMA9/21 + RSI14 crossback": [],
@@ -137,10 +137,10 @@ export function buildStandaloneIndicatorCandidates(candles, options = {}) {
   for (let i = 29; i < candles.length - 1; i++) {
     const volatility = atr[i];
     if (!Number.isFinite(volatility) || volatility <= 0) continue;
-    if ([ema9[i], ema9[i - 1], rsi[i], rsi[i - 1]].every(Number.isFinite)) {
-      if (candles[i - 1].close <= ema9[i - 1] && candles[i].close > ema9[i] && rsi[i] > 50 && rsi[i - 1] <= 50) {
+    if ([ema9[i], ema9[i - 1], ema21[i], rsi[i], rsi[i - 1]].every(Number.isFinite)) {
+      if (ema9[i] > ema21[i] && candles[i - 1].close <= ema9[i - 1] && candles[i].close > ema9[i] && rsi[i] > 50 && rsi[i - 1] <= 50) {
         sets["EMA9/21 + RSI14 crossback"].push(signal(i, "BUY", volatility, "EMA9/21 + RSI14 crossback", stopAtrMultiple, rewardRisk));
-      } else if (candles[i - 1].close >= ema9[i - 1] && candles[i].close < ema9[i] && rsi[i] < 50 && rsi[i - 1] >= 50) {
+      } else if (ema9[i] < ema21[i] && candles[i - 1].close >= ema9[i - 1] && candles[i].close < ema9[i] && rsi[i] < 50 && rsi[i - 1] >= 50) {
         sets["EMA9/21 + RSI14 crossback"].push(signal(i, "SELL", volatility, "EMA9/21 + RSI14 crossback", stopAtrMultiple, rewardRisk));
       }
     }
