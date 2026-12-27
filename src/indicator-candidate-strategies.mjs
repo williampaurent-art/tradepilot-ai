@@ -194,3 +194,154 @@ export function buildStructureIndicatorCandidates(candles, options = {}) {
     { name: "FVG First Retest", signals: fvgRetests }
   ];
 }
+
+
+/**
+ * Confirmed swing-structure breaks. Breaks are evaluated on the close, and
+ * the pivot being broken must already have three right-side bars confirmed.
+ * A direction change relative to the previous confirmed break is labelled CHoCH.
+ */
+export function buildStructureBreakCandidates(candles, options = {}) {
+  assertBars(candles);
+  const strength = 3;
+  const maxAge = options.maxSwingAge ?? 200;
+  const stopAtrMultiple = options.stopAtrMultiple ?? 1.2;
+  const rewardRisk = options.rewardRisk ?? 1.5;
+  if (!Number.isInteger(maxAge) || maxAge < 10 ||
+      ![stopAtrMultiple, rewardRisk].every(Number.isFinite) ||
+      stopAtrMultiple <= 0 || rewardRisk <= 0) throw new Error("Paramètres BOS/CHoCH invalides.");
+  const signals = [];
+  let previousBreakDirection = null;
+  let lastBrokenHigh = -1, lastBrokenLow = -1;
+  for (let i = 30; i < candles.length - 1; i++) {
+    const atr = calculateBacktestAtr14(candles.slice(0, i + 1));
+    if (!Number.isFinite(atr) || atr <= 0) continue;
+    const latestPivot = side => {
+      const earliest = Math.max(strength, i - strength - maxAge);
+      for (let p = i - strength; p >= earliest; p--) {
+        let valid = true;
+        for (let k = p - strength; k <= p + strength; k++) {
+          if (k === p) continue;
+          if (side === "high" ? candles[k].high >= candles[p].high : candles[k].low <= candles[p].low) {
+            valid = false; break;
+          }
+        }
+        if (valid) return { index: p, value: side === "high" ? candles[p].high : candles[p].low };
+      }
+      return null;
+    };
+    const high = latestPivot("high"), low = latestPivot("low");
+    const bar = candles[i];
+    let direction = null;
+    if (high && high.index > lastBrokenHigh && bar.close > high.value) {
+      direction = "BUY"; lastBrokenHigh = high.index;
+    } else if (low && low.index > lastBrokenLow && bar.close < low.value) {
+      direction = "SELL"; lastBrokenLow = low.index;
+    }
+    if (!direction) continue;
+    const label = previousBreakDirection && previousBreakDirection !== direction ? "CHoCH" : "BOS";
+    signals.push(signal(i, direction, atr, label + " confirmed swing break", stopAtrMultiple, rewardRisk));
+    previousBreakDirection = direction;
+  }
+  return [{ name: "BOS / CHoCH confirmed swing break", signals }];
+}
+
+/**
+ * Equal-high / equal-low liquidity pools are context, not directional entries.
+ * Each record only uses pivots confirmed by the current candle close.
+ */
+export function buildEqualLiquidityContext(candles, options = {}) {
+  assertBars(candles);
+  const strength = 3;
+  const toleranceAtr = options.toleranceAtr ?? 0.1;
+  const maxAge = options.maxSwingAge ?? 200;
+  if (![toleranceAtr].every(Number.isFinite) || toleranceAtr <= 0 ||
+      !Number.isInteger(maxAge) || maxAge < 10) throw new Error("Paramètres Equal High/Low invalides.");
+  const output = [];
+  for (let i = 30; i < candles.length; i++) {
+    const atr = calculateBacktestAtr14(candles.slice(0, i + 1));
+    if (!Number.isFinite(atr) || atr <= 0) continue;
+    const highs = [], lows = [];
+    const earliest = Math.max(strength, i - strength - maxAge);
+    for (let p = earliest; p <= i - strength; p++) {
+      let highOk = true, lowOk = true;
+      for (let k = p - strength; k <= p + strength; k++) {
+        if (k === p) continue;
+        if (candles[k].high >= candles[p].high) highOk = false;
+        if (candles[k].low <= candles[p].low) lowOk = false;
+      }
+      if (highOk) highs.push({ index: p, value: candles[p].high });
+      if (lowOk) lows.push({ index: p, value: candles[p].low });
+    }
+    const pool = pivots => {
+      for (let a = pivots.length - 1; a >= 0; a--) {
+        for (let b = a - 1; b >= 0; b--) {
+          if (Math.abs(pivots[a].value - pivots[b].value) <= atr * toleranceAtr) {
+            return {
+              level: Number(((pivots[a].value + pivots[b].value) / 2).toFixed(8)),
+              pivotIndices: [pivots[b].index, pivots[a].index],
+              age: i - pivots[a].index
+            };
+          }
+        }
+      }
+      return null;
+    };
+    output.push({
+      index: i,
+      equalHighs: pool(highs),
+      equalLows: pool(lows),
+      tolerance: Number((atr * toleranceAtr).toFixed(8))
+    });
+  }
+  return output;
+}
+
+/**
+ * ADX/DI regime context using Wilder smoothing. This is a filter series only;
+ * it deliberately does not create BUY/SELL signals by itself.
+ */
+export function buildAdxRegimeContext(candles, options = {}) {
+  assertBars(candles);
+  const period = options.period ?? 14;
+  const threshold = options.trendThreshold ?? 20;
+  if (!Number.isInteger(period) || period < 2 || !Number.isFinite(threshold) || threshold <= 0) {
+    throw new Error("Paramètres ADX invalides.");
+  }
+  const output = [];
+  let trSum = 0, plusSum = 0, minusSum = 0, adx = null;
+  const dxValues = [];
+  for (let i = 1; i < candles.length; i++) {
+    const current = candles[i], previous = candles[i - 1];
+    const up = current.high - previous.high;
+    const down = previous.low - current.low;
+    const plusDm = up > down && up > 0 ? up : 0;
+    const minusDm = down > up && down > 0 ? down : 0;
+    const tr = Math.max(current.high - current.low,
+      Math.abs(current.high - previous.close), Math.abs(current.low - previous.close));
+    if (i <= period) {
+      trSum += tr; plusSum += plusDm; minusSum += minusDm;
+    } else {
+      trSum = trSum - trSum / period + tr;
+      plusSum = plusSum - plusSum / period + plusDm;
+      minusSum = minusSum - minusSum / period + minusDm;
+    }
+    if (i < period) continue;
+    const plusDi = trSum ? 100 * plusSum / trSum : 0;
+    const minusDi = trSum ? 100 * minusSum / trSum : 0;
+    const dx = plusDi + minusDi ? 100 * Math.abs(plusDi - minusDi) / (plusDi + minusDi) : 0;
+    if (adx === null) {
+      dxValues.push(dx);
+      if (dxValues.length === period) adx = dxValues.reduce((a, b) => a + b, 0) / period;
+    } else {
+      adx = ((adx * (period - 1)) + dx) / period;
+    }
+    if (adx !== null) output.push({
+      index: i, adx: Number(adx.toFixed(5)),
+      plusDi: Number(plusDi.toFixed(5)), minusDi: Number(minusDi.toFixed(5)),
+      regime: adx >= threshold ? "TREND" : "RANGE",
+      directionalBias: plusDi > minusDi ? "BULLISH" : minusDi > plusDi ? "BEARISH" : "NEUTRAL"
+    });
+  }
+  return output;
+}
