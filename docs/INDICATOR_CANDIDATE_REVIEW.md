@@ -162,3 +162,16 @@ Important limitations:
 - Do not select a champion from synthetic results or tune thresholds on the eventual untouched test window.
 
 Current status: combination builders and deterministic tests are committed on the research branch. No real historical profitability backtest has been run. The AlgoSpecial XAUUSD feed remains provisional until broker-time offset and spread units are validated; the currently audited BTCUSD feed remains unsuitable for cost-aware scalping.
+
+
+## Purged walk-forward comparison implementation — 2026-12-27
+
+compareSignalSetsWalkForward now evaluates precomputed causal candidate sets in chronological test windows:
+- Requires explicit spread, slippage and commission fields; omitted costs are rejected even if the general backtester has zero defaults.
+- Uses a historical warm-up prefix before the first test fold.
+- Restricts signal-generation events to each fold's test window.
+- Keeps an additional maxHoldBars of price data after each signal window so late trades are not forcibly liquidated at the fold boundary.
+- Purges that exit horizon before the next test window, preventing positions from crossing folds.
+- Discards an incomplete final fold and reports each fold separately; it does not automatically optimize parameters or declare a winner.
+
+The new deterministic tests validate fold boundaries, cost consistency and the zero-cost guard. These are protocol/regression tests on synthetic candles, not a market backtest.
