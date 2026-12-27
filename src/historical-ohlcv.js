@@ -127,6 +127,78 @@ export function resampleOHLCV(candles, minutes) {
 
 
 
+
+/**
+ * Parses AlgoSpecial OHLC JSON. Provider timestamps are broker-server wall
+ * time, not UTC; callers must supply the verified UTC offset for this slice.
+ * Never infer a timezone or silently apply the device/runtime local timezone.
+ */
+export function parseAlgoSpecialOHLCJSON(payload, options = {}) {
+  const offset = options.serverTimeOffsetMinutes;
+  if (!Number.isInteger(offset) || Math.abs(offset) > 14 * 60) {
+    throw new Error("Fuseau AlgoSpecial non vérifié : fournissez serverTimeOffsetMinutes.");
+  }
+  const rows = Array.isArray(payload) ? payload : payload?.data;
+  if (!Array.isArray(rows) || rows.length < 3) {
+    throw new Error("Réponse AlgoSpecial invalide ou insuffisante.");
+  }
+  const candles = [];
+  let previousTimestamp = -Infinity;
+  let missingMinutes = 0;
+  let invalidRows = 0;
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i];
+    const raw = String(row?.Timestamp ?? row?.timestamp ?? "");
+    const match = /^(\\d{4})[.-](\\d{2})[.-](\\d{2})[ T](\\d{2}):(\\d{2}):(\\d{2})$/.exec(raw);
+    if (!match) throw new Error(`Horodatage AlgoSpecial invalide à la ligne ${i + 1}.`);
+    const [, y, mo, d, h, mi, sec] = match;
+    const wallTime = Date.UTC(Number(y), Number(mo) - 1, Number(d), Number(h), Number(mi), Number(sec));
+    const check = new Date(wallTime);
+    if (check.getUTCFullYear() !== Number(y) || check.getUTCMonth() !== Number(mo) - 1 ||
+        check.getUTCDate() !== Number(d) || check.getUTCHours() !== Number(h) ||
+        check.getUTCMinutes() !== Number(mi) || Number(sec) !== 0) {
+      throw new Error(`Date AlgoSpecial invalide ou non alignée à la minute à la ligne ${i + 1}.`);
+    }
+    const timestamp = wallTime - offset * 60000;
+    if (timestamp <= previousTimestamp) {
+      throw new Error(`Données AlgoSpecial non chronologiques ou doublon à la ligne ${i + 1}.`);
+    }
+    if (previousTimestamp > -Infinity) {
+      const delta = timestamp - previousTimestamp;
+      if (delta % 60000 !== 0) throw new Error("Pas temporel AlgoSpecial non multiple d'une minute.");
+      missingMinutes += Math.max(0, delta / 60000 - 1);
+    }
+    previousTimestamp = timestamp;
+    const open = Number(row.Open ?? row.open);
+    const high = Number(row.High ?? row.high);
+    const low = Number(row.Low ?? row.low);
+    const close = Number(row.Close ?? row.close);
+    const tickVolume = Number(row.TickVolume ?? row.tick_volume ?? 0);
+    const spreadPoints = Number(row.Spread ?? row.spread ?? 0);
+    if (![open, high, low, close, tickVolume, spreadPoints].every(finite) ||
+        high < Math.max(open, close) || low > Math.min(open, close) ||
+        high < low || tickVolume < 0 || spreadPoints < 0) {
+      invalidRows++;
+      continue;
+    }
+    candles.push({ timestamp, open, high, low, close, volume: tickVolume, spreadPoints,
+      serverTimestamp: raw });
+  }
+  if (candles.length < 3) throw new Error("Moins de trois bougies AlgoSpecial valides.");
+  return {
+    candles,
+    quality: {
+      rowsRead: rows.length, validRows: candles.length, invalidRows,
+      missingMinutes, firstTimestamp: candles[0].timestamp,
+      lastTimestamp: candles[candles.length - 1].timestamp,
+      hasVolume: candles.some(x => x.volume > 0),
+      hasSpread: candles.some(x => x.spreadPoints > 0),
+      serverTimeOffsetMinutes: offset,
+      source: "algospecial-ohlc-api"
+    }
+  };
+}
+
 /**
  * Parses Kraken's headerless OHLCVT archive rows:
  * timestamp,open,high,low,close,volume,trades.
