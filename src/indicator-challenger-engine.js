@@ -24,13 +24,20 @@ function trueRange(current, previousClose) {
     Math.abs(current.low - previousClose));
 }
 
-function calculateAtr(candles, period = 14) {
-  if (candles.length < period + 1) return null;
+// Wilder ATR: seed with the first period's mean true range, then use
+// the recursive Wilder smoothing. This avoids the rolling-SMA approximation.
+export function calculateAtr(candles, period = 14) {
+  if (!Array.isArray(candles) || !Number.isInteger(period) || period < 1 || candles.length < period + 1) return null;
   const ranges = [];
-  for (let i = candles.length - period; i < candles.length; i++) {
-    ranges.push(trueRange(candles[i], candles[i - 1].close));
+  for (let i = 1; i < candles.length; i++) {
+    const value = trueRange(candles[i], candles[i - 1].close);
+    if (!finite(value)) return null;
+    ranges.push(value);
   }
-  return ranges.every(finite) ? ranges.reduce((a, b) => a + b, 0) / ranges.length : null;
+  if (ranges.length < period) return null;
+  let atr = ranges.slice(0, period).reduce((a, b) => a + b, 0) / period;
+  for (let i = period; i < ranges.length; i++) atr = ((atr * (period - 1)) + ranges[i]) / period;
+  return atr;
 }
 
 function completedCandles(frame) {
@@ -46,20 +53,36 @@ function completedCandles(frame) {
   return candles;
 }
 
-function detectRollingSweep(candles, atr, lookback = 20) {
-  if (candles.length < lookback + 1 || !finite(atr) || atr <= 0) return null;
+function latestConfirmedPivot(candles, side, strength = 3, maxAge = 200) {
+  const currentIndex = candles.length - 1;
+  const latestPivotIndex = currentIndex - strength - 1;
+  const earliest = Math.max(strength, latestPivotIndex - maxAge + 1);
+  for (let i = latestPivotIndex; i >= earliest; i--) {
+    const value = side === "high" ? candles[i].high : candles[i].low;
+    let pivot = true;
+    for (let j = i - strength; j <= i + strength; j++) {
+      if (j === i) continue;
+      const other = side === "high" ? candles[j].high : candles[j].low;
+      if (side === "high" ? other >= value : other <= value) { pivot = false; break; }
+    }
+    if (pivot) return { index: i, value };
+  }
+  return null;
+}
+
+function detectConfirmedSwingSweep(candles, atr, strength = 3, maxAge = 200) {
+  if (candles.length < strength * 2 + 3 || !finite(atr) || atr <= 0) return null;
   const current = candles[candles.length - 1];
-  const prior = candles.slice(-(lookback + 1), -1);
-  const priorHigh = Math.max(...prior.map(c => c.high));
-  const priorLow = Math.min(...prior.map(c => c.low));
+  const swingHigh = latestConfirmedPivot(candles, "high", strength, maxAge);
+  const swingLow = latestConfirmedPivot(candles, "low", strength, maxAge);
   const minimumPenetration = atr * 0.1;
-  const sweptLow = priorLow - current.low >= minimumPenetration && current.close > priorLow;
-  const sweptHigh = current.high - priorHigh >= minimumPenetration && current.close < priorHigh;
+  const sweptLow = swingLow && swingLow.value - current.low >= minimumPenetration && current.close > swingLow.value;
+  const sweptHigh = swingHigh && current.high - swingHigh.value >= minimumPenetration && current.close < swingHigh.value;
   if (sweptLow && !sweptHigh) {
-    return { direction: "BUY", level: round(priorLow), penetration: round(priorLow - current.low), type: "LOW_SWEEP" };
+    return { direction: "BUY", level: round(swingLow.value), penetration: round(swingLow.value - current.low), pivotIndex: swingLow.index, type: "CONFIRMED_SWING_LOW_SWEEP" };
   }
   if (sweptHigh && !sweptLow) {
-    return { direction: "SELL", level: round(priorHigh), penetration: round(current.high - priorHigh), type: "HIGH_SWEEP" };
+    return { direction: "SELL", level: round(swingHigh.value), penetration: round(current.high - swingHigh.value), pivotIndex: swingHigh.index, type: "CONFIRMED_SWING_HIGH_SWEEP" };
   }
   return null;
 }
@@ -120,7 +143,7 @@ export function buildIndicatorChallenger({ results = [], instrument = "XAUUSD" }
     }
     const suppliedAtr = Number(frame.analysis?.indicators?.atr14);
     const atr = finite(suppliedAtr) && suppliedAtr > 0 ? suppliedAtr : calculateAtr(candles);
-    const sweep = detectRollingSweep(candles, atr);
+    const sweep = detectConfirmedSwingSweep(candles, atr);
     const fvgRetest = detectFirstFvgRetest(candles);
     const components = [sweep, fvgRetest].filter(Boolean);
     const signedScore = components.reduce((sum, item) => sum + (item.direction === "BUY" ? 1 : -1), 0);
