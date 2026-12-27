@@ -25,6 +25,28 @@ test("rejects duplicate or out-of-order timestamps", () => {
   assert.throws(() => parseOHLCVCSV(csv), /non chronologiques ou doublon/);
 });
 
+test("rejects duplicate timestamps even when the duplicate OHLC row is malformed", () => {
+  const csv = [
+    "timestamp,open,high,low,close",
+    "1704067200,100,101,99,100",
+    "1704067260,100,101,99,100",
+    "1704067260,100,98,99,100",
+    "1704067320,100,101,99,100"
+  ].join("\n");
+  assert.throws(() => parseOHLCVCSV(csv), /non chronologiques ou doublon/);
+});
+
+test("rejects out-of-order timestamps even when the out-of-order OHLC row is malformed", () => {
+  const csv = [
+    "timestamp,open,high,low,close",
+    "1704067200,100,101,99,100",
+    "1704067320,100,101,99,100",
+    "1704067260,100,98,99,100",
+    "1704067380,100,101,99,100"
+  ].join("\n");
+  assert.throws(() => parseOHLCVCSV(csv), /non chronologiques ou doublon/);
+});
+
 test("rejects malformed OHLC candles and counts invalid rows", () => {
   const csv = [
     "datetime_utc,open,high,low,close",
