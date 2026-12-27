@@ -193,3 +193,10 @@ Sources reviewed 2026-12-27:
 - https://www.algospecial.com/data-api/xauusd/
 - https://www.algospecial.com/data-api/rate-limits/
 - https://www.algospecial.com/data-api/csv-json/
+
+
+## Candidate engine audit — 2026-12-27
+
+A code-path audit found that the earlier standalone candidate builders recalculated ATR/EMA/RSI from the full historical prefix at every bar. This made longer M1 samples impractical. The research branch now precomputes Wilder ATR(14), EMA(9/20/21) and RSI(14) series once, then evaluates the standalone baselines in a linear pass (with bounded 20-bar Bollinger windows). The EMA9/21 + RSI crossback also now enforces EMA9 above EMA21 for BUY and below EMA21 for SELL; the prior EMA21 calculation was not being used in the directional condition.
+
+A 20,000-bar regression test was added to guard the long-history standalone path. This is a runtime/logic test, not a profitability test. Structure/liquidity modules still have bounded pivot scans and need separate profiling before claiming the entire combined candidate suite scales to the full 717k-bar provider history.
