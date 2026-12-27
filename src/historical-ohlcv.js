@@ -125,6 +125,71 @@ export function resampleOHLCV(candles, minutes) {
 }
 
 
+
+/**
+ * Parses Kraken's headerless OHLCVT archive rows:
+ * timestamp,open,high,low,close,volume,trades.
+ * Kraken timestamps are Unix seconds and intervals without trades are omitted.
+ * Missing intervals are reported, never synthesized.
+ */
+export function parseKrakenOHLCVTCSV(csv) {
+  if (typeof csv !== "string" || !csv.trim()) {
+    throw new Error("Archive Kraken OHLCVT vide.");
+  }
+  const lines = csv.replace(/^\\uFEFF/, "").trim().split(/\\r?\\n/);
+  const candles = [];
+  let previousTimestamp = -Infinity;
+  let missingMinutes = 0;
+  let invalidRows = 0;
+  for (let line = 0; line < lines.length; line++) {
+    if (!lines[line].trim()) continue;
+    const cells = lines[line].split(",").map(x => x.trim());
+    if (cells.length !== 7) {
+      invalidRows++;
+      continue;
+    }
+    const seconds = Number(cells[0]);
+    const timestamp = seconds * 1000;
+    if (!finite(seconds) || !Number.isInteger(seconds) || timestamp % 60000 !== 0) {
+      throw new Error(`Horodatage Kraken invalide ou non aligné à la ligne ${line + 1}.`);
+    }
+    if (timestamp <= previousTimestamp) {
+      throw new Error(`Archive Kraken non chronologique ou doublon à la ligne ${line + 1}.`);
+    }
+    if (previousTimestamp > -Infinity) {
+      const delta = timestamp - previousTimestamp;
+      if (delta % 60000 !== 0) {
+        throw new Error(`Pas temporel Kraken non multiple d'une minute à la ligne ${line + 1}.`);
+      }
+      missingMinutes += Math.max(0, delta / 60000 - 1);
+    }
+    previousTimestamp = timestamp;
+    const [open, high, low, close, volume, trades] = cells.slice(1).map(Number);
+    if (![open, high, low, close, volume, trades].every(finite) ||
+        high < Math.max(open, close) || low > Math.min(open, close) ||
+        high < low || volume < 0 || trades < 0 || !Number.isInteger(trades)) {
+      invalidRows++;
+      continue;
+    }
+    candles.push({ timestamp, open, high, low, close, volume, trades });
+  }
+  if (candles.length < 3) throw new Error("Moins de trois bougies Kraken valides dans le CSV.");
+  return {
+    candles,
+    quality: {
+      rowsRead: lines.length,
+      validRows: candles.length,
+      invalidRows,
+      missingMinutes,
+      firstTimestamp: candles[0].timestamp,
+      lastTimestamp: candles[candles.length - 1].timestamp,
+      hasVolume: true,
+      hasTradeCount: true,
+      source: "kraken-spot-ohlcvt"
+    }
+  };
+}
+
 /**
  * Parses the Bitstamp provenance sidecar. Its interval convention is
  * [start_timestamp, end_timestamp), with Unix timestamps in seconds.
