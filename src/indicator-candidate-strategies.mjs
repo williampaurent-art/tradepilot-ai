@@ -43,6 +43,56 @@ function signal(index, direction, atr, name, stopAtrMultiple, rewardRisk) {
   };
 }
 
+
+function buildEmaSeries(values, period) {
+  const output = Array(values.length).fill(null);
+  if (values.length < period) return output;
+  let value = values.slice(0, period).reduce((a, b) => a + b, 0) / period;
+  output[period - 1] = value;
+  const alpha = 2 / (period + 1);
+  for (let i = period; i < values.length; i++) {
+    value = alpha * values[i] + (1 - alpha) * value;
+    output[i] = value;
+  }
+  return output;
+}
+function buildRsi14Series(values) {
+  const output = Array(values.length).fill(null);
+  if (values.length < 15) return output;
+  let gains = 0, losses = 0;
+  for (let i = 1; i <= 14; i++) {
+    const delta = values[i] - values[i - 1];
+    gains += Math.max(0, delta); losses += Math.max(0, -delta);
+  }
+  let avgGain = gains / 14, avgLoss = losses / 14;
+  output[14] = avgLoss === 0 ? 100 : 100 - 100 / (1 + avgGain / avgLoss);
+  for (let i = 15; i < values.length; i++) {
+    const delta = values[i] - values[i - 1];
+    avgGain = (avgGain * 13 + Math.max(0, delta)) / 14;
+    avgLoss = (avgLoss * 13 + Math.max(0, -delta)) / 14;
+    output[i] = avgLoss === 0 ? 100 : 100 - 100 / (1 + avgGain / avgLoss);
+  }
+  return output;
+}
+function buildAtr14Series(candles) {
+  const output = Array(candles.length).fill(null);
+  if (candles.length < 15) return output;
+  let seed = 0;
+  for (let i = 1; i <= 14; i++) {
+    const pc = candles[i - 1].close;
+    seed += Math.max(candles[i].high - candles[i].low,
+      Math.abs(candles[i].high - pc), Math.abs(candles[i].low - pc));
+  }
+  let value = seed / 14; output[14] = value;
+  for (let i = 15; i < candles.length; i++) {
+    const pc = candles[i - 1].close;
+    const tr = Math.max(candles[i].high - candles[i].low,
+      Math.abs(candles[i].high - pc), Math.abs(candles[i].low - pc));
+    value = (value * 13 + tr) / 14; output[i] = value;
+  }
+  return output;
+}
+
 function assertBars(candles) {
   if (!Array.isArray(candles) || candles.length < 30) throw new Error("Au moins 30 bougies clôturées sont nécessaires.");
   let previous = -Infinity;
@@ -60,6 +110,7 @@ function assertBars(candles) {
  * runSignalBacktest enters at the next bar open. No candidate uses future candles.
  * These are research definitions, not claims that the published indicator is profitable.
  */
+
 export function buildStandaloneIndicatorCandidates(candles, options = {}) {
   assertBars(candles);
   const stopAtrMultiple = options.stopAtrMultiple ?? 1.2;
@@ -67,69 +118,58 @@ export function buildStandaloneIndicatorCandidates(candles, options = {}) {
   if (![stopAtrMultiple, rewardRisk].every(Number.isFinite) || stopAtrMultiple <= 0 || rewardRisk <= 0) {
     throw new Error("Paramètres de risque invalides.");
   }
+  const closes = candles.map(c => c.close);
+  const ema9 = buildEmaSeries(closes, 9), ema20 = buildEmaSeries(closes, 20);
+  const rsi = buildRsi14Series(closes), atr = buildAtr14Series(candles);
   const sets = {
     "EMA9/21 + RSI14 crossback": [],
     "ATR Channel Flip EMA20": [],
     "Bollinger/Keltner Squeeze Release": []
   };
+  const bandsAt = index => {
+    if (index < 19) return null;
+    const window = closes.slice(index - 19, index + 1);
+    const mean = window.reduce((a, b) => a + b, 0) / 20;
+    const variance = window.reduce((sum, value) => sum + (value - mean) ** 2, 0) / 20;
+    const sd = Math.sqrt(variance);
+    return { upper: mean + 2 * sd, lower: mean - 2 * sd };
+  };
   for (let i = 29; i < candles.length - 1; i++) {
-    const history = candles.slice(0, i + 1);
-    const closes = history.map(c => c.close);
-    const atr = calculateBacktestAtr14(history);
-    if (!Number.isFinite(atr) || atr <= 0) continue;
-    const previous = candles.slice(0, i);
-    const previousCloses = previous.map(c => c.close);
-    const ema9 = ema(closes, 9), ema21 = ema(closes, 21);
-    const prevEma9 = ema(previousCloses, 9);
-    const rsi = rsi14(closes), prevRsi = rsi14(previousCloses);
-
-    if (Number.isFinite(ema9) && Number.isFinite(ema21) && Number.isFinite(prevEma9) &&
-        Number.isFinite(rsi) && Number.isFinite(prevRsi)) {
-      if (candles[i - 1].close <= prevEma9 && candles[i].close > ema9 && rsi > 50 && prevRsi <= 50) {
-        sets["EMA9/21 + RSI14 crossback"].push(signal(i, "BUY", atr, "EMA9/21 + RSI14 crossback", stopAtrMultiple, rewardRisk));
-      } else if (candles[i - 1].close >= prevEma9 && candles[i].close < ema9 && rsi < 50 && prevRsi >= 50) {
-        sets["EMA9/21 + RSI14 crossback"].push(signal(i, "SELL", atr, "EMA9/21 + RSI14 crossback", stopAtrMultiple, rewardRisk));
+    const volatility = atr[i];
+    if (!Number.isFinite(volatility) || volatility <= 0) continue;
+    if ([ema9[i], ema9[i - 1], rsi[i], rsi[i - 1]].every(Number.isFinite)) {
+      if (candles[i - 1].close <= ema9[i - 1] && candles[i].close > ema9[i] && rsi[i] > 50 && rsi[i - 1] <= 50) {
+        sets["EMA9/21 + RSI14 crossback"].push(signal(i, "BUY", volatility, "EMA9/21 + RSI14 crossback", stopAtrMultiple, rewardRisk));
+      } else if (candles[i - 1].close >= ema9[i - 1] && candles[i].close < ema9[i] && rsi[i] < 50 && rsi[i - 1] >= 50) {
+        sets["EMA9/21 + RSI14 crossback"].push(signal(i, "SELL", volatility, "EMA9/21 + RSI14 crossback", stopAtrMultiple, rewardRisk));
       }
     }
-
-    const center = ema(closes, 20);
-    const prevCenter = ema(previousCloses, 20);
-    if (Number.isFinite(center) && Number.isFinite(prevCenter)) {
-      const upper = center + 1.5 * atr, lower = center - 1.5 * atr;
-      const prevAtr = calculateBacktestAtr14(previous);
-      if (Number.isFinite(prevAtr) && prevAtr > 0) {
-        const prevUpper = prevCenter + 1.5 * prevAtr, prevLower = prevCenter - 1.5 * prevAtr;
-        if (candles[i - 1].close <= prevUpper && candles[i].close > upper) {
-          sets["ATR Channel Flip EMA20"].push(signal(i, "BUY", atr, "ATR Channel Flip EMA20", stopAtrMultiple, rewardRisk));
-        } else if (candles[i - 1].close >= prevLower && candles[i].close < lower) {
-          sets["ATR Channel Flip EMA20"].push(signal(i, "SELL", atr, "ATR Channel Flip EMA20", stopAtrMultiple, rewardRisk));
-        }
+    if (Number.isFinite(ema20[i]) && Number.isFinite(ema20[i - 1]) &&
+        Number.isFinite(atr[i - 1]) && atr[i - 1] > 0) {
+      const upper = ema20[i] + 1.5 * volatility, lower = ema20[i] - 1.5 * volatility;
+      const prevUpper = ema20[i - 1] + 1.5 * atr[i - 1], prevLower = ema20[i - 1] - 1.5 * atr[i - 1];
+      if (candles[i - 1].close <= prevUpper && candles[i].close > upper) {
+        sets["ATR Channel Flip EMA20"].push(signal(i, "BUY", volatility, "ATR Channel Flip EMA20", stopAtrMultiple, rewardRisk));
+      } else if (candles[i - 1].close >= prevLower && candles[i].close < lower) {
+        sets["ATR Channel Flip EMA20"].push(signal(i, "SELL", volatility, "ATR Channel Flip EMA20", stopAtrMultiple, rewardRisk));
       }
     }
-
-    const bb = bands(closes, 20, 2), prevBb = bands(previousCloses, 20, 2);
-    const kcUpper = center + 1.5 * atr, kcLower = center - 1.5 * atr;
-    const prevCenter20 = prevCenter;
-    const prevAtr14 = calculateBacktestAtr14(previous);
-    if (bb && prevBb && Number.isFinite(prevCenter20) && Number.isFinite(prevAtr14) && prevAtr14 > 0) {
-      const wasSqueezed = prevBb.upper < prevCenter20 + 1.5 * prevAtr14 &&
-        prevBb.lower > prevCenter20 - 1.5 * prevAtr14;
-      const released = !(bb.upper < kcUpper && bb.lower > kcLower);
+    const bb = bandsAt(i), prevBb = bandsAt(i - 1);
+    if (bb && prevBb && Number.isFinite(ema20[i]) && Number.isFinite(ema20[i - 1]) &&
+        Number.isFinite(atr[i - 1]) && atr[i - 1] > 0) {
+      const wasSqueezed = prevBb.upper < ema20[i - 1] + 1.5 * atr[i - 1] &&
+        prevBb.lower > ema20[i - 1] - 1.5 * atr[i - 1];
+      const released = !(bb.upper < ema20[i] + 1.5 * volatility &&
+        bb.lower > ema20[i] - 1.5 * volatility);
       if (wasSqueezed && released) {
-        const direction = candles[i].close >= center ? "BUY" : "SELL";
-        sets["Bollinger/Keltner Squeeze Release"].push(signal(i, direction, atr, "Bollinger/Keltner Squeeze Release", stopAtrMultiple, rewardRisk));
+        const direction = candles[i].close >= ema20[i] ? "BUY" : "SELL";
+        sets["Bollinger/Keltner Squeeze Release"].push(signal(i, direction, volatility, "Bollinger/Keltner Squeeze Release", stopAtrMultiple, rewardRisk));
       }
     }
   }
   return Object.entries(sets).map(([name, signals]) => ({ name, signals }));
 }
 
-
-/**
- * Structure/liquidity baselines with confirmed pivots and first FVG retests.
- * Pivot strength is 3 on both sides, so a pivot is only usable after three
- * subsequent candles have closed. The signal itself is confirmed at index close.
- */
 export function buildStructureIndicatorCandidates(candles, options = {}) {
   assertBars(candles);
   const strength = 3;
@@ -140,9 +180,9 @@ export function buildStructureIndicatorCandidates(candles, options = {}) {
       ![stopAtrMultiple, rewardRisk].every(Number.isFinite) ||
       stopAtrMultiple <= 0 || rewardRisk <= 0) throw new Error("Paramètres de structure invalides.");
   const sweeps = [], fvgRetests = [];
+  const atrSeries = buildAtr14Series(candles);
   for (let i = 30; i < candles.length - 1; i++) {
-    const history = candles.slice(0, i + 1);
-    const atr = calculateBacktestAtr14(history);
+    const atr = atrSeries[i];
     if (!Number.isFinite(atr) || atr <= 0) continue;
     const earliest = Math.max(strength, i - strength - maxAge);
     let pivotHigh = null, pivotLow = null;
@@ -213,8 +253,9 @@ export function buildStructureBreakCandidates(candles, options = {}) {
   const signals = [];
   let previousBreakDirection = null;
   let lastBrokenHigh = -1, lastBrokenLow = -1;
+  const atrSeries = buildAtr14Series(candles);
   for (let i = 30; i < candles.length - 1; i++) {
-    const atr = calculateBacktestAtr14(candles.slice(0, i + 1));
+    const atr = atrSeries[i];
     if (!Number.isFinite(atr) || atr <= 0) continue;
     const latestPivot = side => {
       const earliest = Math.max(strength, i - strength - maxAge);
@@ -258,8 +299,9 @@ export function buildEqualLiquidityContext(candles, options = {}) {
   if (![toleranceAtr].every(Number.isFinite) || toleranceAtr <= 0 ||
       !Number.isInteger(maxAge) || maxAge < 10) throw new Error("Paramètres Equal High/Low invalides.");
   const output = [];
+  const atrSeries = buildAtr14Series(candles);
   for (let i = 30; i < candles.length; i++) {
-    const atr = calculateBacktestAtr14(candles.slice(0, i + 1));
+    const atr = atrSeries[i];
     if (!Number.isFinite(atr) || atr <= 0) continue;
     const highs = [], lows = [];
     const earliest = Math.max(strength, i - strength - maxAge);
