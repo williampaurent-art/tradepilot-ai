@@ -144,52 +144,61 @@ export function buildStructureIndicatorCandidates(candles, options = {}) {
       stopAtrMultiple <= 0 || rewardRisk <= 0) throw new Error("Paramètres de structure invalides.");
   const sweeps = [], fvgRetests = [];
   const atrSeries = buildAtr14Series(candles);
+  const pivotHighs = [], pivotLows = [];
+  const activeGaps = [];
   for (let i = 30; i < candles.length - 1; i++) {
+    // A swing at i-3 becomes knowable only after its three right-side bars close.
+    const pivotIndex = i - strength;
+    let highOk = true, lowOk = true;
+    for (let k = pivotIndex - strength; k <= pivotIndex + strength; k++) {
+      if (k === pivotIndex) continue;
+      if (candles[k].high >= candles[pivotIndex].high) highOk = false;
+      if (candles[k].low <= candles[pivotIndex].low) lowOk = false;
+      if (!highOk && !lowOk) break;
+    }
+    if (highOk) pivotHighs.push({ index: pivotIndex, value: candles[pivotIndex].high });
+    if (lowOk) pivotLows.push({ index: pivotIndex, value: candles[pivotIndex].low });
+    const earliestPivot = i - strength - maxAge;
+    while (pivotHighs.length && pivotHighs[0].index < earliestPivot) pivotHighs.shift();
+    while (pivotLows.length && pivotLows[0].index < earliestPivot) pivotLows.shift();
+
     const atr = atrSeries[i];
     if (!Number.isFinite(atr) || atr <= 0) continue;
-    const earliest = Math.max(strength, i - strength - maxAge);
-    let pivotHigh = null, pivotLow = null;
-    for (let p = i - strength; p >= earliest; p--) {
-      let highOk = true, lowOk = true;
-      for (let k = p - strength; k <= p + strength; k++) {
-        if (k === p) continue;
-        if (candles[k].high >= candles[p].high) highOk = false;
-        if (candles[k].low <= candles[p].low) lowOk = false;
-        if (!highOk && !lowOk) break;
-      }
-      if (!pivotHigh && highOk) pivotHigh = { index: p, value: candles[p].high };
-      if (!pivotLow && lowOk) pivotLow = { index: p, value: candles[p].low };
-      if (pivotHigh && pivotLow) break;
-    }
     const bar = candles[i];
+    const pivotLow = pivotLows[pivotLows.length - 1] ?? null;
+    const pivotHigh = pivotHighs[pivotHighs.length - 1] ?? null;
     if (pivotLow && pivotLow.value - bar.low >= atr * 0.1 && bar.close > pivotLow.value) {
       sweeps.push(signal(i, "BUY", atr, "Confirmed Swing Liquidity Sweep", stopAtrMultiple, rewardRisk));
     } else if (pivotHigh && bar.high - pivotHigh.value >= atr * 0.1 && bar.close < pivotHigh.value) {
       sweeps.push(signal(i, "SELL", atr, "Confirmed Swing Liquidity Sweep", stopAtrMultiple, rewardRisk));
     }
 
-    const firstPossible = Math.max(2, i - 24);
-    for (let created = i - 1; created >= firstPossible; created--) {
-      const first = candles[created - 2], gapBar = candles[created];
-      let direction, lower, upper;
-      if (gapBar.low > first.high) {
-        direction = "BUY"; lower = first.high; upper = gapBar.low;
-      } else if (gapBar.high < first.low) {
-        direction = "SELL"; lower = gapBar.high; upper = first.low;
-      } else continue;
-      let touchedEarlier = false;
-      for (let j = created + 1; j < i; j++) {
-        if (candles[j].low <= upper && candles[j].high >= lower) {
-          touchedEarlier = true; break;
+    // Add the newest fully formed three-candle gap; retain only the last 24 bars.
+    const created = i - 1;
+    const first = candles[created - 2], gapBar = candles[created];
+    if (gapBar.low > first.high) {
+      activeGaps.push({ created, direction: "BUY", lower: first.high, upper: gapBar.low });
+    } else if (gapBar.high < first.low) {
+      activeGaps.push({ created, direction: "SELL", lower: gapBar.high, upper: first.low });
+    }
+    while (activeGaps.length && activeGaps[0].created < i - 24) activeGaps.shift();
+
+    // Gaps are newest-first, matching the original first-eligible-retest rule.
+    for (let g = activeGaps.length - 1; g >= 0; g--) {
+      const gap = activeGaps[g];
+      if (bar.low <= gap.upper && bar.high >= gap.lower) {
+        const midpoint = (gap.lower + gap.upper) / 2;
+        if ((gap.direction === "BUY" && bar.close > midpoint) ||
+            (gap.direction === "SELL" && bar.close < midpoint)) {
+          fvgRetests.push(signal(i, gap.direction, atr, "FVG First Retest", stopAtrMultiple, rewardRisk));
+          break;
         }
       }
-      if (touchedEarlier || bar.low > upper || bar.high < lower) continue;
-      const midpoint = (lower + upper) / 2;
-      if ((direction === "BUY" && bar.close > midpoint) ||
-          (direction === "SELL" && bar.close < midpoint)) {
-        fvgRetests.push(signal(i, direction, atr, "FVG First Retest", stopAtrMultiple, rewardRisk));
-        break;
-      }
+    }
+    // A gap touched now cannot qualify as a first retest on a later candle.
+    for (let g = activeGaps.length - 1; g >= 0; g--) {
+      const gap = activeGaps[g];
+      if (bar.low <= gap.upper && bar.high >= gap.lower) activeGaps.splice(g, 1);
     }
   }
   return [
@@ -217,24 +226,26 @@ export function buildStructureBreakCandidates(candles, options = {}) {
   let previousBreakDirection = null;
   let lastBrokenHigh = -1, lastBrokenLow = -1;
   const atrSeries = buildAtr14Series(candles);
+  const pivotHighs = [], pivotLows = [];
   for (let i = 30; i < candles.length - 1; i++) {
+    const pivotIndex = i - strength;
+    let highOk = true, lowOk = true;
+    for (let k = pivotIndex - strength; k <= pivotIndex + strength; k++) {
+      if (k === pivotIndex) continue;
+      if (candles[k].high >= candles[pivotIndex].high) highOk = false;
+      if (candles[k].low <= candles[pivotIndex].low) lowOk = false;
+      if (!highOk && !lowOk) break;
+    }
+    if (highOk) pivotHighs.push({ index: pivotIndex, value: candles[pivotIndex].high });
+    if (lowOk) pivotLows.push({ index: pivotIndex, value: candles[pivotIndex].low });
+    const earliestPivot = i - strength - maxAge;
+    while (pivotHighs.length && pivotHighs[0].index < earliestPivot) pivotHighs.shift();
+    while (pivotLows.length && pivotLows[0].index < earliestPivot) pivotLows.shift();
+
     const atr = atrSeries[i];
     if (!Number.isFinite(atr) || atr <= 0) continue;
-    const latestPivot = side => {
-      const earliest = Math.max(strength, i - strength - maxAge);
-      for (let p = i - strength; p >= earliest; p--) {
-        let valid = true;
-        for (let k = p - strength; k <= p + strength; k++) {
-          if (k === p) continue;
-          if (side === "high" ? candles[k].high >= candles[p].high : candles[k].low <= candles[p].low) {
-            valid = false; break;
-          }
-        }
-        if (valid) return { index: p, value: side === "high" ? candles[p].high : candles[p].low };
-      }
-      return null;
-    };
-    const high = latestPivot("high"), low = latestPivot("low");
+    const high = pivotHighs[pivotHighs.length - 1] ?? null;
+    const low = pivotLows[pivotLows.length - 1] ?? null;
     const bar = candles[i];
     let direction = null;
     if (high && high.index > lastBrokenHigh && bar.close > high.value) {
@@ -370,7 +381,6 @@ export function buildCombinedIndicatorCandidates(candles, options = {}) {
   const structure = buildStructureIndicatorCandidates(candles, options);
   const breaks = buildStructureBreakCandidates(candles, options);
   const adx = new Map(buildAdxRegimeContext(candles, { trendThreshold: adxThreshold }).map(x => [x.index, x]));
-  const equal = new Map(buildEqualLiquidityContext(candles, options).map(x => [x.index, x]));
   const byName = name => standalone.find(x => x.name === name).signals;
   const sweeps = structure.find(x => x.name === "Confirmed Swing Liquidity Sweep").signals;
   const fvgs = structure.find(x => x.name === "FVG First Retest").signals;
@@ -386,9 +396,7 @@ export function buildCombinedIndicatorCandidates(candles, options = {}) {
     }).map(s => ({
       ...s, indicator: name,
       context: { adx: adx.get(s.index).adx, regime: adx.get(s.index).regime,
-        directionalBias: adx.get(s.index).directionalBias,
-        equalHighs: equal.get(s.index)?.equalHighs ?? null,
-        equalLows: equal.get(s.index)?.equalLows ?? null }
+        directionalBias: adx.get(s.index).directionalBias }
     }));
     result.push({ name, signals });
   };
@@ -406,9 +414,7 @@ export function buildCombinedIndicatorCandidates(candles, options = {}) {
       signals.push({
         ...event, indicator: name,
         context: { confirmingEvent: match.indicator, confirmingIndex: match.index,
-          barsApart: event.index - match.index,
-          equalHighs: equal.get(event.index)?.equalHighs ?? null,
-          equalLows: equal.get(event.index)?.equalLows ?? null }
+          barsApart: event.index - match.index }
       });
     }
     result.push({ name, signals });
