@@ -86,3 +86,19 @@ Les fonctions `runChallengerResearch`, `compareChampionToChallenger` et `runWalk
 - `commissionPerUnit` : commission aller-retour par unité abstraite.
 
 Une valeur zéro reste autorisée uniquement si elle est renseignée explicitement et justifiée par le modèle du broker. Les valeurs par défaut à zéro ne peuvent plus créer silencieusement un backtest du challenger apparemment rentable sans coûts. Ces valeurs doivent être calibrées dans les unités de prix de la série ; ne pas assimiler les unités abstraites à des lots MT5 ou à une devise de compte.
+
+
+## Calibrage Ultima Markets — XAUUSD standard STP (27 décembre 2026)
+
+Le module `src/broker-cost-models.mjs` ajoute un adaptateur de coûts de recherche pour le compte Ultima Markets STP standard XAUUSD. Il ne concerne ni XAUUSD247 ni XAUUSD.sc.
+
+- Référence contractuelle : 1 lot standard XAUUSD = 100 onces troy. Vérifier la fiche du symbole réellement coté dans MT5 avant tout calcul en lots.
+- Commission STP publiée : 0 USD/lot ; le modèle accepte néanmoins une commission explicite pour les tests de sensibilité ou si le barème du compte change.
+- Spread : obligatoire depuis une cotation MT5 observée. Le minimum publicitaire ne remplace jamais le spread historique réellement observé.
+- Précision : `priceDigits` doit être lu dans la spécification MT5. Le modèle convertit les points en prix avec `10 ** -priceDigits`.
+- Slippage : hypothèse par côté obligatoire, à tester en scénarios de sensibilité ; aucune valeur n'est inventée.
+- Les unités abstraites du backtester sont interprétées comme des onces pour convertir une éventuelle commission par lot. Les résultats restent recherche uniquement et ne sont pas une simulation complète du compte (devise, marge, swap, exécution partielle, gaps et latence non modélisés).
+
+Exemple de calibration (illustratif seulement, pas une valeur Ultima observée) : 25 points avec 2 décimales donne un spread de 0,25 en prix XAUUSD. Ne pas utiliser cet exemple comme coût réel.
+
+Tests : `node --test tests/broker-cost-models.test.mjs`.
