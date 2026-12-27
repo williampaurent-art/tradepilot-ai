@@ -20,8 +20,10 @@ function makeBars(count, interval, sweepLast = false) {
 }
 
 function dataset() {
+  const m1 = makeBars(121, 60_000, false);
+  m1[119].low = 95;
   return {
-    m1: makeBars(121, 60_000, true),
+    m1,
     m5: makeBars(24, 300_000, true),
     m15: []
   };
