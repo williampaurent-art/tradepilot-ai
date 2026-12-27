@@ -7268,10 +7268,30 @@ async function handlePublicIndicatorLibrary(request) {
       const time = (block.match(/<time\b[^>]*datetime=["']([^"']+)["']/i) || [])[1] || "";
       const key = postId + ":" + name.toLowerCase();
       if (items.some(item => item.key === key)) continue;
+      const searchable = (name + " " + description).toLowerCase();
+      let category = "indicator";
+      if (/\.(set)$/i.test(name) || /\b(preset|set file|setfile|param(eters)?|configuration)\b/i.test(searchable)) {
+        category = "preset";
+      } else if (/\b(expert advisor|\bea\b|robot|trading bot|auto.?trader|automated)\b/i.test(searchable)) {
+        category = "expert-advisor";
+      } else if (/\b(strategy|strategies|system|méthode|method|setup|template)\b/i.test(searchable)) {
+        category = "strategy";
+      } else if (/\.pdf$/i.test(name) || /\b(manual|guide|documentation|tutorial|install|utility|tool|script)\b/i.test(searchable)) {
+        category = "tool-doc";
+      }
+      const categoryLabels = {
+        indicator: "Indicateur",
+        "expert-advisor": "Expert Advisor",
+        strategy: "Stratégie",
+        preset: "Preset",
+        "tool-doc": "Outil / Documentation"
+      };
       items.push({
         key,
         name,
         platform: /mt5/i.test(name) ? "MT5" : /mt4/i.test(name) ? "MT4" : "Autre",
+        category,
+        categoryLabel: categoryLabels[category],
         description,
         date: time,
         url: postId ? "https://t.me/indicatorsmt5mt4/" + postId : channelUrl,
