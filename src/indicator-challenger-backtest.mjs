@@ -1,5 +1,5 @@
 import { buildIndicatorChallenger } from "./indicator-challenger-engine.js";
-import { runSignalBacktest, compareSignalSets } from "../signal-backtest.mjs";
+import { runSignalBacktest, compareSignalSets, compareSignalSetsWalkForward } from "../signal-backtest.mjs";
 
 const FRAME_MS = Object.freeze({ M1: 60_000, M5: 300_000, M15: 900_000 });
 
@@ -204,49 +204,26 @@ export function runWalkForwardComparison({
   const generated = buildChallengerSignals({
     m1, m5, m15, instrument, stopAtrMultiple, rewardRisk
   });
-  const folds = [];
-
-  for (let testStart = warmupBars; testStart < m1.length - 2; testStart += testBars) {
-    const testEnd = Math.min(m1.length, testStart + testBars);
-    // Keep one final candle for next-open entry; no signal is admitted on it.
-    const candles = m1.slice(testStart, testEnd);
-    if (candles.length < 3) break;
-
-    const challenger = generated.signals
-      .filter(s => s.index >= testStart && s.index < testEnd - 1)
-      .map(s => ({ ...s, index: s.index - testStart }));
-    const champion = championSignals
-      .filter(s => s.index >= testStart && s.index < testEnd - 1)
-      .map(s => ({ ...s, index: s.index - testStart }));
-
-    const comparison = compareSignalSets(candles, [
-      { name: "Champion", signals: champion },
-      { name: "Challenger", signals: challenger }
-    ], backtestOptions);
-
-    folds.push({
-      fold: folds.length + 1,
-      warmupStartTimestamp: m1[Math.max(0, testStart - warmupBars)].timestamp,
-      testStartTimestamp: candles[0].timestamp,
-      testEndTimestamp: candles[candles.length - 1].timestamp,
-      bars: candles.length,
-      comparison
-    });
-  }
+  const maxHoldBars = backtestOptions.maxHoldBars ?? 12;
+  const comparison = compareSignalSetsWalkForward(m1, [
+    { name: "Champion", signals: championSignals },
+    { name: "Challenger", signals: generated.signals }
+  ], {
+    ...backtestOptions,
+    testBars,
+    warmupBars,
+    maxHoldBars
+  });
 
   return {
-    folds,
+    ...comparison,
     diagnostics: generated.diagnostics,
-    researchOnly: true,
-    productionEligible: false,
     protocol: {
-      method: "Expanding historical warm-up + disjoint chronological test windows",
-      testBars,
-      warmupBars,
-      noRandomShuffle: true,
+      ...comparison.protocol,
+      method: "Chronological walk-forward with post-window exit buffer and purge",
+      higherTimeframeData: "M5/M15 candles admitted only after full interval close during causal challenger replay.",
       noParameterOptimization: true,
-      sameBarsAndCosts: true,
-      limitation: "This is rolling out-of-sample evaluation, not proof of future profitability. Parameters must be frozen before reading fold results."
+      limitation: "This is rolling out-of-sample evaluation, not proof of future profitability. Parameters must be frozen before reading fold results; broker costs and feed equivalence must be independently validated."
     }
   };
 }
