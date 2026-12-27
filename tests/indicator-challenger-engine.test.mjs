@@ -19,7 +19,7 @@ test("Wilder ATR uses recursive smoothing rather than a rolling simple average",
     open: 10, high: 10 + (i + 1), low: 10, close: 10, isOpen: false
   }));
   // True ranges are 2, 3, 4, 5. Seed ATR(2)=2.5, then Wilder updates.
-  assert.equal(calculateAtr(candles, 2), 3.625);
+  assert.equal(calculateAtr(candles, 2), 4.125);
 });
 
 test("confirmed swing-low sweeps form a research candidate only with multi-timeframe agreement", () => {
