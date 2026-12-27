@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   buildChallengerSignals, runChallengerResearch, compareChampionToChallenger
 } from "../src/indicator-challenger-backtest.mjs";
+import { buildIndicatorChallenger } from "../src/indicator-challenger-engine.js";
 
 function makeBars(count, interval, sweepLast = false) {
   return Array.from({ length: count }, (_, i) => {
@@ -10,8 +11,8 @@ function makeBars(count, interval, sweepLast = false) {
     return {
       timestamp: i * interval,
       open: 100,
-      high: sweep ? 101 : 101,
-      low: sweep ? 98.5 : 99,
+      high: 101,
+      low: sweep ? 95 : 99,
       close: 100,
       volume: 1
     };
@@ -27,7 +28,16 @@ function dataset() {
 }
 
 test("replays M1/M5 only after higher-timeframe candles have fully closed", () => {
-  const input = dataset();\n  const direct = buildIndicatorChallenger({ instrument: "XAUUSD", results: [\n    { timeframe: "M1", ok: true, analysis: { dataQuality: { ok: true }, candles: input.m1.slice(0, 120), indicators: {} } },\n    { timeframe: "M5", ok: true, analysis: { dataQuality: { ok: true }, candles: input.m5, indicators: {} } }\n  ] });\n  assert.equal(direct.status, "CANDIDATE", JSON.stringify(direct));\n  const result = buildChallengerSignals(input);
+  const input = dataset();
+  const direct = buildIndicatorChallenger({
+    instrument: "XAUUSD",
+    results: [
+      { timeframe: "M1", ok: true, analysis: { dataQuality: { ok: true }, candles: input.m1.slice(0, 120), indicators: {} } },
+      { timeframe: "M5", ok: true, analysis: { dataQuality: { ok: true }, candles: input.m5, indicators: {} } }
+    ]
+  });
+  assert.equal(direct.status, "CANDIDATE", JSON.stringify(direct));
+  const result = buildChallengerSignals(input);
   assert.equal(result.signals.length, 1, JSON.stringify(result.diagnostics));
   assert.equal(result.signals[0].index, 119);
   assert.equal(result.signals[0].direction, "BUY");
@@ -51,7 +61,7 @@ test("runs a research backtest with ATR-derived per-signal distances", () => {
   });
   assert.equal(result.signals, 1);
   assert.equal(result.trades, 1);
-  assert.equal(result.history[0].stopDistance, result.history[0].targetDistance / 1.5);
+  assert.ok(Math.abs(result.history[0].stopDistance - result.history[0].targetDistance / 1.5) < 1e-10);
   assert.equal(result.researchOnly, true);
   assert.equal(result.productionEligible, false);
   assert.match(result.assumptions.pnlUnits, /not broker account currency/);
