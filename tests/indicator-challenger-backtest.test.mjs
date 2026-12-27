@@ -49,7 +49,7 @@ test("replays M1/M5 only after higher-timeframe candles have fully closed", () =
 
 test("does not use a still-forming M5 candle to create a signal", () => {
   const input = dataset();
-  input.m5[input.m5.length - 1].timestamp = 116 * 60_000;
+  input.m5[input.m5.length - 1].timestamp = 120 * 60_000;
   const result = buildChallengerSignals(input);
   assert.equal(result.signals.length, 0);
 });
