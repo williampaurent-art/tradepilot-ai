@@ -110,7 +110,7 @@ test("parses Bitstamp provenance intervals and excludes flagged outage candles",
   const csv = [
     "start_timestamp,end_timestamp,duration_minutes,flag,price_jump,reference",
     "1704067260,1704067380,2,suspected_outage,0.8,reviewed"
-  ].join("\\n");
+  ].join("\n");
   const parsed = parseProvenanceCSV(csv);
   assert.equal(parsed.intervals.length, 1);
   assert.equal(parsed.intervals[0].startTimestamp, 1704067260000);
@@ -143,6 +143,6 @@ test("supports selecting only confirmed outages and counts malformed provenance 
   const malformed = parseProvenanceCSV([
     "start_timestamp,end_timestamp,duration_minutes,flag",
     "120,60,1,confirmed_outage"
-  ].join("\\n"));
+  ].join("\n"));
   assert.equal(malformed.quality.invalidRows, 1);
 });
