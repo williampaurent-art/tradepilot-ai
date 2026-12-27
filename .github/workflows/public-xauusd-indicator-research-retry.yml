@@ -11,10 +11,6 @@ on:
   push:
     branches:
       - feature/indicator-shadow-research
-    paths:
-      - scripts/aggregate-xauusd-ticks.py
-      - scripts/run-xauusd-indicator-walkforward.mjs
-      - .github/workflows/public-xauusd-indicator-research.yml
   workflow_dispatch:
 
 permissions:
