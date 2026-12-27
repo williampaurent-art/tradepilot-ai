@@ -102,3 +102,12 @@ Le module `src/broker-cost-models.mjs` ajoute un adaptateur de coûts de recherc
 Exemple de calibration (illustratif seulement, pas une valeur Ultima observée) : 25 points avec 2 décimales donne un spread de 0,25 en prix XAUUSD. Ne pas utiliser cet exemple comme coût réel.
 
 Tests : `node --test tests/broker-cost-models.test.mjs`.
+
+
+### Sensibilité aux coûts STP avant réception des cotations MT5
+
+`src/ultima-stp-sensitivity.mjs` exécute les mêmes jeux de signaux et les mêmes folds walk-forward sous plusieurs scénarios de spread/slippage. Chaque scénario exige un spread en points et un slippage par côté explicites ; les libellés et la provenance sont conservés dans le résultat. Le rapport donne la stabilité du classement entre folds/scénarios, mais ne sélectionne ni ne promeut automatiquement de champion.
+
+Tant que les scénarios ne proviennent pas de cotations MT5 Ultima horodatées, ils sont des stress tests hypothétiques uniquement. Ils ne constituent pas un backtest de rentabilité sur le flux Ultima. Les tests vérifient que tous les indicateurs sont comparés avec les mêmes coûts et que les hypothèses restent explicitement étiquetées.
+
+Tests : `node --test tests/ultima-stp-sensitivity.test.mjs`.
