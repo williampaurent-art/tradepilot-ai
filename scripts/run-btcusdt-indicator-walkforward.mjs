@@ -1,0 +1,63 @@
+import fs from "node:fs";
+import { parseOHLCVCSV } from "../src/historical-ohlcv.js";
+import { buildStandaloneIndicatorCandidates } from "../src/indicator-candidate-strategies.mjs";
+import { compareSignalSetsWalkForward } from "../signal-backtest.mjs";
+
+const input = process.argv[2] ?? "data/btcusdt_1min_2021_2025.csv";
+const output = process.argv[3] ?? "artifacts/btcusdt-indicator-walkforward.json";
+const csv = fs.readFileSync(input, "utf8");
+const { candles, quality } = parseOHLCVCSV(csv);
+if (candles.length !== 2_629_440) {
+  throw new Error(`Expected 2,629,440 source bars; received ${candles.length}`);
+}
+const signals = buildStandaloneIndicatorCandidates(candles);
+const samplePrices = candles.filter((_, i) => i % 1000 === 0).map(x => x.close).sort((a,b) => a-b);
+const referencePrice = samplePrices[Math.floor(samplePrices.length / 2)];
+const scenarios = [
+  { label: "moderate_cost", spreadBps: 1, slippageBpsPerSide: 0.5, commissionRoundTripBps: 4 },
+  { label: "stress_cost", spreadBps: 2, slippageBpsPerSide: 1, commissionRoundTripBps: 8 }
+];
+const reports = [];
+for (const scenario of scenarios) {
+  const result = compareSignalSetsWalkForward(candles, signals, {
+    initialCapital: 10_000,
+    riskPerTrade: 0.5,
+    maxHoldBars: 12,
+    testBars: 30_000,
+    warmupBars: 2_000,
+    spread: referencePrice * scenario.spreadBps / 10_000,
+    slippage: referencePrice * scenario.slippageBpsPerSide / 10_000,
+    commissionPerUnit: referencePrice * scenario.commissionRoundTripBps / 10_000
+  });
+  const names = signals.map(x => x.name);
+  const candidates = names.map(name => {
+    const rows = result.folds.flatMap(f => f.comparison.filter(x => x.indicator === name));
+    const valid = rows.filter(x => x.trades > 0);
+    return {
+      indicator: name,
+      folds: valid.length,
+      foldsPositiveExpectancy: valid.filter(x => x.expectancy > 0).length,
+      totalTrades: valid.reduce((sum, x) => sum + x.trades, 0),
+      meanFoldExpectancy: valid.length ? Number((valid.reduce((sum, x) => sum + x.expectancy, 0) / valid.length).toFixed(6)) : null,
+      medianFoldExpectancy: valid.length ? Number([...valid].map(x => x.expectancy).sort((a,b)=>a-b)[Math.floor(valid.length/2)].toFixed(6)) : null,
+      meanProfitFactor: valid.length ? Number((valid.reduce((sum, x) => sum + x.profitFactor, 0) / valid.length).toFixed(4)) : null,
+      meanWinRate: valid.length ? Number((valid.reduce((sum, x) => sum + x.winRate, 0) / valid.length).toFixed(3)) : null,
+      worstFoldDrawdownPercent: valid.length ? Number(Math.max(...valid.map(x => x.maxDrawdownPercent)).toFixed(3)) : null
+    };
+  });
+  reports.push({ scenario, candidates, foldCount: result.folds.length, protocol: result.protocol });
+}
+const report = {
+  instrument: "BTCUSDT Binance USD-M perpetual futures",
+  source: "ResearchRL/diffquant-data, 2021-01-01 to 2025-12-31 UTC",
+  sourceBars: candles.length,
+  quality,
+  execution: "Signal at completed M1 close; next M1 open entry; OHLC stop/target with stop-first same-bar rule; no funding-rate data available.",
+  referencePriceForCostScaling: referencePrice,
+  researchOnly: true,
+  productionEligible: false,
+  scenarios: reports
+};
+fs.mkdirSync(new URL("../artifacts/", import.meta.url), { recursive: true });
+fs.writeFileSync(output, JSON.stringify(report, null, 2));
+console.log(JSON.stringify(report, null, 2));
