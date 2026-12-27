@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildStandaloneIndicatorCandidates, buildStructureIndicatorCandidates, buildStructureBreakCandidates, buildEqualLiquidityContext, buildAdxRegimeContext, buildCombinedIndicatorCandidates, buildSwingLevelBreaksCandidates } from "../src/indicator-candidate-strategies.mjs";
+import { buildStandaloneIndicatorCandidates, buildStructureIndicatorCandidates, buildStructureBreakCandidates, buildEqualLiquidityContext, buildAdxRegimeContext, buildCombinedIndicatorCandidates, buildSwingLevelBreaksCandidates, buildPriceChannelStopCandidates } from "../src/indicator-candidate-strategies.mjs";
 import { runSignalBacktest, compareSignalSets } from "../signal-backtest.mjs";
 
 function bars(count = 240) {
@@ -221,4 +221,23 @@ test("SwingLevelBreaks-style candidates use confirmed swings and tick-volume con
 test("SwingLevelBreaks-style candidate refuses histories without a volume proxy", () => {
   const input = bars(100).map(({ volume, ...candle }) => candle);
   assert.throws(() => buildSwingLevelBreaksCandidates(input), /volume/i);
+});
+
+
+test("PriceChannel_Stop-style trend flips use prior confirmed bands and remain causal", () => {
+  const input = bars(1200);
+  const prefix = 850;
+  const before = buildPriceChannelStopCandidates(input.slice(0, prefix + 1));
+  const after = buildPriceChannelStopCandidates(input);
+  assert.equal(before[0].name, "PriceChannel_Stop-style trend flip (9, 0.30)");
+  assert.deepEqual(after[0].signals.filter(x => x.index <= prefix - 1), before[0].signals);
+  let last = -1;
+  for (const item of after[0].signals) {
+    assert.ok(item.index > last && item.index < input.length - 1);
+    assert.ok(["BUY", "SELL"].includes(item.direction));
+    assert.ok(item.stopDistance > 0 && item.targetDistance > item.stopDistance);
+    assert.equal(item.context.channelPeriod, 9);
+    assert.equal(item.context.risk, 0.3);
+    last = item.index;
+  }
 });
