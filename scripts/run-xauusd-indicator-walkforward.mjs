@@ -93,7 +93,7 @@ const report = {
     priceChannelStopMethod: "Public PriceChannel_Stop v1.2 core reimplementation, single timeframe only; period 9, risk 0.30; signal on closed-bar trend flip. Not the Telegram MTF/filled binary.",
     multiTimeframe: multiTimeframe.map(x => x.name),
     multiTimeframeMethod: "M1 trigger with EMA9/21 M5 direction and ADX/DI M15 regime; M5/M15 intervals are complete contiguous UTC bars and admitted only after their close; stale HTF contexts are rejected.",
-    fixedTradeGeometry: "All candidate signals are backtested with a fixed $5 XAUUSD price-distance TP and fixed $5 price-distance SL from executed entry.",,
+    fixedTradeGeometry: "All candidate signals are backtested with a fixed $5 XAUUSD price-distance TP and fixed $5 price-distance SL from executed entry.",
     swingLevelBreaksMethod: "Public-logic reimplementation, not the compiled Telegram binary; 15/15 confirmed swings, 3 live levels per side, 5/10 EMA tick-volume proxy, 20% surge threshold.",
     structureLookbackBars: 30,
     confluenceBars: 5
