@@ -371,6 +371,84 @@ export function buildSwingLevelBreaksCandidates(candles, options = {}) {
 
 
 /**
+ * Research reimplementation of the public PriceChannel_Stop v1.2 rules:
+ * rolling high/low channel, risk-adjusted inner bands and close-confirmed
+ * trend flips. The Telegram MTF/filled variant is not the same binary; this
+ * candidate tests the documented single-timeframe core only.
+ */
+export function buildPriceChannelStopCandidates(candles, options = {}) {
+  assertBars(candles);
+  const period = options.period ?? 9;
+  const risk = options.risk ?? 0.3;
+  const rewardRisk = options.rewardRisk ?? 1.5;
+  const fallbackStopAtrMultiple = options.fallbackStopAtrMultiple ?? 1.2;
+  if (!Number.isInteger(period) || period < 2 ||
+      !Number.isFinite(risk) || risk < 0 || risk >= 0.5 ||
+      ![rewardRisk, fallbackStopAtrMultiple].every(Number.isFinite) ||
+      rewardRisk <= 0 || fallbackStopAtrMultiple <= 0) {
+    throw new Error("PriceChannel_Stop parameters are invalid.");
+  }
+  const upperStop = Array(candles.length).fill(null);
+  const lowerStop = Array(candles.length).fill(null);
+  const trend = Array(candles.length).fill(0);
+  const atr = buildAtr14Series(candles);
+  const signals = [];
+  const name = "PriceChannel_Stop-style trend flip (9, 0.30)";
+  for (let i = period - 1; i < candles.length; i++) {
+    let channelHigh = -Infinity, channelLow = Infinity;
+    const start = i - period + 1;
+    for (let j = start; j <= i; j++) {
+      if (candles[j].high > channelHigh) channelHigh = candles[j].high;
+      if (candles[j].low < channelLow) channelLow = candles[j].low;
+    }
+    const width = channelHigh - channelLow;
+    const rawUpper = channelHigh - width * risk;
+    const rawLower = channelLow + width * risk;
+    if (i === period - 1) {
+      upperStop[i] = rawUpper;
+      lowerStop[i] = rawLower;
+      continue;
+    }
+
+    let direction = trend[i - 1];
+    if (candles[i].close > upperStop[i - 1]) direction = 1;
+    if (candles[i].close < lowerStop[i - 1]) direction = -1;
+    trend[i] = direction;
+    upperStop[i] = rawUpper;
+    lowerStop[i] = rawLower;
+
+    if (direction > 0) {
+      if (risk > 0 && candles[i].close < lowerStop[i]) lowerStop[i] = lowerStop[i - 1];
+      if (lowerStop[i] < lowerStop[i - 1]) lowerStop[i] = lowerStop[i - 1];
+    } else if (direction < 0) {
+      if (risk > 0 && candles[i].close > upperStop[i]) upperStop[i] = upperStop[i - 1];
+      if (upperStop[i] > upperStop[i - 1]) upperStop[i] = upperStop[i - 1];
+    }
+
+    if (i >= candles.length - 1 || direction === 0 || direction === trend[i - 1]) continue;
+    const signalDirection = direction > 0 ? "BUY" : "SELL";
+    const activeStop = direction > 0 ? lowerStop[i] : upperStop[i];
+    let stopDistance = direction > 0
+      ? candles[i].close - activeStop
+      : activeStop - candles[i].close;
+    if (!Number.isFinite(stopDistance) || stopDistance <= 0) {
+      if (!Number.isFinite(atr[i]) || atr[i] <= 0) continue;
+      stopDistance = atr[i] * fallbackStopAtrMultiple;
+    }
+    signals.push({
+      index: i,
+      direction: signalDirection,
+      indicator: name,
+      stopDistance,
+      targetDistance: stopDistance * rewardRisk,
+      context: { channelPeriod: period, risk, activeStop, trend: direction }
+    });
+  }
+  return [{ name, signals }];
+}
+
+
+/**
  * Equal-high / equal-low liquidity pools are context, not directional entries.
  * Each record only uses pivots confirmed by the current candle close.
  */
