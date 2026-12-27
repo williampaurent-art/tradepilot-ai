@@ -76,3 +76,13 @@ La disponibilité publique d'un fichier ne vaut pas autorisation de réutilisati
 - Les données BTC/USD Kraken ne sont pas déclarées « autorisées commercialement » par simple présomption. Tant que les droits ne sont pas clarifiés, aucun résultat les utilisant ne doit être présenté comme validation commerciale de TradePilot.
 - Ne pas acheter de packs de données ni engager de dépense. Si aucune source BTC/USD gratuite avec droits compatibles et qualité suffisante n'est disponible, suspendre le backtest BTC/USD plutôt que contourner la licence ou fabriquer des bougies.
 - Les prix spot d'une plateforme crypto ne sont pas interchangeables avec les cotations CFD du broker : les écarts de spread, de liquidité, de sessions et de construction des bougies doivent être mesurés avant toute transposition.
+
+
+## Garde-fou coûts obligatoires pour les backtests du challenger
+
+Les fonctions `runChallengerResearch`, `compareChampionToChallenger` et `runWalkForwardComparison` refusent désormais de démarrer si les trois champs suivants ne sont pas explicitement fournis dans les options :
+- `spread` : coût du spread aller-retour modélisé à l'entrée et à la sortie selon le contrat du moteur ;
+- `slippage` : hypothèse de glissement par côté ;
+- `commissionPerUnit` : commission aller-retour par unité abstraite.
+
+Une valeur zéro reste autorisée uniquement si elle est renseignée explicitement et justifiée par le modèle du broker. Les valeurs par défaut à zéro ne peuvent plus créer silencieusement un backtest du challenger apparemment rentable sans coûts. Ces valeurs doivent être calibrées dans les unités de prix de la série ; ne pas assimiler les unités abstraites à des lots MT5 ou à une devise de compte.
