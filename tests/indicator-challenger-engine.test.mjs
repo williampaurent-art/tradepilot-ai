@@ -21,7 +21,7 @@ test("closed-bar liquidity sweeps form a research candidate only with multi-time
     return frame(timeframe, candles);
   });
   const result = buildIndicatorChallenger({ results, instrument: "XAUUSD" });
-  assert.equal(result.status, "CANDIDATE");
+  assert.equal(result.status, "CANDIDATE", JSON.stringify(result));
   assert.equal(result.direction, "BUY");
   assert.equal(result.productionEligible, false);
   assert.equal(result.researchOnly, true);
@@ -61,6 +61,6 @@ test("opposing evidence does not produce a candidate", () => {
     return frame(timeframe, candles);
   });
   const result = buildIndicatorChallenger({ results });
-  assert.notEqual(result.status, "CANDIDATE");
+  assert.notEqual(result.status, "CANDIDATE", JSON.stringify(result));
   assert.equal(result.direction, "NEUTRAL");
 });
