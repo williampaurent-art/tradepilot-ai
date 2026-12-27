@@ -31,16 +31,18 @@ const percentile = p => spreads[Math.min(spreads.length - 1, Math.floor((spreads
 const prices = candles.filter((_, i) => i % 1000 === 0).map(x => x.close).sort((a,b) => a-b);
 const referencePrice = prices[Math.floor(prices.length / 2)];
 const scenarios = [
-  { label: "gross_no_spread", applyObservedSpread: false, slippageBpsPerSide: 0, commissionRoundTripBps: 0 },
-  { label: "observed_spread_only", applyObservedSpread: true, slippageBpsPerSide: 0, commissionRoundTripBps: 0 },
-  { label: "observed_spread_plus_moderate_costs", applyObservedSpread: true, slippageBpsPerSide: 0.5, commissionRoundTripBps: 4 },
-  { label: "observed_spread_plus_stress_costs", applyObservedSpread: true, slippageBpsPerSide: 1, commissionRoundTripBps: 8 }
+  { label: "gross_no_spread", spreadScale: 0, slippageBpsPerSide: 0, commissionRoundTripBps: 0 },
+  { label: "observed_spread_25pct", spreadScale: 0.25, slippageBpsPerSide: 0, commissionRoundTripBps: 0 },
+  { label: "observed_spread_50pct", spreadScale: 0.5, slippageBpsPerSide: 0, commissionRoundTripBps: 0 },
+  { label: "observed_spread_only", spreadScale: 1, slippageBpsPerSide: 0, commissionRoundTripBps: 0 },
+  { label: "observed_spread_plus_moderate_costs", spreadScale: 1, slippageBpsPerSide: 0.5, commissionRoundTripBps: 4 },
+  { label: "observed_spread_plus_stress_costs", spreadScale: 1, slippageBpsPerSide: 1, commissionRoundTripBps: 8 }
 ];
 const reports = [];
 for (const scenario of scenarios) {
-  const backtestCandles = scenario.applyObservedSpread
+  const backtestCandles = scenario.spreadScale === 1
     ? candles
-    : candles.map(candle => ({ ...candle, spreadPrice: 0 }));
+    : candles.map(candle => ({ ...candle, spreadPrice: candle.spreadPrice * scenario.spreadScale }));
   const result = compareSignalSetsWalkForward(backtestCandles, signals, {
     initialCapital: 10_000, riskPerTrade: 0.5, maxHoldBars: 12,
     testBars: 30_000, warmupBars: 2_000, spread: 0,
