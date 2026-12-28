@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { advancePredatorShadowJournal } from "../src/tradepilot-predator-shadow-journal.js";
+import { advancePredatorShadowJournal, convertMidCandlesToSyntheticBid } from "../src/tradepilot-predator-shadow-journal.js";
 
 function motifBars() {
   const bars = [];
@@ -23,6 +23,16 @@ function motifBars() {
   bars.push({ ts: signalTs + 60, o: mid, h: mid + 0.1, l: mid - 0.1, c: mid });
   return bars;
 }
+
+test("converts BiQuote Mid OHLC into synthetic Bid using half the fixed spread", () => {
+  const result = convertMidCandlesToSyntheticBid([{
+    time: 1_699_974_240_000, open: 2000, high: 2002, low: 1998, close: 2001
+  }], 0.2);
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.bars[0], {
+    ts: 1_699_974_240, o: 1999.9, h: 2001.9, l: 1997.9, c: 2000.9
+  });
+});
 
 test("first journal cycle inspects only the newest completed signal/entry pair", () => {
   const result = advancePredatorShadowJournal({}, motifBars(), 1_800_000_000_000);
