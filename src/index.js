@@ -3651,6 +3651,71 @@ async function runPredatorShadowForwardCycle(env) {
   }
   const result = advancePredatorShadowJournal(state, closedM1);
   if (!result.ok) throw new Error(result.reason);
+
+  // Telegram notifications are informational only: they report virtual
+  // shadow-journal lifecycle events and never place or modify broker orders.
+  const notificationKey = "predator_forward_shadow_telegram_events_v1";
+  let notificationState = {};
+  const notificationRaw = await env.TP_STATE.get(notificationKey);
+  if (notificationRaw) {
+    try { notificationState = JSON.parse(notificationRaw); } catch {}
+  }
+  const sentEvents = new Set(Array.isArray(notificationState.sentEvents) ? notificationState.sentEvents : []);
+  const previousById = new Map((Array.isArray(state.records) ? state.records : []).map(record => [record.id, record]));
+  const telegramEvents = [];
+  for (const record of result.state.records) {
+    const previous = previousById.get(record.id);
+    if (!previous) telegramEvents.push({ key: "OPEN:" + record.id, type: "OPEN", record });
+    else if (previous.status === "OPEN" && record.status !== "OPEN") {
+      telegramEvents.push({ key: "CLOSE:" + record.id, type: "CLOSE", record });
+    }
+  }
+  let telegramSent = 0;
+  let telegramFailed = 0;
+  for (const event of telegramEvents) {
+    if (sentEvents.has(event.key)) continue;
+    if (!telegramConfigured(env)) {
+      telegramFailed += 1;
+      continue;
+    }
+    const record = event.record;
+    const fmt = value => Number.isFinite(Number(value)) ? Number(value).toFixed(2) : "n/a";
+    const direction = record.action || record.direction || "BUY";
+    const header = event.type === "OPEN"
+      ? "🧪 PREDATOR LAB — POSITION VIRTUELLE OUVERTE"
+      : "📊 PREDATOR LAB — POSITION VIRTUELLE CLÔTURÉE";
+    const details = event.type === "OPEN"
+      ? [
+          "Instrument : " + (record.instrument || "XAUUSD"),
+          "Sens : " + direction,
+          "Entrée : " + fmt(record.entryPrice),
+          "Take profit : " + fmt(record.tpPrice),
+          "Stop loss : " + fmt(record.slPrice),
+          "Stratégie : " + (record.strategyVersion || "Predator"),
+          "Mode : SIMULATION — aucun ordre réel"
+        ]
+      : [
+          "Instrument : " + (record.instrument || "XAUUSD"),
+          "Sens : " + direction,
+          "Résultat : " + (record.outcome || record.status),
+          "Entrée : " + fmt(record.entryPrice),
+          "Sortie : " + fmt(record.exitPrice),
+          "Bougies suivies : " + (record.barsObserved ?? "n/a"),
+          "Mode : SIMULATION — aucun ordre réel"
+        ];
+    try {
+      await sendTelegram(env, [header, ...details].join("\n"));
+      sentEvents.add(event.key);
+      telegramSent += 1;
+      await env.TP_STATE.put(notificationKey, JSON.stringify({
+        sentEvents: [...sentEvents].slice(-1000),
+        updatedAt: new Date().toISOString()
+      }), { expirationTtl: 365 * 86400 });
+    } catch {
+      telegramFailed += 1;
+    }
+  }
+
   // Persist the journal only when an observation is created or resolved.
   // This avoids a needless KV write on every one-minute cron tick.
   if (!raw || result.created > 0 || result.resolved > 0) {
@@ -3662,7 +3727,12 @@ async function runPredatorShadowForwardCycle(env) {
     created: result.created, resolved: result.resolved, open: result.open,
     retainedRecords: result.total, updatedAt: checkedAt, checkedAt,
     journalUpdatedAt: result.state.updatedAt, lastEvaluation: result.lastEvaluation || null,
-    mode: "SHADOW_ONLY"
+    mode: "SHADOW_ONLY",
+    telegramNotifications: {
+      configured: telegramConfigured(env),
+      sent: telegramSent,
+      failedOrPending: telegramFailed
+    }
   };
   await writeKVCoalesced(env, "predator_forward_shadow_status", status, 30 * 86400);
   return status;
