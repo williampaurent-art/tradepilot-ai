@@ -30,11 +30,13 @@ export function buildClosedUtcTrendSeries(rows, size) {
     if(segment.length<22){segment=[];return;}
     let fast=segment.slice(0,9).reduce((sum,item)=>sum+item.close,0)/9;
     let slow=segment.slice(0,21).reduce((sum,item)=>sum+item.close,0)/21;
-    for(let i=21;i<segment.length;i++){
+    for(let i=9;i<segment.length;i++){
       fast=segment[i].close*(2/10)+fast*(8/10);
-      slow=segment[i].close*(2/22)+slow*(21/22);
-      const close=segment[i].close;
-      trends.set(segment[i].bucket,fast>slow&&close>fast?"BUY":fast<slow&&close<fast?"SELL":null);
+      if(i>=21){
+        slow=segment[i].close*(2/22)+slow*(21/22);
+        const close=segment[i].close;
+        trends.set(segment[i].bucket,fast>slow&&close>fast?"BUY":fast<slow&&close<fast?"SELL":null);
+      }
     }
     segment=[];
   };
