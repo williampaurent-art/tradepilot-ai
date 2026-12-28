@@ -28,6 +28,9 @@ function validate(candles, signals, options) {
       throw new Error(`Bougie OHLC invalide à l'index ${index}.`);
     }
     if (candle.isOpen === true) throw new Error("Retirez la dernière bougie encore ouverte.");
+    if (candle.spreadPrice !== undefined && (!Number.isFinite(candle.spreadPrice) || candle.spreadPrice < 0)) {
+      throw new Error("Spread historique invalide à l'index " + index + ".");
+    }
     const rawTime = candle.timestamp ?? candle.time ?? candle.datetime;
     if (rawTime !== undefined) {
       const time = parseTime(rawTime);
@@ -42,6 +45,11 @@ function validate(candles, signals, options) {
     }
     if (signal.index <= previousSignalIndex) throw new Error("Un seul signal par bougie est accepté; les doublons doivent être consolidés avant le test.");
     if (!["BUY", "SELL"].includes(signal.direction)) throw new Error("Direction de signal invalide : utilisez BUY ou SELL.");
+    for (const key of ["stopDistance", "targetDistance"]) {
+      if (signal[key] !== undefined && (!Number.isFinite(signal[key]) || signal[key] <= 0)) {
+        throw new Error("Distance de risque invalide sur le signal à l’index " + signal.index + ".");
+      }
+    }
     previousSignalIndex = signal.index;
   }
   const numeric = ["initialCapital", "riskPerTrade", "stopDistance", "targetDistance", "maxHoldBars", "spread", "slippage", "commissionPerUnit"];
@@ -89,11 +97,23 @@ export function runSignalBacktest(inputCandles, inputSignals, overrides = {}) {
     const direction = signal.direction === "BUY" ? 1 : -1;
     const entryIndex = i + 1;
     const entryBar = candles[entryIndex];
-    const entry = entryBar.open + direction * (options.spread / 2 + options.slippage);
+    const entrySpreadPrice = Number.isFinite(entryBar.spreadPrice) ? entryBar.spreadPrice : options.spread;
+    const entry = entryBar.open + direction * (entrySpreadPrice / 2 + options.slippage);
+    // Do not open new positions after account equity has been exhausted.
+    if (capital <= 0) break;
     const riskCash = capital * options.riskPerTrade / 100;
-    const units = riskCash / options.stopDistance;
-    const stop = entry - direction * options.stopDistance;
-    const target = entry + direction * options.targetDistance;
+    const stopDistance = signal.stopDistance ?? options.stopDistance;
+    const targetDistance = signal.targetDistance ?? options.targetDistance;
+    // Size on stop distance PLUS a conservative round-trip cost estimate:
+    // full entry spread (half paid on each side), two-sided slippage and
+    // round-trip commission. The actual exit spread may differ and gaps can
+    // still exceed planned risk; both remain visible in realized trade P&L.
+    const estimatedRoundTripCostPerUnit =
+      entrySpreadPrice + 2 * options.slippage + options.commissionPerUnit;
+    const riskPerUnit = stopDistance + estimatedRoundTripCostPerUnit;
+    const units = riskCash / riskPerUnit;
+    const stop = entry - direction * stopDistance;
+    const target = entry + direction * targetDistance;
     const lastIndex = Math.min(candles.length - 1, entryIndex + options.maxHoldBars - 1);
     let exitIndex = lastIndex;
     let rawExit = candles[lastIndex].close;
@@ -119,7 +139,9 @@ export function runSignalBacktest(inputCandles, inputSignals, overrides = {}) {
       }
     }
 
-    const exit = rawExit - direction * (options.spread / 2 + options.slippage);
+    const exitBar = candles[exitIndex];
+    const exitSpreadPrice = Number.isFinite(exitBar.spreadPrice) ? exitBar.spreadPrice : options.spread;
+    const exit = rawExit - direction * (exitSpreadPrice / 2 + options.slippage);
     const grossPnl = (exit - entry) * direction * units;
     const commission = options.commissionPerUnit * units;
     const netPnl = grossPnl - commission;
@@ -129,7 +151,11 @@ export function runSignalBacktest(inputCandles, inputSignals, overrides = {}) {
     trades.push({
       signalIndex: i, entryIndex, exitIndex, direction: signal.direction,
       indicator: signal.indicator ?? null, entry: Number(entry.toFixed(8)), exit: Number(exit.toFixed(8)),
-      units: Number(units.toFixed(8)), grossPnl: Number(grossPnl.toFixed(4)),
+      stopDistance, targetDistance, estimatedRoundTripCostPerUnit: Number(estimatedRoundTripCostPerUnit.toFixed(8)),
+      riskPerUnit: Number(riskPerUnit.toFixed(8)), units: Number(units.toFixed(8)),
+      entrySpreadPrice: Number(entrySpreadPrice.toFixed(8)),
+      exitSpreadPrice: Number(exitSpreadPrice.toFixed(8)),
+      grossPnl: Number(grossPnl.toFixed(4)),
       costs: Number((grossPnl - netPnl).toFixed(4)), netPnl: Number(netPnl.toFixed(4)),
       outcome: netPnl > 0 ? "WIN" : "LOSS", exitReason
     });
@@ -156,7 +182,7 @@ export function runSignalBacktest(inputCandles, inputSignals, overrides = {}) {
     assumptions: {
       signalTiming: "Signal à la clôture de la bougie indexée, entrée à l'ouverture suivante.",
       sameBarStopAndTarget: options.sameBarPolicy,
-      costs: "Spread et slippage appliqués à l'entrée et à la sortie; commission par unité aller-retour.",
+      costs: "Spread de chaque bougie d'entrée/sortie lorsqu'il est fourni; sinon spread fixe explicite. Slippage par côté et commission aller-retour par unité.",
       intrabar: "OHLC ne révèle pas l'ordre exact des prix dans une bougie."
     },
     history: trades
@@ -169,4 +195,108 @@ export function compareSignalSets(candles, signalSets, overrides = {}) {
     indicator: item.name,
     ...runSignalBacktest(candles, item.signals, overrides)
   })).sort((a, b) => b.expectancy - a.expectancy);
+}
+
+
+/**
+ * Compare precomputed causal signal sets on purged chronological test folds.
+ * Each fold admits signals only from its test window, but retains enough
+ * subsequent bars for every trade to reach its configured max holding horizon.
+ * The next fold starts after that exit horizon, preventing cross-fold trades.
+ */
+export function compareSignalSetsWalkForward(inputCandles, signalSets, options = {}) {
+  const testBars = options.testBars ?? 1000;
+  const warmupBars = options.warmupBars ?? 500;
+  const maxHoldBars = options.maxHoldBars ?? DEFAULTS.maxHoldBars;
+  if (!Array.isArray(inputCandles) || inputCandles.length < 3) {
+    throw new Error("Historique insuffisant pour le walk-forward.");
+  }
+  if (!Number.isInteger(testBars) || testBars < 30 ||
+      !Number.isInteger(warmupBars) || warmupBars < 22 ||
+      !Number.isInteger(maxHoldBars) || maxHoldBars < 1) {
+    throw new Error("Paramètres walk-forward invalides.");
+  }
+  if (!Array.isArray(signalSets) || !signalSets.length) {
+    throw new Error("Fournissez au moins un jeu de signaux.");
+  }
+  // Validate the full chronological price history and every signal set before
+  // slicing, so malformed data cannot hide outside the first fold.
+  let previousTime = -Infinity;
+  for (const [index, candle] of inputCandles.entries()) {
+    const { open, high, low, close } = candle ?? {};
+    if (![open, high, low, close].every(Number.isFinite) ||
+        high < Math.max(open, close) || low > Math.min(open, close) || high < low ||
+        candle.isOpen === true) throw new Error("Bougie invalide à l'index " + index + ".");
+    const rawTime = candle.timestamp ?? candle.time ?? candle.datetime;
+    if (rawTime !== undefined) {
+      const time = parseTime(rawTime);
+      if (!Number.isFinite(time) || time <= previousTime) {
+        throw new Error("Historique walk-forward non chronologique ou avec doublons.");
+      }
+      previousTime = time;
+    }
+  }
+  for (const set of signalSets) {
+    if (!set || typeof set.name !== "string" || !Array.isArray(set.signals)) {
+      throw new Error("Jeu de signaux walk-forward invalide.");
+    }
+    let previousIndex = -1;
+    for (const signal of set.signals) {
+      if (!Number.isInteger(signal.index) || signal.index <= previousIndex ||
+          signal.index < 0 || signal.index >= inputCandles.length - 1 ||
+          !["BUY", "SELL"].includes(signal.direction)) {
+        throw new Error("Signaux non chronologiques ou invalides dans " + set.name + ".");
+      }
+      previousIndex = signal.index;
+    }
+  }
+
+  for (const key of ["spread", "slippage", "commissionPerUnit"]) {
+    if (!Object.prototype.hasOwnProperty.call(options, key) || !Number.isFinite(options[key]) || options[key] < 0) {
+      throw new Error("Backtest walk-forward refusé : coût broker explicite requis (" + key + ").");
+    }
+  }
+  const backtestOptions = { ...options };
+  delete backtestOptions.testBars;
+  delete backtestOptions.warmupBars;
+  const folds = [];
+  let testStart = warmupBars;
+  while (testStart + testBars + maxHoldBars <= inputCandles.length) {
+    const testEnd = testStart + testBars;
+    const evaluationEnd = testEnd + maxHoldBars;
+    const candles = inputCandles.slice(testStart, evaluationEnd);
+    const slicedSets = signalSets.map(set => ({
+      name: set.name,
+      signals: set.signals
+        .filter(signal => signal.index >= testStart && signal.index < testEnd)
+        .map(signal => ({ ...signal, index: signal.index - testStart }))
+    }));
+    const comparison = compareSignalSets(candles, slicedSets, {
+      ...backtestOptions, maxHoldBars
+    });
+    folds.push({
+      fold: folds.length + 1,
+      signalStartIndex: testStart,
+      signalEndIndexExclusive: testEnd,
+      evaluationEndIndexExclusive: evaluationEnd,
+      barsAvailableForExits: maxHoldBars,
+      comparison
+    });
+    // Purge the full maximum holding horizon before the next signal window.
+    testStart = evaluationEnd;
+  }
+  return {
+    folds,
+    researchOnly: true,
+    productionEligible: false,
+    protocol: {
+      method: "Chronological walk-forward with post-window exit buffer and purge",
+      testBars, warmupBars, maxHoldBars,
+      sameBarsAndCosts: true,
+      noRandomShuffle: true,
+      signalsPrecomputedCausally: true,
+      incompleteFinalFoldDiscarded: true,
+      limitation: "The function does not tune parameters. Freeze signal-generation rules before evaluating folds; market-data and broker-cost validity remain external requirements."
+    }
+  };
 }
