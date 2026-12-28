@@ -2353,6 +2353,9 @@ function telegramConfigured(env) {
   );
 }
 
+// Telegram is intentionally limited to confirmed BUY/SELL and Predator shadow trade events.
+const TELEGRAM_DIRECTIONAL_ONLY = true;
+
 async function sendTelegram(env, textMessage) {
   const requestStartedAt = Date.now();
   if (!telegramConfigured(env)) {
@@ -3546,7 +3549,7 @@ async function runCryptoEarlyMomentumRadar(env) {
   const oracleMemory = await recordOracleSnapshot(env.DB, oracleForecast);
   const forecastAlert = buildOracleForecastAlert(oracleForecast);
   let oracleForecastNotification = { status: "NOT_ELIGIBLE", sent: false };
-  if (forecastAlert) {
+  if (!TELEGRAM_DIRECTIONAL_ONLY && forecastAlert) {
     const notificationKey = "oracle_forecast_telegram_BTCUSD";
     let previousNotification = null;
     try { previousNotification = JSON.parse(await readKV(env, notificationKey) || "null"); } catch {}
@@ -3588,7 +3591,7 @@ async function runCryptoEarlyMomentumRadar(env) {
     notificationSent: false,
     notificationStatus: detection.level === "NONE" ? "NO_DETECTION" : "NOT_EVALUATED"
   };
-  if (isTelegramMomentumAlert(detection, signal)) {
+  if (!TELEGRAM_DIRECTIONAL_ONLY && isTelegramMomentumAlert(detection, signal)) {
     const key = "early_momentum_BTCUSD_" + detection.level + "_" + detection.direction;
     let previous = null;
     try { previous = JSON.parse(await readKV(env, key) || "null"); } catch {}
@@ -3797,7 +3800,7 @@ async function scheduledCheck(env, ctx) {
       const dashboard = await dashboardResponse.json();
       const forecastAlert = buildOracleForecastAlert(dashboard.oracleForecast);
       let forecastNotification = { status: "NOT_ELIGIBLE", sent: false };
-      if (forecastAlert) {
+      if (!TELEGRAM_DIRECTIONAL_ONLY && forecastAlert) {
         const notificationKey = "oracle_forecast_telegram_" + forecastAlert.instrument;
         let previousNotification = null;
         try { previousNotification = JSON.parse(await readKV(env, notificationKey) || "null"); } catch {}
@@ -3874,6 +3877,7 @@ async function scheduledCheck(env, ctx) {
     const earlyMomentum = detectEarlyMomentum(signal);
     signal.earlyMomentum = earlyMomentum;
     if (isTelegramMomentumAlert(earlyMomentum, signal)) {
+      if (!TELEGRAM_DIRECTIONAL_ONLY) {
       const earlyKey = "early_momentum_" + earlyMomentum.level + "_" + earlyMomentum.direction;
       let previousEarly = null;
       try { previousEarly = JSON.parse(await readKV(env, earlyKey) || "null"); } catch {}
@@ -3894,6 +3898,7 @@ async function scheduledCheck(env, ctx) {
       } else {
         signal.earlyMomentum.notificationSent = false;
         signal.earlyMomentum.cooldownActive = true;
+      }
       }
     } else if (earlyMomentum.level !== "NONE") {
       signal.earlyMomentum.notificationSent = false;
