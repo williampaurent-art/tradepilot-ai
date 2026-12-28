@@ -46,6 +46,11 @@
     "hourUTC13": {
       "train": {"trades":691,"tp":366,"sl":294,"tpBeforeSlPct":55.45,"meanNet":0.5181,"profitFactor":1.238},
       "validation": {"trades":492,"tp":257,"sl":235,"tpBeforeSlPct":52.24,"meanNet":0.2235,"profitFactor":1.094},
+      "directionBreakdown": {
+        "train": {"SELL":{"trades":680,"tp":359,"sl":290,"meanNet":0.504,"profitFactor":1.231},"BUY":{"trades":11,"tp":7,"sl":4,"meanNet":1.364,"profitFactor":1.750}},
+        "validation": {"SELL":{"trades":478,"tp":250,"sl":228,"meanNet":0.230,"profitFactor":1.096},"BUY":{"trades":14,"tp":7,"sl":7,"meanNet":0.000,"profitFactor":1.000}}
+      },
+      "note": "The apparent edge is overwhelmingly based on SELL observations; BUY sample is too small to infer an independent long edge (11 train, 14 validation).",
       "validationIllustrativeAdditionalCostPerTrade": {
         "0.1": {"meanNet":0.1235,"profitFactor":1.051},
         "0.2": {"meanNet":0.0235,"profitFactor":1.010}
