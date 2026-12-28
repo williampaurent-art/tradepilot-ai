@@ -10,7 +10,8 @@ test("volatility exhaustion motif emits a shadow BUY only in the validated UTC w
     atr14_over_atr50: 1.45,
     rsi14: 38,
     close_location: 0.52,
-    utc_hour: 14
+    utc_hour: 14,
+    return_15_atr: -1.2
   });
   assert.equal(result.action, "BUY");
   assert.equal(result.status, "SHADOW_ONLY");
@@ -19,14 +20,25 @@ test("volatility exhaustion motif emits a shadow BUY only in the validated UTC w
   assert.equal(result.slDistance, 5);
   assert.equal("probability" in result, false);
   assert.equal(classifyAbsorptionSimilarity({
-    atr14_over_atr50: 1.45, rsi14: 38, close_location: 0.52, utc_hour: 12
+    atr14_over_atr50: 1.45, rsi14: 38, close_location: 0.52,
+    utc_hour: 12, return_15_atr: -1.2
   }).action, "WAIT");
+});
+
+test("strong 15-minute sell pressure blocks a countertrend BUY", () => {
+  const result = classifyAbsorptionSimilarity({
+    atr14_over_atr50: 1.45, rsi14: 38, close_location: 0.52,
+    utc_hour: 14, return_15_atr: -3.4
+  });
+  assert.equal(result.action, "WAIT");
+  assert.equal(result.reason, "strong_15m_sell_pressure_block");
 });
 
 test("other patterns and incomplete features remain WAIT", () => {
   assert.equal(classifyAbsorptionSimilarity({}).action, "WAIT");
   assert.equal(classifyAbsorptionSimilarity({
-    atr14_over_atr50: 1, rsi14: 50, close_location: 0.9, utc_hour: 14
+    atr14_over_atr50: 1, rsi14: 50, close_location: 0.9,
+    utc_hour: 14, return_15_atr: -1
   }).action, "WAIT");
 });
 
