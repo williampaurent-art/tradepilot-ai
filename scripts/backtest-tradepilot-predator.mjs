@@ -39,10 +39,12 @@ function makeTrendSeries(size){
   if(values.length<40)return out;
   let fast=values.slice(0,9).reduce((a,b)=>a+b,0)/9;
   let slow=values.slice(0,21).reduce((a,b)=>a+b,0)/21;
-  for(let i=9;i<values.length;i++) fast=values[i]*(2/10)+fast*(8/10);
-  for(let i=21;i<values.length;i++){
-    slow=values[i]*(2/22)+slow*(21/22);
-    out[i]=fast>slow&&values[i]>fast?"BUY":fast<slow&&values[i]<fast?"SELL":null;
+  for(let i=9;i<values.length;i++){
+    fast=values[i]*(2/10)+fast*(8/10);
+    if(i>=21){
+      slow=values[i]*(2/22)+slow*(21/22);
+      out[i]=fast>slow&&values[i]>fast?"BUY":fast<slow&&values[i]<fast?"SELL":null;
+    }
   }
   return out;
 }
