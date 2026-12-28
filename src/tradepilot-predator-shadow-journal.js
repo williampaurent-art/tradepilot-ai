@@ -16,7 +16,9 @@ export function convertMidCandlesToSyntheticBid(bars = [], spread = 0.2) {
     return Object.freeze({ ok: false, reason: "invalid_mid_candle_input" });
   }
   const halfSpread = spread / 2;
-  const converted = bars.map((bar) => ({
+  // BiQuote marks bars reconstructed after an outage as backfilled; their
+  // price basis may differ from ordinary Mid candles, so never mix them in.
+  const converted = bars.filter((bar) => bar?.backfilled !== true).map((bar) => ({
     ts: Math.floor(Number(bar.time) / 1000),
     o: Number(bar.open) - halfSpread,
     h: Number(bar.high) - halfSpread,
