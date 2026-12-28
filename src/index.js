@@ -5577,6 +5577,9 @@ async function handleStatus(env) {
   const oracleCronRaw = await readKV(env, "oracle_cron_status");
   const btcEarlyMomentumRaw = await readKV(env, "btc_early_momentum_state");
   const btcEarlyMomentumCronRaw = await readKV(env, "btc_early_momentum_cron");
+  // Expose only the sanitized forward-shadow summary, never the full journal,
+  // so operators can verify collection without exposing individual records.
+  const predatorShadowRaw = await readKV(env, "predator_forward_shadow_status");
 
   let cron = {
     status: "NOT_YET_EXECUTED",
@@ -5589,6 +5592,7 @@ async function handleStatus(env) {
   let oracleCron = null;
   let btcEarlyMomentum = null;
   let btcEarlyMomentumCron = null;
+  let predatorShadow = null;
 
   try {
     if (cronRaw) cron = JSON.parse(cronRaw);
@@ -5598,6 +5602,7 @@ async function handleStatus(env) {
     if (oracleCronRaw) oracleCron = JSON.parse(oracleCronRaw);
     if (btcEarlyMomentumRaw) btcEarlyMomentum = JSON.parse(btcEarlyMomentumRaw);
     if (btcEarlyMomentumCronRaw) btcEarlyMomentumCron = JSON.parse(btcEarlyMomentumCronRaw);
+    if (predatorShadowRaw) predatorShadow = JSON.parse(predatorShadowRaw);
   } catch {
     // Une donnee KV invalide ne bloque pas le diagnostic.
   }
@@ -5626,6 +5631,7 @@ async function handleStatus(env) {
     oracleCron,
     btcEarlyMomentum,
     btcEarlyMomentumCron,
+    predatorShadow,
     timestamp: new Date().toISOString()
   });
 }
