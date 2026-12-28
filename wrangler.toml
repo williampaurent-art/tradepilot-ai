@@ -24,7 +24,7 @@ database_id = "947195cd-d27e-4805-8337-483fd3ef226e"
 SUPABASE_URL = "https://hehalxaotajtjntfvygr.supabase.co"
 
 [triggers]
-crons = ["*/3 * * * *"]
+crons = ["* * * * *"]
 
 [observability.logs]
 enabled = true
