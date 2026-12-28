@@ -25,7 +25,7 @@ test("rejects Bid/Ask timestamp or count mismatch instead of silently joining", 
   const bid = [candle(1_700_000_040_000, 2000, 2002, 1999, 2001)];
   const ask = [candle(1_700_000_100_000, 2000.2, 2002.3, 1999.2, 2001.2)];
   assert.throws(() => buildDukascopyHistoricalRows(bid, ask), /Invalid, misaligned/);
-  assert.throws(() => buildDukascopyHistoricalRows(bid, []), /count mismatch/);
+  assert.throws(() => buildDukascopyHistoricalRows(bid, [ask[0], candle(1_700_000_160_000, 2000, 2002, 1999, 2001)]), /count mismatch/);
 });
 
 test("rejects crossed or malformed candles", () => {
