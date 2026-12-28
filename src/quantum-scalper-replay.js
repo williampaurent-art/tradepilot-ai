@@ -137,6 +137,9 @@ export function runQuantumHistoricalReplay({
  * barsByTimeframe values use { openTime, closeTime, open, high, low, close }.
  * analyzeFrame receives only candles whose closeTime <= decisionTime.
  * getQuote must return { timestamp, bid, ask, ... } at/before decisionTime.
+ * Confirmed trades are filled at the next M1 executable open (Ask for BUY,
+ * Bid for SELL); the original SL/TP distances are translated to that fill.
+ * If the next open has already crossed the original stop, the entry is skipped.
  * Future M1 candles are isolated and used only by the outcome evaluator.
  */
 export async function replayQuantumScalperPointInTime({
@@ -242,20 +245,62 @@ export async function replayQuantumScalperPointInTime({
         // fallback for legacy fixtures without side-specific candles.
         const executable = signal?.direction === "BUY" ? bar.bid
           : signal?.direction === "SELL" ? bar.ask : null;
+        const entrySide = signal?.direction === "BUY" ? bar.ask
+          : signal?.direction === "SELL" ? bar.bid : null;
         const prices = executable || bar;
-        // Preserve the executable-side opening price: it is required to model
-        // adverse stop-market fills when a historical bar gaps through the stop.
-        return { open: prices.open ?? bar.open, high: prices.high, low: prices.low, close: prices.close };
+        // Exits use the closing side (Bid for BUY, Ask for SELL); entry uses
+        // the opposite side (Ask for BUY, Bid for SELL).
+        return {
+          open: prices.open ?? bar.open,
+          entryOpen: entrySide?.open ?? bar.open,
+          high: prices.high, low: prices.low, close: prices.close
+        };
       });
-    const outcome = signal?.status === "CONFIRMED"
-      ? evaluateQuantumTradeOutcome({
-          signal, candles: futureM1.slice(0, maxOutcomeBars),
-          maxBars: maxOutcomeBars, roundTripCost: costAtDecision
-        })
-      : null;
+    // A signal is observed at the decision close, but a historical order
+    // cannot be assumed filled at that already-known quote. Model entry at
+    // the first executable quote of the next M1 bar.
+    const originalPlan = signal?.tradePlan;
+    const nextBar = futureM1[0];
+    const nextBarEntry = nextBar?.entryOpen ?? nextBar?.open;
+    const validPlan = signal?.status === "CONFIRMED" &&
+      originalPlan && finite(originalPlan.entry) &&
+      finite(originalPlan.stopLoss) && finite(originalPlan.takeProfit);
+    const crossedOriginalStopBeforeEntry = validPlan && finite(nextBarEntry) &&
+      (signal.direction === "BUY"
+        ? nextBarEntry <= originalPlan.stopLoss
+        : signal.direction === "SELL" ? nextBarEntry >= originalPlan.stopLoss : true);
+    const entryDelta = validPlan && finite(nextBarEntry)
+      ? nextBarEntry - originalPlan.entry : 0;
+    const executionSignal = validPlan && finite(nextBarEntry) && !crossedOriginalStopBeforeEntry
+      ? {
+          ...signal,
+          tradePlan: {
+            ...originalPlan,
+            entry: nextBarEntry,
+            stopLoss: originalPlan.stopLoss + entryDelta,
+            takeProfit: originalPlan.takeProfit + entryDelta
+          }
+        }
+      : signal;
+    const outcome = signal?.status !== "CONFIRMED" ? null
+      : !nextBar ? { status: "PENDING", barsObserved: 0, reason: "NO_NEXT_M1_BAR" }
+        : crossedOriginalStopBeforeEntry
+          ? { status: "SKIPPED", reason: "ENTRY_INVALIDATED_BEFORE_NEXT_BAR_FILL" }
+          : evaluateQuantumTradeOutcome({
+              signal: executionSignal, candles: futureM1.slice(0, maxOutcomeBars),
+              maxBars: maxOutcomeBars, roundTripCost: costAtDecision
+            });
 
     records.push({
       decisionTime,
+      entryExecution: signal?.status === "CONFIRMED" ? {
+        status: crossedOriginalStopBeforeEntry ? "SKIPPED" : nextBar ? "FILLED" : "PENDING",
+        price: crossedOriginalStopBeforeEntry || !nextBar ? null : nextBarEntry,
+        source: nextBar ? (signal.direction === "BUY" ? "ASK_OPEN_NEXT_M1" : "BID_OPEN_NEXT_M1") : null,
+        originalSignalEntry: originalPlan?.entry ?? null,
+        originalStopLoss: originalPlan?.stopLoss ?? null,
+        originalTakeProfit: originalPlan?.takeProfit ?? null
+      } : null,
       availableBars: Object.fromEntries(results.map(row => [
         row.timeframe, row.ok ? row.analysis.candles?.length ?? 0 : 0
       ])),

@@ -76,8 +76,12 @@ test("point-in-time replay never exposes future bars to indicator analysis", asy
   });
   const analyzed = [];
   const result = await replayQuantumScalperPointInTime({
-    barsByTimeframe: { M1: [bar(0, 60_000), bar(60_000, 120_000), bar(120_000, 180_000, 111)] },
+    barsByTimeframe: { M1: [
+      bar(0, 60_000), bar(60_000, 120_000),
+      { openTime: 120_000, closeTime: 180_000, open: 100, high: 111, low: 99, close: 110 }
+    ] },
     decisionTimes: [120_000],
+    maxOutcomeBars: 1,
     getQuote: () => ({ timestamp: 119_000, bid: 99, ask: 100 }),
     analyzeFrame: ({ candles, decisionTime }) => {
       analyzed.push(...candles.map(c => c.closeTime));
@@ -92,6 +96,8 @@ test("point-in-time replay never exposes future bars to indicator analysis", asy
   assert.deepEqual(analyzed, [60_000, 120_000]);
   assert.equal(result.records[0].availableBars.M1, 2);
   assert.equal(result.records[0].outcome.status, "WIN");
+  assert.equal(result.records[0].entryExecution.price, 100);
+  assert.equal(result.records[0].entryExecution.source, "ASK_OPEN_NEXT_M1");
   assert.equal(result.liveTrading, false);
 });
 
@@ -174,8 +180,14 @@ test("point-in-time replay reports net performance and resolves historical conte
   });
   const calendarTimes = [], marketTimes = [], costTimes = [];
   const result = await replayQuantumScalperPointInTime({
-    barsByTimeframe: { M1: [bar(0, 60_000), bar(60_000, 120_000), bar(120_000, 180_000, 111)] },
+    barsByTimeframe: { M1: [
+      bar(0, 60_000), bar(60_000, 120_000),
+      { openTime: 120_000, closeTime: 180_000, open: 100.1, high: 111.2, low: 99.8, close: 110.9,
+        bid: { open: 100, high: 111.1, low: 99.7, close: 110.8 },
+        ask: { open: 100.2, high: 111.3, low: 99.9, close: 111 } }
+    ] },
     decisionTimes: [120_000],
+    maxOutcomeBars: 1,
     getQuote: () => ({ timestamp: 119_000, bid: 99, ask: 100 }),
     analyzeFrame: ({ candles }) => ({ candles, dataQuality: { ok: true } }),
     getCalendar: ({ decisionTime }) => { calendarTimes.push(decisionTime); return { status: "HISTORICAL_FIXTURE" }; },
@@ -270,9 +282,9 @@ test("point-in-time replay uses bid open to model a long stop gap fill", async (
       tradePlan: { entry: 100, stopLoss: 90, takeProfit: 110 }
     })
   });
-  assert.equal(result.records[0].outcome.exitReason, "STOP_LOSS");
-  assert.equal(result.records[0].outcome.exitPrice, 85);
-  assert.equal(result.records[0].outcome.netR, -1.5);
+  assert.equal(result.records[0].entryExecution.status, "SKIPPED");
+  assert.equal(result.records[0].outcome.status, "SKIPPED");
+  assert.equal(result.records[0].outcome.reason, "ENTRY_INVALIDATED_BEFORE_NEXT_BAR_FILL");
 });
 
 test("point-in-time replay uses ask open to model a short stop gap fill", async () => {
@@ -295,7 +307,49 @@ test("point-in-time replay uses ask open to model a short stop gap fill", async 
       tradePlan: { entry: 100, stopLoss: 110, takeProfit: 90 }
     })
   });
-  assert.equal(result.records[0].outcome.exitReason, "STOP_LOSS");
-  assert.equal(result.records[0].outcome.exitPrice, 115);
-  assert.equal(result.records[0].outcome.netR, -1.5);
+  assert.equal(result.records[0].entryExecution.status, "SKIPPED");
+  assert.equal(result.records[0].outcome.status, "SKIPPED");
+  assert.equal(result.records[0].outcome.reason, "ENTRY_INVALIDATED_BEFORE_NEXT_BAR_FILL");
+});
+
+test("point-in-time replay fills a BUY at the next ask open and translates TP/SL", async () => {
+  const { replayQuantumScalperPointInTime } = await import("../src/quantum-scalper-replay.js");
+  const result = await replayQuantumScalperPointInTime({
+    barsByTimeframe: { M1: [{
+      openTime: 60_000, closeTime: 120_000, open: 100.2, high: 106, low: 99, close: 104,
+      bid: { open: 100, high: 105.3, low: 98.8, close: 103.8 },
+      ask: { open: 100.2, high: 105.2, low: 99, close: 104 }
+    }] },
+    decisionTimes: [60_000],
+    getQuote: () => ({ timestamp: 59_000, bid: 99.9, ask: 100 }),
+    analyzeFrame: () => null,
+    maxOutcomeBars: 1,
+    buildSignal: () => ({
+      status: "CONFIRMED", direction: "BUY",
+      tradePlan: { entry: 100, stopLoss: 95, takeProfit: 105 }
+    })
+  });
+  assert.equal(result.records[0].entryExecution.price, 100.2);
+  assert.equal(result.records[0].outcome.exitReason, "TAKE_PROFIT");
+  assert.equal(result.records[0].outcome.exitPrice, 105.2);
+});
+
+test("point-in-time replay skips entry when next executable open crossed original stop", async () => {
+  const { replayQuantumScalperPointInTime } = await import("../src/quantum-scalper-replay.js");
+  const result = await replayQuantumScalperPointInTime({
+    barsByTimeframe: { M1: [{
+      openTime: 60_000, closeTime: 120_000, open: 89, high: 96, low: 84, close: 92,
+      bid: { open: 89, high: 96, low: 84, close: 92 },
+      ask: { open: 89.2, high: 96.2, low: 84.2, close: 92.2 }
+    }] },
+    decisionTimes: [60_000],
+    getQuote: () => ({ timestamp: 59_000, bid: 99.9, ask: 100 }),
+    analyzeFrame: () => null,
+    buildSignal: () => ({
+      status: "CONFIRMED", direction: "BUY",
+      tradePlan: { entry: 100, stopLoss: 90, takeProfit: 110 }
+    })
+  });
+  assert.equal(result.records[0].entryExecution.status, "SKIPPED");
+  assert.equal(result.records[0].outcome.status, "SKIPPED");
 });
