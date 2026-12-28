@@ -90,6 +90,14 @@ export function advancePredatorShadowJournal(state = {}, bars = [], now = Date.n
     if (records.some((item) => item.signalTs === signalBar.ts)) continue;
     if (i < 199 || normalized[i + 1].ts !== signalBar.ts + 60) continue;
 
+    if (signalBar.ts % 300 !== 240) {
+      lastEvaluation = Object.freeze({
+        signalTs: signalBar.ts, action: "WAIT",
+        reason: "awaiting_completed_utc_m5_boundary", features: null
+      });
+      continue;
+    }
+
     const signal = signalBuilder(normalized.slice(i - 199, i + 1));
     lastEvaluation = Object.freeze({ signalTs: signalBar.ts, action: signal.action || "WAIT", reason: signal.reason || null, features: signal.features || null });
     if (signal.action !== "BUY" || signal.status !== "SHADOW_ONLY") continue;
