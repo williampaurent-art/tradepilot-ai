@@ -3237,7 +3237,7 @@ async function handleX10Virtual(env) {
       netPriceMove: Number(closed.reduce((sum, item) => sum + (Number(item.realizedMove) || 0), 0).toFixed(3))
     },
     history: state.history.slice(0, 30),
-    riskNotice: "Les TP sont des mouvements du cours XAUUSD, pas des gains en USD. Le P&L monétaire et le risque en dollars restent non calculés tant que le contrat, le volume et les coûts Ultima Markets ne sont pas vérifiés. La surveillance se fait à chaque cron de 3 minutes : gaps, spread et slippage peuvent dépasser les seuils observés.",
+    riskNotice: "Les TP sont des mouvements du cours XAUUSD, pas des gains en USD. Le P&L monétaire et le risque en dollars restent non calculés tant que le contrat, le volume et les coûts Ultima Markets ne sont pas vérifiés. La surveillance est programmée chaque minute ; gaps, spread et slippage peuvent néanmoins dépasser les seuils observés.",
     execution: "AUCUN ORDRE REEL"
   });
 }
@@ -6779,7 +6779,7 @@ async function handleHealth(env) {
     telegramConfigured: telegramConfigured(env),
     telegramGroupConfigured: Boolean(env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_GROUP_CHAT_ID),
     aiConfigured: Boolean(env.AI && typeof env.AI.run === "function"),
-    cronExpected: "*/3 * * * *",
+    cronExpected: "* * * * *",
     liveTrading: false,
     execution: "AUCUN ORDRE REEL"
   });
