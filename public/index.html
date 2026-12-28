@@ -477,7 +477,7 @@ body.btc-mode main > section:not(#fast-cockpit):not(#bot-builder-entry):not(#mar
  .topright .pill{flex:0 1 auto;padding:6px 8px;font-size:9px}
  .topright .btn{flex:0 0 auto;padding:8px 10px;font-size:10px}
  .mainnav{display:none!important}
- .mobile-dock{position:fixed;z-index:1000;left:9px;right:9px;bottom:calc(8px + env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px;padding:7px 5px 6px;border:1px solid rgba(243,200,107,.22);border-radius:17px;background:rgba(8,14,24,.94);backdrop-filter:blur(22px);box-shadow:0 12px 40px rgba(0,0,0,.48)}
+ .mobile-dock{position:fixed;z-index:1000;left:9px;right:9px;bottom:calc(8px + env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:3px;padding:7px 5px 6px;border:1px solid rgba(243,200,107,.22);border-radius:17px;background:rgba(8,14,24,.94);backdrop-filter:blur(22px);box-shadow:0 12px 40px rgba(0,0,0,.48)}
  .mobile-dock a{min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:5px 2px;border-radius:11px;color:#8999b0;text-decoration:none;font-size:9px;font-weight:750;letter-spacing:.1px;transition:background .16s ease,color .16s ease}
  .mobile-dock a .dock-icon{font-size:17px;line-height:1.05;font-weight:800}
  .mobile-dock a.active{color:var(--gold);background:rgba(243,200,107,.12)}
@@ -546,6 +546,7 @@ body.btc-mode main > section:not(#fast-cockpit):not(#bot-builder-entry):not(#mar
  <a href="#scalping-intelligence" data-dock="scalp"><span class="dock-icon">⌁</span><span>Scalping</span></a>
  <a href="#timeframe-view" data-dock="frames"><span class="dock-icon">▥</span><span>Unités</span></a>
  <a href="#market-view" data-dock="chart"><span class="dock-icon">⌗</span><span>Graphique</span></a>
+ <a href="/predator.html" aria-label="Ouvrir Predator Lab"><span class="dock-icon">🐺</span><span>Predator</span></a>
 </nav>
 <section id="fast-cockpit" class="fast-cockpit" aria-label="Cockpit de scalping XAUUSD">
  <div class="fast-topline"><div><span class="fast-live-dot"></span><span id="fastMarketState">SYNCHRONISATION DU MARCHÉ</span><span class="fast-symbol" id="fastSymbolLabel">XAUUSD · ORACLE DESK</span></div><div class="oracle-market-picker"><label for="oracleMarketSelect">MARCHÉ ORACLE</label><select id="oracleMarketSelect" aria-label="Marché analysé par Oracle"><option value="XAUUSD">XAU/USD · OR</option><option value="BTCUSD">BTC/USD · BITCOIN</option></select><span id="fastUpdated">—</span></div></div>
