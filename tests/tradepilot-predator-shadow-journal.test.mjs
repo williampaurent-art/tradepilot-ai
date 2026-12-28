@@ -141,3 +141,18 @@ test("exposes the latest WAIT reason and measured features without creating an o
   assert.equal(result.lastEvaluation.reason, "no_volatility_exhaustion_match");
   assert.equal(result.lastEvaluation.features.rsi14, 52);
 });
+
+
+test("does not run indicator evaluation on non-M5-boundary candles", () => {
+  const bars = motifBars().map((bar) => ({ ...bar, ts: bar.ts + 60 }));
+  let builderCalls = 0;
+  const result = advancePredatorShadowJournal({}, bars, Date.now(), () => {
+    builderCalls += 1;
+    return { action: "WAIT", status: "SHADOW_ONLY", reason: "should_not_run" };
+  });
+  assert.equal(result.ok, true);
+  assert.equal(builderCalls, 0);
+  assert.equal(result.created, 0);
+  assert.equal(result.lastEvaluation.reason, "awaiting_completed_utc_m5_boundary");
+  assert.equal(result.lastEvaluation.signalTs % 300, 0);
+});
