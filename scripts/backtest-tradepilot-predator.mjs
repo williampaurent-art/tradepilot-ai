@@ -7,6 +7,7 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { gunzipSync } from "node:zlib";
 import { analyzePredator } from "../src/tradepilot-predator.js";
+import { buildClosedUtcTrendSeries } from "../src/mtf-closed-buckets.js";
 
 const args = Object.fromEntries(process.argv.slice(2).reduce((out, value, index, all) => {
   if (value.startsWith("--")) out.push([value.slice(2), all[index + 1]]);
@@ -29,49 +30,8 @@ for (let i=0;i<rows.length;i++) {
 const bars=rows.map(r=>({time:r.ts,open:r.o,high:r.h,low:r.l,close:r.c,volume:r.v}));
 const trainEnd=Math.floor(rows.length*0.6), validationEnd=Math.floor(rows.length*0.8);
 const splitAt=i=>i<trainEnd?"train":i<validationEnd?"validation":"test";
-function makeClosedUtcTrendSeries(size){
-  const seconds=size*60;
-  const groups=new Map();
-  for(let i=0;i<rows.length;i++){
-    const bucket=Math.floor(rows[i].ts/seconds)*seconds;
-    if(!groups.has(bucket))groups.set(bucket,[]);
-    groups.get(bucket).push(i);
-  }
-  const completed=[];
-  for(const [bucket,indices] of groups){
-    if(indices.length!==size)continue;
-    let contiguous=true;
-    for(let j=1;j<indices.length;j++){
-      if(indices[j]!==indices[j-1]+1||rows[indices[j]].ts-rows[indices[j-1]].ts!==60){contiguous=false;break;}
-    }
-    if(!contiguous||rows[indices[0]].ts!==bucket||rows[indices.at(-1)].ts!==bucket+seconds-60)continue;
-    completed.push({bucket,close:bars[indices.at(-1)].close});
-  }
-  completed.sort((a,b)=>a.bucket-b.bucket);
-  const trends=new Map();
-  // Never let an EMA bridge a missing/incomplete UTC bucket. Restart warm-up
-  // after every gap so MTF context cannot connect separate quote sessions.
-  let segment=[];
-  const flushSegment=()=>{
-    if(segment.length<21){segment=[];return;}
-    let fast=segment.slice(0,9).reduce((sum,item)=>sum+item.close,0)/9;
-    let slow=segment.slice(0,21).reduce((sum,item)=>sum+item.close,0)/21;
-    for(let i=21;i<segment.length;i++){
-      fast=segment[i].close*(2/10)+fast*(8/10);
-      slow=segment[i].close*(2/22)+slow*(21/22);
-      const close=segment[i].close;
-      trends.set(segment[i].bucket,fast>slow&&close>fast?"BUY":fast<slow&&close<fast?"SELL":null);
-    }
-    segment=[];
-  };
-  for(const item of completed){
-    if(segment.length&&item.bucket-segment.at(-1).bucket!==seconds)flushSegment();
-    segment.push(item);
-  }
-  flushSegment();
-  return trends;
-}
-const m5Trend=makeClosedUtcTrendSeries(5),m15Trend=makeClosedUtcTrendSeries(15);
+
+const m5Trend=buildClosedUtcTrendSeries(rows,5),m15Trend=buildClosedUtcTrendSeries(rows,15);
 function summarize(list){
   const tp=list.filter(x=>x.result==="TP").length,sl=list.filter(x=>x.result==="SL").length;
   const expired=list.filter(x=>x.result==="EXPIRED").length,net=list.reduce((s,x)=>s+x.net,0);
