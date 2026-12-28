@@ -132,6 +132,45 @@ for (const scenario of scenarios) {
   });
   reports.push({ scenario, candidates, foldCount: 59 });
 }
+// Holding-period sensitivity: the prior run showed most $5/$5 positions
+// timing out after 12 M1 bars. Keep entries and fixed $5/$5 geometry unchanged;
+// extend only the maximum holding horizon on the MTF candidates.
+const holdingPeriodSensitivity = [];
+for (const maxHoldBars of [12, 30, 60]) {
+  for (const scenario of [scenarios[0], scenarios[1]]) {
+    const candidates = multiTimeframe.map(set => {
+      const foldRows = [];
+      let testStart = 2000;
+      while (testStart + 30000 + maxHoldBars <= candles.length) {
+        const testEnd = testStart + 30000;
+        const evaluationEnd = testEnd + maxHoldBars;
+        const foldCandles = candles.slice(testStart, evaluationEnd);
+        const foldSignals = set.signals
+          .filter(signal => signal.index >= testStart && signal.index < testEnd)
+          .map(signal => ({ ...signal, index: signal.index - testStart }));
+        const row = runBidAskFold(foldCandles, foldSignals, { ...scenario, maxHoldBars });
+        if (row.trades > 0) foldRows.push(row);
+        testStart = evaluationEnd;
+      }
+      const mean = key => foldRows.length ? foldRows.reduce((sum, row) => sum + row[key], 0) / foldRows.length : null;
+      const total = key => foldRows.reduce((sum, row) => sum + row[key], 0);
+      return {
+        indicator: set.name,
+        folds: foldRows.length,
+        foldsPositiveExpectancy: foldRows.filter(row => row.expectancy > 0).length,
+        totalTrades: total("trades"),
+        tpHits: total("tpHits"),
+        slHits: total("slHits"),
+        timeExits: total("timeExits"),
+        meanFoldExpectancy: mean("expectancy") === null ? null : Number(mean("expectancy").toFixed(6)),
+        meanProfitFactor: mean("profitFactor") === null ? null : Number(mean("profitFactor").toFixed(4)),
+        meanWinRate: mean("winRate") === null ? null : Number(mean("winRate").toFixed(3))
+      };
+    });
+    holdingPeriodSensitivity.push({ maxHoldBars, scenario, candidates });
+  }
+}
+
 const report = {
   instrument: "XAUUSD spot gold reconstructed broker feed; not Ultima quote stream",
   source: "CarlosSilva1/xauusd-ticks, 2021-05-24 to 2026-05-24, CC BY 4.0",
@@ -147,7 +186,7 @@ const report = {
     multiTimeframe: multiTimeframe.map(x => x.name),
     multiTimeframeMethod: "M1 trigger with EMA9/21 M5 direction and ADX/DI M15 regime; complete contiguous UTC higher-timeframe bars admitted only after close."
   },
-  researchOnly: true, productionEligible: false, scenarios: reports
+  researchOnly: true, productionEligible: false, scenarios: reports,\n  holdingPeriodSensitivity: {\n    purpose: "Fixed $5 TP/$5 SL; test whether extending the M1 holding horizon beyond 12 bars improves executable bid/ask outcomes. Entries and candidate definitions remain unchanged.",\n    maxHoldBars: [12, 30, 60],\n    scenarios: [scenarios[0].label, scenarios[1].label],\n    results: holdingPeriodSensitivity\n  }
 };
 fs.mkdirSync(new URL("../artifacts/", import.meta.url), { recursive: true });
 fs.writeFileSync(output, JSON.stringify(report, null, 2));
