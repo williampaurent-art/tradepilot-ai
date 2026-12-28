@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { CRYPTO_INTERVALS } from "../src/index.js";
+import { CRYPTO_INTERVALS } from "../src/crypto-intervals.js";
 
 test("Kraken BTC interval map supports every configured timeframe", () => {
   assert.deepEqual(CRYPTO_INTERVALS, {
