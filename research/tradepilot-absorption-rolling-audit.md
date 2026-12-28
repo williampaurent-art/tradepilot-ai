@@ -66,3 +66,9 @@ An independent full-archive implementation of the frozen rule reproduces the val
 ## Decision
 
 Do not merge into the production engine, enable Telegram alerts, or deploy this candidate. The fixed rule has inconsistent quarter/half-year performance and only 18 untouched test trades. More data and a larger, prospectively frozen paper/shadow sample are required. No claim of profitability is made.
+
+## Full-archive descriptive result and drawdown
+
+Across the full archive, this independent replay generated 101 trades: 57 TP, 39 SL, 1 time exit and 4 quote-gap exits; net +$88.85 price units, mean +$0.88/trade, PF 1.45. This is a mixed-period descriptive total that includes the validation period used to choose the filters; it is not a clean out-of-sample performance estimate.
+
+The chronological trade-equity diagnostic shows a maximum peak-to-trough drawdown of approximately -$41.65 and a longest losing streak of five trades. These are price-unit results under the specified fixed $5 barrier model, not account-currency returns or a position-sizing simulation. The positive full-archive net must not obscure the 2023 losses, weak quarters, and small sample sizes.
