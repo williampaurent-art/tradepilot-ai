@@ -172,3 +172,26 @@ test("journal records an experimental SELL candidate without promoting it to liv
   assert.equal(result.state.records[0].action, "SELL");
   assert.equal(result.state.records[0].strategyVersion, "absorption-bidirectional-v2");
 });
+
+test("persists the last M5-boundary WAIT instead of hiding it behind later M1 candles", () => {
+  const bars = motifBars();
+  const first = advancePredatorShadowJournal({}, bars, Date.now(), () => ({
+    action: "WAIT", status: "SHADOW_ONLY", reason: "m5_setup_not_confirmed",
+    features: { rsi14: 52 }
+  }));
+  assert.equal(first.ok, true);
+  assert.equal(first.lastEvaluation.reason, "m5_setup_not_confirmed");
+  assert.equal(first.state.lastBoundaryEvaluation.signalTs % 300, 240);
+
+  const extended = [...bars, {
+    ts: bars[bars.length - 1].ts + 60,
+    o: 2000, h: 2001, l: 1999, c: 2000
+  }];
+  const second = advancePredatorShadowJournal(first.state, extended, Date.now(), () => {
+    throw new Error("non-boundary M1 candles must not invoke the strategy builder");
+  });
+  assert.equal(second.ok, true);
+  assert.equal(second.lastEvaluation.reason, "m5_setup_not_confirmed");
+  assert.equal(second.latestEvaluation.reason, "awaiting_completed_utc_m5_boundary");
+  assert.equal(second.state.lastProcessedTs, extended[extended.length - 2].ts);
+});
