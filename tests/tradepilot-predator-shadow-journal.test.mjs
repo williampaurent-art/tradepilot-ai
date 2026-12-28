@@ -55,7 +55,7 @@ test("first journal cycle inspects only the newest completed signal/entry pair",
   assert.ok(Array.isArray(result.state.records));
 });
 
-test("does not use future candles to close a position before later signals", () => {
+test("does not use future candles to close a position before they arrive", () => {
   const priorSignalTs = 1_699_974_240;
   const startTs = priorSignalTs - 189 * 60;
   const bars = Array.from({ length: 250 }, (_, i) => ({
@@ -67,16 +67,20 @@ test("does not use future candles to close a position before later signals", () 
     signalBar: bars[189], nextBar: bars[190], spread: 0.2
   });
   assert.equal(initial.ok, true);
-  const result = advancePredatorShadowJournal(
-    { lastProcessedTs: priorSignalTs, records: [initial.observation] },
-    bars, Date.now(), () => ({ action: "BUY", status: "SHADOW_ONLY" })
+  const state = { lastProcessedTs: priorSignalTs, records: [initial.observation] };
+  const first = advancePredatorShadowJournal(
+    state, bars.slice(0, 205), Date.now(), () => ({ action: "WAIT" })
   );
-  assert.equal(result.ok, true);
-  assert.equal(result.resolved, 1);
-  assert.equal(result.created, 1);
-  assert.equal(result.state.records[0].outcome, "TP");
-  assert.equal(result.state.records[0].exitTs, bars[210].ts);
-  assert.equal(result.state.records[1].signalTs, bars[214].ts);
+  assert.equal(first.ok, true);
+  assert.equal(first.resolved, 0);
+  assert.equal(first.state.records[0].status, "OPEN");
+  const second = advancePredatorShadowJournal(
+    first.state, bars.slice(0, 220), Date.now(), () => ({ action: "WAIT" })
+  );
+  assert.equal(second.ok, true);
+  assert.equal(second.resolved, 1);
+  assert.equal(second.state.records[0].outcome, "TP");
+  assert.equal(second.state.records[0].exitTs, bars[210].ts);
 });
 
 test("journal cursor prevents replaying the same completed candle pair", () => {
