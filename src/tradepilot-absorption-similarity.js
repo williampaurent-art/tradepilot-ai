@@ -12,7 +12,8 @@ const wait = (reason, features = null) => Object.freeze({
 
 /**
  * Experimental XAUUSD volatility-exhaustion motif.
- * Validation-selected gates: 13:00–20:59 UTC and 15-minute normalized return > -3 ATR.
+ * BUY gates reflect the prior research-selected pattern; SELL is a mirrored,
+ * unvalidated hypothesis and is deliberately labelled separately.
  * Historical pattern match only; not a calibrated probability or live trade instruction.
  */
 export function classifyAbsorptionSimilarity(features = {}) {
