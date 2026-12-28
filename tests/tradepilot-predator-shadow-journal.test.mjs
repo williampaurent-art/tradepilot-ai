@@ -156,3 +156,19 @@ test("does not run indicator evaluation on non-M5-boundary candles", () => {
   assert.equal(result.lastEvaluation.reason, "awaiting_completed_utc_m5_boundary");
   assert.equal(result.lastEvaluation.signalTs % 300, 0);
 });
+
+
+test("journal records an experimental SELL candidate without promoting it to live trading", () => {
+  const result = advancePredatorShadowJournal(
+    {}, motifBars(), Date.now(),
+    () => ({
+      action: "SELL", status: "SHADOW_ONLY",
+      reason: "experimental_mirrored_sell_hypothesis_not_validated",
+      evidenceClass: "EXPERIMENTAL_UNVALIDATED"
+    })
+  );
+  assert.equal(result.ok, true);
+  assert.equal(result.created, 1);
+  assert.equal(result.state.records[0].action, "SELL");
+  assert.equal(result.state.records[0].strategyVersion, "absorption-bidirectional-v2");
+});
