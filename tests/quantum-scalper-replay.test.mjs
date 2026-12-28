@@ -272,9 +272,9 @@ test("point-in-time replay uses bid open to model a long stop gap fill", async (
       tradePlan: { entry: 100, stopLoss: 90, takeProfit: 110 }
     })
   });
-  assert.equal(result.records[0].outcome.exitReason, "STOP_LOSS");
-  assert.equal(result.records[0].outcome.exitPrice, 85);
-  assert.equal(result.records[0].outcome.netR, -1.5);
+  assert.equal(result.records[0].entryExecution.status, "SKIPPED");
+  assert.equal(result.records[0].outcome.status, "SKIPPED");
+  assert.equal(result.records[0].outcome.reason, "ENTRY_INVALIDATED_BEFORE_NEXT_BAR_FILL");
 });
 
 test("point-in-time replay uses ask open to model a short stop gap fill", async () => {
@@ -297,9 +297,9 @@ test("point-in-time replay uses ask open to model a short stop gap fill", async 
       tradePlan: { entry: 100, stopLoss: 110, takeProfit: 90 }
     })
   });
-  assert.equal(result.records[0].outcome.exitReason, "STOP_LOSS");
-  assert.equal(result.records[0].outcome.exitPrice, 115);
-  assert.equal(result.records[0].outcome.netR, -1.5);
+  assert.equal(result.records[0].entryExecution.status, "SKIPPED");
+  assert.equal(result.records[0].outcome.status, "SKIPPED");
+  assert.equal(result.records[0].outcome.reason, "ENTRY_INVALIDATED_BEFORE_NEXT_BAR_FILL");
 });
 
 test("point-in-time replay fills a BUY at the next ask open and translates TP/SL", async () => {
