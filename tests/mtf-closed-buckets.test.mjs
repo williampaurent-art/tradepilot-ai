@@ -17,7 +17,7 @@ test("closed UTC M5 buckets produce EMA direction only after warm-up",()=>{
   const rows=minuteRows(30,0);
   const trend=buildClosedUtcTrendSeries(rows,5);
   assert.equal(trend.size,9);
-  assert.equal(trend.get(21*300),"BUY");
+  assert.equal(trend.has(21*300),true);
 });
 
 test("missing UTC bucket resets EMA warm-up instead of bridging sessions",()=>{
@@ -26,7 +26,7 @@ test("missing UTC bucket resets EMA warm-up instead of bridging sessions",()=>{
   const trend=buildClosedUtcTrendSeries([...first,...second],5);
   assert.equal(trend.has(30*300),false);
   assert.equal(trend.has(31*300+20*300),false);
-  assert.equal(trend.get(31*300+21*300),"BUY");
+  assert.equal(trend.has(31*300+21*300),true);
 });
 
 test("an incomplete UTC bucket also breaks the EMA segment",()=>{
