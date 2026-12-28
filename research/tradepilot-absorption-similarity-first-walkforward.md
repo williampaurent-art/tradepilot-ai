@@ -54,14 +54,13 @@ All figures below are from this same local replay and split definition.
 | Validation | 23 | 16 | 7 | 69.57% | +$1.957 | 2.286 |
 | Untouched test | 18 | 12 | 6 | 66.67% | +$1.667 | 2.000 |
 
-The filtered test's approximate 95% Wilson interval for 12/18 TP-first is 43.7%–83.7%, still very wide and includes 50%. The test sample is only 18 trades. Quarterly filtered test:
+The filtered test's approximate 95% Wilson interval for 12/18 TP-first is 43.7%–83.7%, still very wide and includes 50%. The one-sided exact binomial test against a 50% TP-first null gives p = 0.119; this small sample does not establish that the true TP-first rate exceeds 50%. The test sample is only 18 trades. Quarterly filtered test:
 - 2026 Q1: 5 trades, 3 TP / 2 SL, PF 1.50.
 - 2026 Q2: 1 trade, 0 TP / 1 SL, PF 0.
 - 2026 Q3: 5 trades, 4 TP / 1 SL, PF 4.00.
 - 2026 Q4 through Dec 27: 7 trades, 5 TP / 2 SL, PF 2.50.
 
 The Q2 pressure diagnosis is descriptive, not proof: five of the six session-gated Q2 trades were stopped, and the 15-minute returns were strongly negative. The new guard leaves only one Q2 trade, which also loses. Do not interpret the aggregate PF 2.0 as stable profitability.
-
 
 ## Fixed-rule calendar-year robustness diagnostic
 
@@ -79,4 +78,4 @@ This is a robustness diagnostic, not five independent out-of-sample tests: 2025 
 
 ## Decision
 
-The 15-minute sell-pressure guard improves the small validation and test samples versus the session-only candidate, but it does not eliminate Q2 weakness and has only 18 untouched test trades. Keep it shadow-only. No production integration, live Telegram alerts, order execution, merge to production or Cloudflare deployment. Require additional untouched rolling windows and a larger trade sample before reconsideration.
+The 15-minute sell-pressure guard improves the small validation and test samples versus the session-only candidate, but it does not eliminate Q2 weakness and has only 18 untouched test trades. The exact test also fails to reject a 50% TP-first rate at the 5% level. Keep it shadow-only. No production integration, live Telegram alerts, order execution, merge to production or Cloudflare deployment. Require additional untouched rolling windows and a larger trade sample before reconsideration.
