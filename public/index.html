@@ -697,7 +697,7 @@ body.btc-mode main > section:not(#fast-cockpit):not(#bot-builder-entry):not(#mar
  <div class="ops-grid">
   <div class="ops-item"><span class="ops-label">Worker Cloudflare</span><strong id="opsWorker">Vérification…</strong><small id="opsWorkerMeta">Disponibilité du service</small></div>
   <div class="ops-item"><span class="ops-label">Telegram</span><strong id="opsTelegram">—</strong><small id="opsTelegramMeta">Configuration du canal</small></div>
-  <div class="ops-item"><span class="ops-label">Cron automatique</span><strong id="opsCron">—</strong><small id="opsCronMeta">Fréquence attendue : 3 minutes</small></div>
+  <div class="ops-item"><span class="ops-label">Cron automatique</span><strong id="opsCron">—</strong><small id="opsCronMeta">Fréquence attendue : 1 minute</small></div>
   <div class="ops-item"><span class="ops-label">Exécution réelle</span><strong class="up">DÉSACTIVÉE</strong><small>Aucun ordre transmis au broker</small></div>
  </div>
  <div class="ops-columns">
@@ -1348,7 +1348,7 @@ async function refreshOperations(){
   const cron=status.cron||{};
   const cronLabel=cron.status==="ALERT_SENT"?"ALERTE ENVOYÉE":cron.status==="COMPLETED"?"ANALYSE TERMINÉE":cron.status==="RUNNING"?"EN COURS":cron.status==="ERROR"||cron.status==="DATA_ERROR"?"ERREUR":cron.status||"PAS ENCORE EXÉCUTÉ";
   opsSet("opsCron",cronLabel,["ERROR","DATA_ERROR"].includes(cron.status)?"ops-bad":cron.status==="ALERT_SENT"?"ops-good":"ops-warn");
-  $("opsCronMeta").textContent="Cadence attendue "+(health.cronExpected||"*/3 * * * *")+" · dernière exécution "+opsDate(cron.updatedAt);
+  $("opsCronMeta").textContent="Cadence configurée "+(health.cronExpected||"* * * * *")+" · dernière exécution "+opsDate(cron.updatedAt);
   const signal=status.lastSignal||{};
   const direction=signal.signal||"AUCUNE DÉCISION";
   opsSet("opsLastSignal",direction,direction==="ACHAT"?"ops-good":direction==="VENTE"?"ops-bad":"ops-warn");
