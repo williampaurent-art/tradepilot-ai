@@ -3597,6 +3597,11 @@ async function runPredatorShadowForwardCycle(env) {
   const closedM1 = bars.map(bar => ({
     ts: Math.floor(bar.time / 1000), o: bar.open, h: bar.high, l: bar.low, c: bar.close
   }));
+  const newest = closedM1[closedM1.length - 1];
+  const newestBarAgeSeconds = (Date.now() - (newest.ts + 60) * 1000) / 1000;
+  if (!Number.isFinite(newestBarAgeSeconds) || newestBarAgeSeconds < -5 || newestBarAgeSeconds > 180) {
+    throw new Error("Dernière bougie M1 BiQuote trop ancienne ou horodatage incohérent");
+  }
   const key = "predator_forward_shadow_v1";
   let state = {};
   const raw = await env.TP_STATE.get(key);
