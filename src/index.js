@@ -272,7 +272,8 @@ function normalizeBars(payload) {
       high: Number(row.high ?? row.h),
       low: Number(row.low ?? row.l),
       close: Number(row.close ?? row.c),
-      isOpen: row.isOpen === true || row.is_open === true
+      isOpen: row.isOpen === true || row.is_open === true,
+      backfilled: row.backfilled === true
     };
   });
 
@@ -3614,12 +3615,15 @@ async function runPredatorShadowForwardCycle(env) {
   }
   const result = advancePredatorShadowJournal(state, closedM1);
   if (!result.ok) throw new Error(result.reason);
-  await env.TP_STATE.put(key, JSON.stringify(result.state), { expirationTtl: 365 * 86400 });
+  // Persist the journal only when an observation is created or resolved.
+  // This avoids a needless KV write on every one-minute cron tick.
+  if (!raw || result.created > 0 || result.resolved > 0) {
+    await env.TP_STATE.put(key, JSON.stringify(result.state), { expirationTtl: 365 * 86400 });
+  }
   const status = {
     ok: true, instrument: "XAUUSD", strategyVersion: result.state.strategyVersion,
     created: result.created, resolved: result.resolved, open: result.open,
-    retainedRecords: result.total, lastProcessedTs: result.state.lastProcessedTs,
-    updatedAt: result.state.updatedAt, mode: "SHADOW_ONLY"
+    retainedRecords: result.total, updatedAt: result.state.updatedAt, mode: "SHADOW_ONLY"
   };
   await writeKVCoalesced(env, "predator_forward_shadow_status", status, 30 * 86400);
   return status;
