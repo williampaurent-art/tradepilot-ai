@@ -8,6 +8,32 @@ const finite = Number.isFinite;
 const MAX_RECORDS = 500;
 
 /**
+ * Convert BiQuote Mid OHLC bars into synthetic Bid OHLC using a fixed spread.
+ * Entry Ask is then reconstructed by adding the full spread to Bid open.
+ */
+export function convertMidCandlesToSyntheticBid(bars = [], spread = 0.2) {
+  if (!Array.isArray(bars) || !Number.isFinite(spread) || spread < 0) {
+    return Object.freeze({ ok: false, reason: "invalid_mid_candle_input" });
+  }
+  const halfSpread = spread / 2;
+  const converted = bars.map((bar) => ({
+    ts: Math.floor(Number(bar.time) / 1000),
+    o: Number(bar.open) - halfSpread,
+    h: Number(bar.high) - halfSpread,
+    l: Number(bar.low) - halfSpread,
+    c: Number(bar.close) - halfSpread
+  }));
+  if (converted.some((bar) => !Object.values(bar).every(finite) ||
+      !Number.isInteger(bar.ts) || bar.ts % 60 !== 0 ||
+      bar.h < Math.max(bar.o, bar.c, bar.l) ||
+      bar.l > Math.min(bar.o, bar.c, bar.h))) {
+    return Object.freeze({ ok: false, reason: "invalid_mid_candle_values" });
+  }
+  return Object.freeze({ ok: true, bars: Object.freeze(converted) });
+}
+
+
+/**
  * Advance a frozen, forward-only shadow journal using closed contiguous M1 bars.
  * Bars use Unix seconds and Bid OHLC. No network, alerts, or order execution.
  */
