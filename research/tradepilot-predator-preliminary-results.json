@@ -1,0 +1,123 @@
+{
+  "schema": "TRADEPILOT_PREDATOR_PRELIMINARY_RESEARCH_V1",
+  "source": "Dukascopy XAUUSD M1 paired Bid/Ask historical archive",
+  "period": {
+    "fromInclusive": "2021-12-28",
+    "toExclusive": "2026-12-28"
+  },
+  "bars": 1772348,
+  "execution": {
+    "entry": "Next M1 open: BUY at Ask, SELL at Bid",
+    "exit": "BUY at Bid, SELL at Ask",
+    "takeProfitPriceUnits": 5,
+    "stopLossPriceUnits": 5,
+    "maxHoldM1": 240,
+    "onePositionAtATime": true,
+    "stopWinsSameBar": true,
+    "spreadIncluded": true,
+    "additionalCommissionOrSlippage": "Not included"
+  },
+  "methodology": "Chronological 60/20/20 train/validation/test. Entries and all outcome bars are constrained to their own split. Signals use completed M1 candles and completed M5/M15 aggregates only. Score threshold is a confluence threshold, not a probability.",
+  "comparisons": [
+    {
+      "threshold": 70,
+      "overall": {
+        "trades": 13619,
+        "tp": 5131,
+        "sl": 7160,
+        "expired": 1328,
+        "tpRateAllPct": 37.68,
+        "tpBeforeSlPct": 41.75,
+        "meanNetPriceUnitsPerTrade": -0.7846,
+        "profitFactor": 0.713,
+        "netPriceUnits": -10686.06
+      },
+      "folds": [
+        {
+          "split": "train",
+          "trades": 5139,
+          "tp": 1721,
+          "sl": 2154,
+          "expired": 1264,
+          "tpBeforeSlPct": 44.41,
+          "meanNet": -0.4979,
+          "profitFactor": 0.787
+        },
+        {
+          "split": "validation",
+          "trades": 3458,
+          "tp": 1359,
+          "sl": 2036,
+          "expired": 63,
+          "tpBeforeSlPct": 40.03,
+          "meanNet": -0.9909,
+          "profitFactor": 0.667
+        },
+        {
+          "split": "test",
+          "trades": 5022,
+          "tp": 2051,
+          "sl": 2970,
+          "expired": 1,
+          "tpBeforeSlPct": 40.85,
+          "meanNet": -0.936,
+          "profitFactor": 0.686
+        }
+      ]
+    },
+    {
+      "threshold": 60,
+      "overall": {
+        "trades": 24219,
+        "tp": 9479,
+        "sl": 13104,
+        "expired": 1636,
+        "tpRateAllPct": 39.14,
+        "tpBeforeSlPct": 41.97,
+        "meanNetPriceUnitsPerTrade": -0.7785,
+        "profitFactor": 0.721,
+        "netPriceUnits": -18855.34
+      },
+      "folds": [
+        {
+          "split": "train",
+          "trades": 6724,
+          "tp": 2303,
+          "sl": 2859,
+          "expired": 1562,
+          "tpBeforeSlPct": 44.61,
+          "meanNet": -0.4652,
+          "profitFactor": 0.802
+        },
+        {
+          "split": "validation",
+          "trades": 5760,
+          "tp": 2319,
+          "sl": 3368,
+          "expired": 73,
+          "tpBeforeSlPct": 40.78,
+          "meanNet": -0.928,
+          "profitFactor": 0.686
+        },
+        {
+          "split": "test",
+          "trades": 11735,
+          "tp": 4857,
+          "sl": 6877,
+          "expired": 1,
+          "tpBeforeSlPct": 41.39,
+          "meanNet": -0.8847,
+          "profitFactor": 0.701
+        }
+      ]
+    }
+  ],
+  "interpretation": "Neither threshold has positive expectancy or profit factor above 1. Threshold 60 is marginally less negative on validation than 70, but both are rejected as production candidates. The test metrics are reported transparently and are not used to claim a winning configuration.",
+  "limitations": [
+    "Only two thresholds have been evaluated so far; this is not a full parameter search.",
+    "No extra commission, slippage, latency, or broker-specific execution costs have been added; those would generally worsen results.",
+    "Dukascopy feed is not the user's broker feed.",
+    "The score is not calibrated as a probability.",
+    "No live trading or production activation."
+  ]
+}
