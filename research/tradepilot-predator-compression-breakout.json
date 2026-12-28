@@ -1,0 +1,19 @@
+{
+  "schema": "TRADEPILOT_PREDATOR_COMPRESSION_BREAKOUT_V1",
+  "source": "Dukascopy XAUUSD M1 paired Bid/Ask, 1,772,348 bars, 2021-12-28 through 2026-12-27 UTC",
+  "method": {
+    "compression": "Mean ATR14 of the preceding 10 completed M1 candles is at or below the trailing 100-observation 25th percentile, calculated using only ATR values available before the signal candle.",
+    "breakout": "Signal candle closes above prior 20-bar high for BUY or below prior 20-bar low for SELL; breakout candle body must be at least 0.50 ATR14.",
+    "entry": "Next M1 open: BUY Ask / SELL Bid.",
+    "exit": "BUY Bid / SELL Ask; fixed TP +5 / SL -5 price units; stop wins if both touched in one candle; max hold 240 M1 candles; one position at a time.",
+    "splits": "Chronological 60/20/20. Train and validation only; final test not inspected.",
+    "costs": "Paired Bid/Ask spread embedded; no additional commission, slippage, latency, or broker-specific execution costs."
+  },
+  "results": {
+    "train": {"trades":5150,"tp":1677,"sl":1914,"expired":1559,"tpBeforeSlPct":46.70,"meanNet":-0.3213,"profitFactor":0.852},
+    "validation": {"trades":3629,"tp":1546,"sl":1993,"expired":90,"tpBeforeSlPct":43.68,"meanNet":-0.6584,"profitFactor":0.766},
+    "validationBuy": {"trades":1979,"tp":873,"sl":1050,"expired":56,"tpBeforeSlPct":45.40,"meanNet":-0.5000,"profitFactor":0.817},
+    "validationSell": {"trades":1650,"tp":673,"sl":943,"expired":34,"tpBeforeSlPct":41.65,"meanNet":-0.8484,"profitFactor":0.708}
+  },
+  "decision": "REJECT. This single predeclared compression-breakout prototype did not produce a validation edge. It is not a reason to adjust thresholds repeatedly or inspect the final test."
+}
