@@ -3652,10 +3652,12 @@ async function runPredatorShadowForwardCycle(env) {
   if (!raw || result.created > 0 || result.resolved > 0) {
     await env.TP_STATE.put(key, JSON.stringify(result.state), { expirationTtl: 365 * 86400 });
   }
+  const checkedAt = new Date().toISOString();
   const status = {
     ok: true, instrument: "XAUUSD", strategyVersion: result.state.strategyVersion,
     created: result.created, resolved: result.resolved, open: result.open,
-    retainedRecords: result.total, updatedAt: result.state.updatedAt, mode: "SHADOW_ONLY"
+    retainedRecords: result.total, updatedAt: checkedAt, checkedAt,
+    journalUpdatedAt: result.state.updatedAt, mode: "SHADOW_ONLY"
   };
   await writeKVCoalesced(env, "predator_forward_shadow_status", status, 30 * 86400);
   return status;
@@ -3666,7 +3668,7 @@ async function scheduledCheck(env, ctx) {
   const predatorShadowPromise = runPredatorShadowForwardCycle(env).catch(async error => {
     await writeKVCoalesced(env, "predator_forward_shadow_status", {
       ok: false, mode: "SHADOW_ONLY", reason: String(error?.message || error),
-      updatedAt: new Date().toISOString()
+      updatedAt: new Date().toISOString(), checkedAt: new Date().toISOString()
     }, 7 * 86400);
     return null;
   });
