@@ -3657,7 +3657,8 @@ async function runPredatorShadowForwardCycle(env) {
     ok: true, instrument: "XAUUSD", strategyVersion: result.state.strategyVersion,
     created: result.created, resolved: result.resolved, open: result.open,
     retainedRecords: result.total, updatedAt: checkedAt, checkedAt,
-    journalUpdatedAt: result.state.updatedAt, mode: "SHADOW_ONLY"
+    journalUpdatedAt: result.state.updatedAt, lastEvaluation: result.lastEvaluation || null,
+    mode: "SHADOW_ONLY"
   };
   await writeKVCoalesced(env, "predator_forward_shadow_status", status, 30 * 86400);
   return status;
