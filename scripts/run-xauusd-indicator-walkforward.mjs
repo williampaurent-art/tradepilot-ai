@@ -136,7 +136,7 @@ for (const scenario of scenarios) {
 // timing out after 12 M1 bars. Keep entries and fixed $5/$5 geometry unchanged;
 // extend only the maximum holding horizon on the MTF candidates.
 const holdingPeriodSensitivity = [];
-for (const maxHoldBars of [12, 30, 60]) {
+for (const maxHoldBars of [12, 30, 60, 120, 240]) {
   for (const scenario of [scenarios[0], scenarios[1]]) {
     const candidates = multiTimeframe.map(set => {
       const foldRows = [];
