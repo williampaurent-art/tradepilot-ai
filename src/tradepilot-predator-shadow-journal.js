@@ -73,7 +73,7 @@ export function advancePredatorShadowJournal(state = {}, bars = [], now = Date.n
     if (openRecord) {
       const entryIndex = normalized.findIndex((bar) => bar.ts === openRecord.entryTs);
       if (entryIndex >= 0 && i >= entryIndex) {
-        const result = resolvePredatorShadowObservation(openRecord, normalized.slice(entryIndex));
+        const result = resolvePredatorShadowObservation(openRecord, normalized.slice(entryIndex, i + 1));
         if (result.ok && result.observation.status !== "OPEN") {
           const index = records.findIndex((item) => item.id === openRecord.id);
           records[index] = result.observation;
