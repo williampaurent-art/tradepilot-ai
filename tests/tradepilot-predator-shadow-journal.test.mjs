@@ -128,3 +128,16 @@ test("invalid or out-of-order candle feed is rejected", () => {
   bars[100] = { ...bars[100], ts: bars[99].ts };
   assert.equal(advancePredatorShadowJournal({}, bars).reason, "invalid_or_unsorted_m1_history");
 });
+
+
+test("exposes the latest WAIT reason and measured features without creating an observation", () => {
+  const bars = motifBars();
+  const result = advancePredatorShadowJournal({}, bars, Date.now(), () => ({
+    action: "WAIT", status: "SHADOW_ONLY", reason: "no_volatility_exhaustion_match",
+    features: { atr14_over_atr50: 1.1, rsi14: 52, close_location: 0.7, utc_hour: 15, return_15_atr: 0.2 }
+  }));
+  assert.equal(result.ok, true);
+  assert.equal(result.created, 0);
+  assert.equal(result.lastEvaluation.reason, "no_volatility_exhaustion_match");
+  assert.equal(result.lastEvaluation.features.rsi14, 52);
+});
