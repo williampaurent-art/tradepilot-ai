@@ -9,9 +9,7 @@ test("volatility exhaustion motif emits a shadow BUY, not a probability", () => 
   const result = classifyAbsorptionSimilarity({
     atr14_over_atr50: 1.45,
     rsi14: 38,
-    close_location: 0.52,
-    ema21_50_gap_atr: 0.1,
-    candle_range_atr: 1.2
+    close_location: 0.52
   });
   assert.equal(result.action, "BUY");
   assert.equal(result.status, "SHADOW_ONLY");
@@ -21,36 +19,36 @@ test("volatility exhaustion motif emits a shadow BUY, not a probability", () => 
   assert.equal("probability" in result, false);
 });
 
-test("bearish absorption motif emits a shadow BUY", () => {
-  const result = classifyAbsorptionSimilarity({
-    atr14_over_atr50: 1,
-    rsi14: 50,
-    close_location: 0.55,
-    ema21_50_gap_atr: -0.6,
-    candle_range_atr: 1.2
-  });
-  assert.equal(result.action, "BUY");
-  assert.deepEqual(result.matchedPatterns, ["BEARISH_ABSORPTION_REVERSAL"]);
-});
-
-test("unmatched or incomplete features stay WAIT", () => {
+test("other patterns and incomplete features remain WAIT", () => {
   assert.equal(classifyAbsorptionSimilarity({}).action, "WAIT");
   assert.equal(classifyAbsorptionSimilarity({
-    atr14_over_atr50: 1, rsi14: 50, close_location: 0.9,
-    ema21_50_gap_atr: 0, candle_range_atr: 0.5
+    atr14_over_atr50: 1, rsi14: 50, close_location: 0.9
   }).action, "WAIT");
 });
 
-test("bar builder refuses short, gapped, or non-M5-close data", () => {
-  assert.equal(buildAbsorptionSimilaritySignal([]).action, "WAIT");
-  const bars = Array.from({ length: 60 }, (_, i) => ({
-    ts: 1_700_000_000 + i * 60,
+test("builder requires 200 contiguous bars and a completed M5 boundary", () => {
+  const bars = Array.from({ length: 200 }, (_, i) => ({
+    ts: 1_700_000_100 + i * 60,
     o: 2000 + i * 0.01,
     h: 2000 + i * 0.01 + 0.2,
     l: 2000 + i * 0.01 - 0.2,
     c: 2000 + i * 0.01 + 0.05
   }));
-  assert.equal(buildAbsorptionSimilaritySignal(bars).reason, "signal_requires_completed_utc_m5_bucket");
+  assert.equal(buildAbsorptionSimilaritySignal(bars.slice(0, 199)).reason,
+    "at_least_200_contiguous_m1_bars_required");
+  assert.equal(buildAbsorptionSimilaritySignal(bars).reason, "no_volatility_exhaustion_match");
   bars[20].ts += 60;
   assert.equal(buildAbsorptionSimilaritySignal(bars).reason, "quote_gap_in_feature_window");
+});
+
+test("builder refuses an unfinished M5 candle", () => {
+  const bars = Array.from({ length: 200 }, (_, i) => ({
+    ts: 1_700_000_040 + i * 60,
+    o: 2000 + i * 0.01,
+    h: 2000 + i * 0.01 + 0.2,
+    l: 2000 + i * 0.01 - 0.2,
+    c: 2000 + i * 0.01 + 0.05
+  }));
+  assert.equal(buildAbsorptionSimilaritySignal(bars).reason,
+    "signal_requires_completed_utc_m5_bucket");
 });
