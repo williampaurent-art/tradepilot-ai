@@ -317,7 +317,7 @@ test("point-in-time replay fills a BUY at the next ask open and translates TP/SL
   const result = await replayQuantumScalperPointInTime({
     barsByTimeframe: { M1: [{
       openTime: 60_000, closeTime: 120_000, open: 100.2, high: 106, low: 99, close: 104,
-      bid: { open: 100, high: 105, low: 98.8, close: 103.8 },
+      bid: { open: 100, high: 105.3, low: 98.8, close: 103.8 },
       ask: { open: 100.2, high: 105.2, low: 99, close: 104 }
     }] },
     decisionTimes: [60_000],
