@@ -3716,17 +3716,19 @@ async function runPredatorShadowForwardCycle(env) {
     }
   }
 
-  // Persist the journal only when an observation is created or resolved.
-  // This avoids a needless KV write on every one-minute cron tick.
-  if (!raw || result.created > 0 || result.resolved > 0) {
-    await env.TP_STATE.put(key, JSON.stringify(result.state), { expirationTtl: 365 * 86400 });
-  }
+  // Persist the forward cursor and last M5-boundary evaluation on every
+  // cron tick. Otherwise a WAIT result leaves the old cursor in KV and the
+  // journal replays the same candles on every subsequent run.
+  await env.TP_STATE.put(key, JSON.stringify(result.state), { expirationTtl: 365 * 86400 });
   const checkedAt = new Date().toISOString();
   const status = {
     ok: true, instrument: "XAUUSD", strategyVersion: result.state.strategyVersion,
     created: result.created, resolved: result.resolved, open: result.open,
     retainedRecords: result.total, updatedAt: checkedAt, checkedAt,
-    journalUpdatedAt: result.state.updatedAt, lastEvaluation: result.lastEvaluation || null,
+    journalUpdatedAt: result.state.updatedAt,
+    lastEvaluation: result.lastEvaluation || null,
+    latestM1ProcessedTs: result.lastProcessedTs || null,
+    latestCycleEvaluation: result.latestEvaluation || null,
     mode: "SHADOW_ONLY",
     telegramNotifications: {
       configured: telegramConfigured(env),

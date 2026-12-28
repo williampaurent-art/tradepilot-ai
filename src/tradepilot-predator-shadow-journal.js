@@ -69,6 +69,7 @@ export function advancePredatorShadowJournal(state = {}, bars = [], now = Date.n
   let created = 0;
   let resolved = 0;
   let lastEvaluation = null;
+  let lastBoundaryEvaluation = state.lastBoundaryEvaluation || null;
   for (let i = 0; i < normalized.length; i += 1) {
     const openRecord = records.find((item) => item.status === "OPEN");
     if (openRecord) {
@@ -100,6 +101,7 @@ export function advancePredatorShadowJournal(state = {}, bars = [], now = Date.n
 
     const signal = signalBuilder(normalized.slice(i - 199, i + 1));
     lastEvaluation = Object.freeze({ signalTs: signalBar.ts, action: signal.action || "WAIT", reason: signal.reason || null, features: signal.features || null });
+    lastBoundaryEvaluation = lastEvaluation;
     if (!["BUY", "SELL"].includes(signal.action) || signal.status !== "SHADOW_ONLY") continue;
     const createdResult = createPredatorShadowObservation({
       signal, signalBar, nextBar: normalized[i + 1],
@@ -122,9 +124,15 @@ export function advancePredatorShadowJournal(state = {}, bars = [], now = Date.n
       instrument: "XAUUSD",
       updatedAt: new Date(now).toISOString(),
       lastProcessedTs: newestEligibleSignalTs,
+      lastBoundaryEvaluation,
       records: Object.freeze(records.slice(-MAX_RECORDS))
     }),
-    created, resolved, lastEvaluation,
+    created, resolved,
+    // Prefer the last real M5-boundary strategy evaluation; non-boundary M1
+    // candles must not hide the result of the last completed M5 evaluation.
+    lastEvaluation: lastBoundaryEvaluation || lastEvaluation,
+    latestEvaluation: lastEvaluation,
+    lastProcessedTs: newestEligibleSignalTs,
     open: records.filter((item) => item.status === "OPEN").length,
     total: Math.min(records.length, MAX_RECORDS)
   });
