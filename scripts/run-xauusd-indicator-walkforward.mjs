@@ -186,7 +186,15 @@ const report = {
     multiTimeframe: multiTimeframe.map(x => x.name),
     multiTimeframeMethod: "M1 trigger with EMA9/21 M5 direction and ADX/DI M15 regime; complete contiguous UTC higher-timeframe bars admitted only after close."
   },
-  researchOnly: true, productionEligible: false, scenarios: reports,\n  holdingPeriodSensitivity: {\n    purpose: "Fixed $5 TP/$5 SL; test whether extending the M1 holding horizon beyond 12 bars improves executable bid/ask outcomes. Entries and candidate definitions remain unchanged.",\n    maxHoldBars: [12, 30, 60],\n    scenarios: [scenarios[0].label, scenarios[1].label],\n    results: holdingPeriodSensitivity\n  }
+  researchOnly: true,
+  productionEligible: false,
+  scenarios: reports,
+  holdingPeriodSensitivity: {
+    purpose: "Fixed $5 TP/$5 SL; test whether extending the M1 holding horizon beyond 12 bars improves executable bid/ask outcomes. Entries and candidate definitions remain unchanged.",
+    maxHoldBars: [12, 30, 60],
+    scenarios: [scenarios[0].label, scenarios[1].label],
+    results: holdingPeriodSensitivity
+  }
 };
 fs.mkdirSync(new URL("../artifacts/", import.meta.url), { recursive: true });
 fs.writeFileSync(output, JSON.stringify(report, null, 2));
