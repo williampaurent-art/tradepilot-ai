@@ -9,8 +9,8 @@ function motifBars() {
   const startTs = signalTs - 199 * 60;
   for (let i = 0; i < 200; i += 1) {
     const open = close;
-    if (i >= 186 && i < 194) close -= 0.3;
-    else if (i >= 194 && i < 199) close += 0.3;
+    if (i >= 186 && i < 199) close -= 0.3;
+    else close += 0.3;
     const wide = i >= 186 ? 1.0 : 0.1;
     const high = Math.max(open, close) + wide;
     const low = Math.min(open, close) - wide;
