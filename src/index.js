@@ -23,6 +23,7 @@ import { updateIndependentShadowStrategies } from "./independent-shadow-strategi
 import { createMovementStudy, updateMovementStudies, summarizeMovementStudies } from "./price-movement-study.js";
 import { consumeWorkspaceRateLimitNative } from "./workspace-rate-limit.js";
 import { writeKVCoalesced } from "./kv-write-coalescer.js";
+import { advancePredatorShadowJournal, convertMidCandlesToSyntheticBid } from "./tradepilot-predator-shadow-journal.js";
 
 const CONFIG = {
   SERVICE: "TradePilot AI",
@@ -271,7 +272,8 @@ function normalizeBars(payload) {
       high: Number(row.high ?? row.h),
       low: Number(row.low ?? row.l),
       close: Number(row.close ?? row.c),
-      isOpen: row.isOpen === true || row.is_open === true
+      isOpen: row.isOpen === true || row.is_open === true,
+      backfilled: row.backfilled === true
     };
   });
 
@@ -3588,8 +3590,55 @@ async function runCryptoEarlyMomentumRadar(env) {
   return state;
 }
 
+async function runPredatorShadowForwardCycle(env) {
+  if (!env?.TP_STATE || typeof env.TP_STATE.get !== "function" || typeof env.TP_STATE.put !== "function") {
+    throw new Error("KV shadow storage unavailable");
+  }
+  const bars = await fetchCandles("M1", 250);
+  // BiQuote OHLC is Mid, not Bid. Convert each price to synthetic Bid
+  // with half the fixed $0.20 spread; observation creation adds the full
+  // spread to the next Bid open to obtain the executable Ask entry.
+  const converted = convertMidCandlesToSyntheticBid(bars, 0.2);
+  if (!converted.ok) throw new Error(converted.reason);
+  const closedM1 = converted.bars;
+  const newest = closedM1[closedM1.length - 1];
+  const newestBarAgeSeconds = (Date.now() - (newest.ts + 60) * 1000) / 1000;
+  if (!Number.isFinite(newestBarAgeSeconds) || newestBarAgeSeconds < -5 || newestBarAgeSeconds > 180) {
+    throw new Error("Dernière bougie M1 BiQuote trop ancienne ou horodatage incohérent");
+  }
+  const key = "predator_forward_shadow_v1";
+  let state = {};
+  const raw = await env.TP_STATE.get(key);
+  if (raw) {
+    try { state = JSON.parse(raw); }
+    catch { throw new Error("Predator shadow journal state is invalid JSON"); }
+  }
+  const result = advancePredatorShadowJournal(state, closedM1);
+  if (!result.ok) throw new Error(result.reason);
+  // Persist the journal only when an observation is created or resolved.
+  // This avoids a needless KV write on every one-minute cron tick.
+  if (!raw || result.created > 0 || result.resolved > 0) {
+    await env.TP_STATE.put(key, JSON.stringify(result.state), { expirationTtl: 365 * 86400 });
+  }
+  const status = {
+    ok: true, instrument: "XAUUSD", strategyVersion: result.state.strategyVersion,
+    created: result.created, resolved: result.resolved, open: result.open,
+    retainedRecords: result.total, updatedAt: result.state.updatedAt, mode: "SHADOW_ONLY"
+  };
+  await writeKVCoalesced(env, "predator_forward_shadow_status", status, 30 * 86400);
+  return status;
+}
+
 async function scheduledCheck(env, ctx) {
   const cycleStartedAt = Date.now();
+  const predatorShadowPromise = runPredatorShadowForwardCycle(env).catch(async error => {
+    await writeKVCoalesced(env, "predator_forward_shadow_status", {
+      ok: false, mode: "SHADOW_ONLY", reason: String(error?.message || error),
+      updatedAt: new Date().toISOString()
+    }, 7 * 86400);
+    return null;
+  });
+  if (ctx?.waitUntil) ctx.waitUntil(predatorShadowPromise);
   await saveCronStatus(env, "RUNNING", {
     cycleStartedAt: new Date(cycleStartedAt).toISOString(),
     cycleStartedAtMs: cycleStartedAt
