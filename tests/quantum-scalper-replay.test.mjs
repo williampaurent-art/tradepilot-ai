@@ -76,8 +76,12 @@ test("point-in-time replay never exposes future bars to indicator analysis", asy
   });
   const analyzed = [];
   const result = await replayQuantumScalperPointInTime({
-    barsByTimeframe: { M1: [bar(0, 60_000), bar(60_000, 120_000), bar(120_000, 180_000, 111)] },
+    barsByTimeframe: { M1: [
+      bar(0, 60_000), bar(60_000, 120_000),
+      { openTime: 120_000, closeTime: 180_000, open: 100, high: 111, low: 99, close: 110 }
+    ] },
     decisionTimes: [120_000],
+    maxOutcomeBars: 1,
     getQuote: () => ({ timestamp: 119_000, bid: 99, ask: 100 }),
     analyzeFrame: ({ candles, decisionTime }) => {
       analyzed.push(...candles.map(c => c.closeTime));
@@ -91,8 +95,8 @@ test("point-in-time replay never exposes future bars to indicator analysis", asy
   });
   assert.deepEqual(analyzed, [60_000, 120_000]);
   assert.equal(result.records[0].availableBars.M1, 2);
-  assert.equal(result.records[0].outcome.status, "EXPIRED");
-  assert.equal(result.records[0].entryExecution.price, 111);
+  assert.equal(result.records[0].outcome.status, "WIN");
+  assert.equal(result.records[0].entryExecution.price, 100);
   assert.equal(result.records[0].entryExecution.source, "ASK_OPEN_NEXT_M1");
   assert.equal(result.liveTrading, false);
 });
@@ -176,8 +180,14 @@ test("point-in-time replay reports net performance and resolves historical conte
   });
   const calendarTimes = [], marketTimes = [], costTimes = [];
   const result = await replayQuantumScalperPointInTime({
-    barsByTimeframe: { M1: [bar(0, 60_000), bar(60_000, 120_000), bar(120_000, 180_000, 111)] },
+    barsByTimeframe: { M1: [
+      bar(0, 60_000), bar(60_000, 120_000),
+      { openTime: 120_000, closeTime: 180_000, open: 100.1, high: 111.2, low: 99.8, close: 110.9,
+        bid: { open: 100, high: 111.1, low: 99.7, close: 110.8 },
+        ask: { open: 100.2, high: 111.3, low: 99.9, close: 111 } }
+    ] },
     decisionTimes: [120_000],
+    maxOutcomeBars: 1,
     getQuote: () => ({ timestamp: 119_000, bid: 99, ask: 100 }),
     analyzeFrame: ({ candles }) => ({ candles, dataQuality: { ok: true } }),
     getCalendar: ({ decisionTime }) => { calendarTimes.push(decisionTime); return { status: "HISTORICAL_FIXTURE" }; },
