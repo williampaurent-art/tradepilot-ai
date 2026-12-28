@@ -1,6 +1,6 @@
-# TradePilot Volatility-Exhaustion Motif — corrected replay
+# TradePilot Volatility-Exhaustion Motif — corrected replay and session filter
 
-**Status: weak positive research lead, not a validated trading edge. Shadow only.**
+**Status: weak research lead; not a validated trading edge. Shadow only.**
 
 ## Correction to the previous report
 
@@ -18,14 +18,13 @@ The prior combined A-or-B report showing 205 test trades, +$0.297/trade and PF 1
 
 ## Motif retained
 
-Only the volatility-exhaustion motif is retained:
 - ATR14 / ATR50 > 1.30
 - RSI14 > 30 and <= 45
 - close location in the middle 40–60% of the signal candle's range
 
-This is a pattern match, not a probability. It produces BUY or WAIT only. The other previously combined motif (EMA21/EMA50 gap plus candle-range condition) loses on validation and test and has been removed from the candidate module.
+This is a pattern match, not a probability. It produces BUY or WAIT only.
 
-## Corrected results
+## Base motif results, before session filter
 
 | Measure | Train | Validation | Test |
 |---|---:|---:|---:|
@@ -38,24 +37,30 @@ This is a pattern match, not a probability. It produces BUY or WAIT only. The ot
 | Profit factor | 1.078 | 1.613 | 1.049 |
 | Total P&L | +$40.77 | +$95.00 | +$10.00 |
 
-The matched BUY baseline, using the same 200-bar warmup, M5 sampling, non-overlap and execution rules:
+Matched BUY baseline, same 200-bar warmup, M5 sampling, non-overlap and execution rules:
 - Validation: 9,750 trades, TP-first 47.07%, mean -$0.146, PF 0.942.
 - Test: 21,700 trades, TP-first 45.87%, mean -$0.367, PF 0.863.
 
-The candidate's untouched test advantage is small: +$0.119/trade and PF 1.049 over only 84 trades. The approximate 95% Wilson interval for the 43/84 TP-first rate is 40.7%–61.6%, which includes 50%.
+The base candidate's test Wilson 95% interval for TP-first is 40.7%–61.6%, including 50%. Two of four full 2026 quarters are negative.
 
-### Test quarters
+## Validation-selected UTC session filter
 
-| Period | Trades | TP | SL | Mean P&L / trade | PF |
-|---|---:|---:|---:|---:|---:|
-| 2025 Q4 (partial) | 4 | 3 | 1 | +$2.50 | 3.000 |
-| 2026 Q1 | 28 | 16 | 12 | +$0.714 | 1.333 |
-| 2026 Q2 | 18 | 5 | 13 | -$2.222 | 0.385 |
-| 2026 Q3 | 19 | 9 | 10 | -$0.263 | 0.900 |
-| 2026 Q4 | 15 | 10 | 5 | +$1.667 | 2.000 |
+I compared four broad UTC windows on validation and froze the best-performing window, 13:00–20:59 UTC, before evaluating the final test period. This is a validation-selected filter, not an independently proven session effect.
 
-Two of the four full 2026 quarters are negative. The quarterly inconsistency and small sample mean the result is not robust enough for live alerts.
+| Period | Trades | TP | SL | TP-first | Mean P&L / trade | PF |
+|---|---:|---:|---:|---:|---:|---:|
+| Train 13:00–20:59 | 96 | 45 | 42 | 46.88% | +$0.163 | 1.074 |
+| Validation 13:00–20:59 | 38 | 25 | 13 | 65.79% | +$1.579 | 1.923 |
+| Untouched test 13:00–20:59 | 35 | 21 | 14 | 60.00% | +$1.000 | 1.500 |
 
-## Decision
+Matched baseline restricted to the same UTC window:
+- Validation: 4,491 trades, TP-first 46.16%, mean -$0.132, PF 0.947.
+- Test: 9,800 trades, TP-first 45.12%, mean -$0.408, PF 0.848.
 
-Keep only this narrow motif as a **shadow research candidate**. No production integration, live Telegram alerts, order execution, merge to production or Cloudflare deployment. It must pass additional frozen rolling walk-forward windows before reconsideration.
+The session-filtered test sample is only 35 trades. The approximate 95% Wilson interval for 21/35 TP-first is 43.6%–74.4%, including 50%. Test-quarter breakdown: 2026 Q1 11 trades, PF 2.667; Q2 6 trades, PF 0.200; Q3 8 trades, PF 1.000; Q4 9 trades, PF 3.500. Q2 was strongly negative; quarterly samples are tiny.
+
+## Code status and decision
+
+The detector now requires 200 contiguous M1 bars, a completed UTC M5 boundary, the volatility-exhaustion motif, and the 13:00–20:59 UTC validation-selected session. It fails closed to WAIT and remains SHADOW_ONLY.
+
+This is a more selective lead than the base motif, but it is still too small and unstable to call an edge. No production integration, live Telegram alerts, order execution, merge to production or Cloudflare deployment. More frozen rolling out-of-sample windows are required.
