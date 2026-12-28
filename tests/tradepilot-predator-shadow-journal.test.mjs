@@ -41,6 +41,12 @@ test("journal cursor prevents replaying the same completed candle pair", () => {
   assert.equal(second.state.records.length, first.state.records.length);
 });
 
+test("rejects timestamps that are not aligned to UTC minute boundaries", () => {
+  const bars = motifBars();
+  bars[199] = { ...bars[199], ts: bars[199].ts + 1 };
+  assert.equal(advancePredatorShadowJournal({}, bars).reason, "invalid_or_unsorted_m1_history");
+});
+
 test("invalid or out-of-order candle feed is rejected", () => {
   const bars = motifBars();
   bars[100] = { ...bars[100], ts: bars[99].ts };
