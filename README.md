@@ -21,14 +21,14 @@ Hébergé sur Cloudflare Workers. Analyse technique multi-timeframe, alertes Tel
 - Structure (pivots, BOS/CHOCH), supports/résistances, divergences
 - Calendrier économique + contexte macro (lorsque les clés sont configurées)
 
-### Moteur autonome (Cron toutes les 3 minutes)
+### Moteur autonome (Cron toutes les minutes)
 - Analyse complète multi-timeframe
 - Scoring et confirmation de setup
 - Alertes Telegram uniquement sur signaux **CONFIRMÉS**
 - Contrôle anti-doublon + limite adaptative journalière
 - Suivi des résultats (TP/SL) → **TradePilot Edge**
 - Positions virtuelles X10 (papier)
-- **Exécution autonome des bots `active` toutes les 3 minutes** (signaux confirmés enregistrés par espace, jamais d'ordres réels)
+- **Exécution autonome des bots `active` toutes les minutes** (signaux confirmés enregistrés par espace, jamais d'ordres réels)
 
 ### Bot Builder
 - Création de stratégies personnalisées (indicateurs, style, risque)
@@ -99,7 +99,7 @@ wrangler secret put TELEGRAM_GROUP_CHAT_ID
 wrangler deploy
 ```
 
-Le Cron `*/3 * * * *` est déjà déclaré dans `wrangler.toml`.
+Le Cron `* * * * *` est déjà déclaré dans `wrangler.toml`.
 
 ---
 
@@ -120,7 +120,7 @@ Avant d'ouvrir les inscriptions :
 5. Vérifier `GET /health`, `GET /status` et `GET /api/public-config`, puis tester inscription, connexion, création, activation, analyse, historique et suppression avec deux comptes distincts.
 6. Vérifier que chaque compte ne voit que les bots de son propre espace et garder les ordres réels désactivés.
 
-Les bots actifs sont évalués par le Cron toutes les trois minutes, par lots tournants de 20 bots maximum pour préserver les limites CPU du Worker gratuit. Les signaux confirmés sont enregistrés dans D1, par espace. Les signaux propres aux clients ne sont pas envoyés au canal Telegram global.
+Les bots actifs sont évalués par le Cron toutes les minutes, par lots tournants de 20 bots maximum pour préserver les limites CPU du Worker gratuit. Les signaux confirmés sont enregistrés dans D1, par espace. Les signaux propres aux clients ne sont pas envoyés au canal Telegram global.
 
 ### Portail client (migration 0004)
 - Profil personnel lié au workspace authentifié
