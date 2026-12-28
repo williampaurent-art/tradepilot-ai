@@ -1,4 +1,5 @@
 name: Public XAUUSD Tick-to-M1 Indicator Research Retry
+# Re-run after adding fixed-$5 holding-period sensitivity.
 
 on:
   pull_request:
