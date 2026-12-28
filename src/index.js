@@ -3085,6 +3085,25 @@ function x10Move(position, price) {
     : position.entryPrice - price;
 }
 
+function x10StopPrice(position, stopMove = 5) {
+  const entry = Number(position && position.entryPrice);
+  const distance = Number(stopMove);
+  if (!Number.isFinite(entry) || entry <= 0 || !Number.isFinite(distance) || distance <= 0) return null;
+  if (position && position.direction === "BUY") return Number((entry - distance).toFixed(3));
+  if (position && position.direction === "SELL") return Number((entry + distance).toFixed(3));
+  return null;
+}
+
+function isX10StopTriggered(position, executableExitPrice, stopMove = 5) {
+  const entry = Number(position && position.entryPrice);
+  const exit = Number(executableExitPrice);
+  const distance = Number(stopMove);
+  if (!Number.isFinite(entry) || !Number.isFinite(exit) || !Number.isFinite(distance) || distance <= 0) return false;
+  if (position && position.direction === "BUY") return entry - exit >= distance;
+  if (position && position.direction === "SELL") return exit - entry >= distance;
+  return false;
+}
+
 async function closeX10Position(env, state, position, exitPrice, reason, now) {
   const closed = {
     ...position,
