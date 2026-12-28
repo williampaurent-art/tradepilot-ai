@@ -7522,7 +7522,7 @@ async function handleWorkerRequest(request, env) {
     ]);
     const publicApiRoutes = new Set([
       "/api/public-config", "/api/library", "/signal-history", "/x10",
-      "/dashboard-data", "/api/oracle/market", "/edge-stats", "/sniper-stats", "/api/market-vision/performance", "/api/regime-transition/performance", "/api/oracle/latest"
+      "/dashboard-data", "/api/oracle/market", "/edge-stats", "/sniper-stats", "/api/market-vision/performance", "/api/regime-transition/performance", "/api/oracle/latest", "/api/predator-trades"
     ]);
     if (request.method === "GET" && upstreamRoutes.has(path)) {
       const limited = await enforcePublicRateLimit(request, env, path, "upstream");
@@ -7551,6 +7551,28 @@ async function handleWorkerRequest(request, env) {
 
       if (path === "/status") {
         return await handleStatus(env);
+      }
+
+      if (path === "/api/predator-trades" && request.method === "GET") {
+        if (!env?.TP_STATE || typeof env.TP_STATE.get !== "function") {
+          return json({ ok: false, error: "Predator journal storage unavailable", records: [] }, 503);
+        }
+        let journal = null;
+        try {
+          const raw = await env.TP_STATE.get("predator_forward_shadow_v1");
+          if (raw) journal = JSON.parse(raw);
+        } catch {
+          return json({ ok: false, error: "Predator journal unreadable", records: [] }, 500);
+        }
+        const records = Array.isArray(journal?.records) ? journal.records.slice(-100).reverse() : [];
+        return json({
+          ok: true,
+          instrument: "XAUUSD",
+          strategyVersion: journal?.strategyVersion || null,
+          mode: "SHADOW_ONLY",
+          total: Array.isArray(journal?.records) ? journal.records.length : 0,
+          records
+        });
       }
 
       if (path === "/api/bot-analyze" && request.method === "POST") {
