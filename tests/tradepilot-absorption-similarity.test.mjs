@@ -21,7 +21,11 @@ test("volatility exhaustion motif emits a shadow BUY only in the validated UTC w
   assert.equal("probability" in result, false);
   assert.equal(classifyAbsorptionSimilarity({
     atr14_over_atr50: 1.45, rsi14: 38, close_location: 0.52,
-    utc_hour: 12, return_15_atr: -1.2
+    utc_hour: 13, return_15_atr: -1.2
+  }).action, "BUY");
+  assert.equal(classifyAbsorptionSimilarity({
+    atr14_over_atr50: 1.45, rsi14: 38, close_location: 0.52,
+    utc_hour: 21, return_15_atr: -1.2
   }).action, "WAIT");
 });
 
