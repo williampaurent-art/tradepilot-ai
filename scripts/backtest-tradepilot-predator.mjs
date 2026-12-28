@@ -49,17 +49,26 @@ function makeClosedUtcTrendSeries(size){
   }
   completed.sort((a,b)=>a.bucket-b.bucket);
   const trends=new Map();
-  if(completed.length<21)return trends;
-  let fast=completed.slice(0,9).reduce((sum,item)=>sum+item.close,0)/9;
-  let slow=completed.slice(0,21).reduce((sum,item)=>sum+item.close,0)/21;
-  for(let i=9;i<completed.length;i++){
-    fast=completed[i].close*(2/10)+fast*(8/10);
-    if(i>=21){
-      slow=completed[i].close*(2/22)+slow*(21/22);
-      const close=completed[i].close;
-      trends.set(completed[i].bucket,fast>slow&&close>fast?"BUY":fast<slow&&close<fast?"SELL":null);
+  // Never let an EMA bridge a missing/incomplete UTC bucket. Restart warm-up
+  // after every gap so MTF context cannot connect separate quote sessions.
+  let segment=[];
+  const flushSegment=()=>{
+    if(segment.length<21){segment=[];return;}
+    let fast=segment.slice(0,9).reduce((sum,item)=>sum+item.close,0)/9;
+    let slow=segment.slice(0,21).reduce((sum,item)=>sum+item.close,0)/21;
+    for(let i=21;i<segment.length;i++){
+      fast=segment[i].close*(2/10)+fast*(8/10);
+      slow=segment[i].close*(2/22)+slow*(21/22);
+      const close=segment[i].close;
+      trends.set(segment[i].bucket,fast>slow&&close>fast?"BUY":fast<slow&&close<fast?"SELL":null);
     }
+    segment=[];
+  };
+  for(const item of completed){
+    if(segment.length&&item.bucket-segment.at(-1).bucket!==seconds)flushSegment();
+    segment.push(item);
   }
+  flushSegment();
   return trends;
 }
 const m5Trend=makeClosedUtcTrendSeries(5),m15Trend=makeClosedUtcTrendSeries(15);
