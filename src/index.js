@@ -3047,6 +3047,7 @@ const X10_PRIMARY_TP_MOVE = 3;
 const X10_EXTENSION_TP_MOVE = 5;
 const X10_EXTENSION_MIN_SCORE = 70;
 const X10_EXTENSION_TRAIL_GIVEBACK = 1.5;
+const X10_STOP_LOSS_MOVE = 5;
 const X10_HISTORY_LIMIT = 250;
 
 async function readX10State(env) {
@@ -3082,6 +3083,25 @@ function x10Move(position, price) {
   return position.direction === "BUY"
     ? price - position.entryPrice
     : position.entryPrice - price;
+}
+
+function x10StopPrice(position, stopMove = 5) {
+  const entry = Number(position && position.entryPrice);
+  const distance = Number(stopMove);
+  if (!Number.isFinite(entry) || entry <= 0 || !Number.isFinite(distance) || distance <= 0) return null;
+  if (position && position.direction === "BUY") return Number((entry - distance).toFixed(3));
+  if (position && position.direction === "SELL") return Number((entry + distance).toFixed(3));
+  return null;
+}
+
+function isX10StopTriggered(position, executableExitPrice, stopMove = 5) {
+  const entry = Number(position && position.entryPrice);
+  const exit = Number(executableExitPrice);
+  const distance = Number(stopMove);
+  if (!Number.isFinite(entry) || !Number.isFinite(exit) || !Number.isFinite(distance) || distance <= 0) return false;
+  if (position && position.direction === "BUY") return entry - exit >= distance;
+  if (position && position.direction === "SELL") return exit - entry >= distance;
+  return false;
 }
 
 async function closeX10Position(env, state, position, exitPrice, reason, now) {
@@ -3129,6 +3149,15 @@ async function processX10Virtual(env, signal) {
 
     if (!Number.isFinite(exitPrice)) {
       return { enabled: true, action: "NO_UPDATE", reason: "PRIX_DE_SORTIE_INDISPONIBLE" };
+    }
+
+    position.stopLossMove = Number.isFinite(Number(position.stopLossMove))
+      ? Number(position.stopLossMove) : X10_STOP_LOSS_MOVE;
+    position.stopLossPrice = x10StopPrice(position, position.stopLossMove);
+    position.fixedStopLoss = true;
+    // Use the executable exit side. A one-minute monitoring gap can still exceed the stop.
+    if (isX10StopTriggered(position, exitPrice, position.stopLossMove)) {
+      return closeX10Position(env, state, position, exitPrice, "STOP_LOSS_5_ATTEINT", now);
     }
 
     if (currentDirection && currentDirection !== position.direction) {
@@ -3193,11 +3222,13 @@ async function processX10Virtual(env, signal) {
     maxAdverseMove: 0,
     primaryTargetMove: X10_PRIMARY_TP_MOVE,
     extensionTargetMove: X10_EXTENSION_TP_MOVE,
+    stopLossMove: X10_STOP_LOSS_MOVE,
+    stopLossPrice: x10StopPrice({ direction: currentDirection, entryPrice }, X10_STOP_LOSS_MOVE),
     extensionMinScore: X10_EXTENSION_MIN_SCORE,
     extensionActivated: false,
     activeTargetMove: X10_PRIMARY_TP_MOVE,
-    exitPolicy: "TP_3_ET_EXTENSION_5_SUR_MOMENTUM_CONFIRME_OU_SIGNAL_OPPOSE",
-    fixedStopLoss: false,
+    exitPolicy: "SL_5_ET_TP_3_EXTENSION_5_SUR_MOMENTUM_CONFIRME_OU_SIGNAL_OPPOSE",
+    fixedStopLoss: true,
     monetaryPnl: null,
     sizingStatus: "NON_CALCULE_CONTRAT_XAUUSD_A_VERIFIER",
     execution: "SIMULATION_VIRTUELLE_UNIQUEMENT"
@@ -3228,7 +3259,8 @@ async function handleX10Virtual(env) {
       extensionRequiresConfirmedSameDirection: true,
       extensionMinScore: X10_EXTENSION_MIN_SCORE,
       trailingGivebackAfterPrimaryTarget: X10_EXTENSION_TRAIL_GIVEBACK,
-      fixedStopLoss: false
+      stopLossMove: X10_STOP_LOSS_MOVE,
+      fixedStopLoss: true
     },
     openPosition: state.openPosition,
     stats: {
