@@ -8,34 +8,48 @@ function validCandle(row) {
     row.low <= Math.min(row.open, row.close, row.high);
 }
 
+function indexCandlesByTimestamp(candles, side) {
+  const indexed = new Map();
+  let previousTimestamp = -Infinity;
+  for (let index = 0; index < candles.length; index++) {
+    const candle = candles[index];
+    if (!validCandle(candle) || candle.timestamp <= previousTimestamp ||
+        indexed.has(candle.timestamp)) {
+      throw new Error("Invalid or non-chronological " + side + " candle at index " + index + ".");
+    }
+    indexed.set(candle.timestamp, candle);
+    previousTimestamp = candle.timestamp;
+  }
+  return indexed;
+}
+
 export function buildDukascopyHistoricalRows(bidCandles, askCandles) {
   if (!Array.isArray(bidCandles) || !Array.isArray(askCandles) ||
       bidCandles.length === 0 || askCandles.length === 0) {
     throw new TypeError("Dukascopy Bid and Ask candles must both be non-empty arrays.");
   }
-  if (bidCandles.length !== askCandles.length) {
-    throw new Error(`Bid/Ask candle count mismatch: ${bidCandles.length} vs ${askCandles.length}.`);
-  }
 
+  // Dukascopy can omit an isolated minute on only one price side. Pair by the
+  // actual UTC bar-open timestamp; never shift arrays by index or synthesize a quote.
+  const bidByTime = indexCandlesByTimestamp(bidCandles, "Bid");
+  const askByTime = indexCandlesByTimestamp(askCandles, "Ask");
   const rows = [];
-  let previousTimestamp = -Infinity;
-  for (let index = 0; index < bidCandles.length; index++) {
-    const bid = bidCandles[index];
-    const ask = askCandles[index];
-    if (!validCandle(bid) || !validCandle(ask) ||
-        bid.timestamp !== ask.timestamp ||
-        bid.timestamp <= previousTimestamp ||
-        ask.open < bid.open || ask.close < bid.close) {
-      throw new Error("Invalid, misaligned, crossed or non-chronological Bid/Ask candle at index " + index + ".");
+  for (const [timestamp, bid] of bidByTime) {
+    const ask = askByTime.get(timestamp);
+    if (!ask) continue;
+    if (ask.open < bid.open || ask.close < bid.close) {
+      throw new Error("Crossed Bid/Ask candle at timestamp " + timestamp + ".");
     }
     const row = {
-      ts: bid.timestamp / 1000,
+      ts: timestamp / 1000,
       o: bid.open, h: bid.high, l: bid.low, c: bid.close,
       ao: ask.open, ah: ask.high, al: ask.low, ac: ask.close
     };
     if (finite(bid.volume) && bid.volume >= 0) row.v = bid.volume;
     rows.push(row);
-    previousTimestamp = bid.timestamp;
+  }
+  if (rows.length === 0) {
+    throw new Error("No matching UTC timestamps between Dukascopy Bid and Ask candles.");
   }
   return rows;
 }
