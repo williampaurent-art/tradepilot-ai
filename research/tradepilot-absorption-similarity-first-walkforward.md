@@ -62,6 +62,21 @@ The filtered test's approximate 95% Wilson interval for 12/18 TP-first is 43.7%â
 
 The Q2 pressure diagnosis is descriptive, not proof: five of the six session-gated Q2 trades were stopped, and the 15-minute returns were strongly negative. The new guard leaves only one Q2 trade, which also loses. Do not interpret the aggregate PF 2.0 as stable profitability.
 
+
+## Fixed-rule calendar-year robustness diagnostic
+
+Applying the exact same fixed session + volatility-exhaustion + 15m pressure rule to the entire archive gives:
+
+| Calendar year | Trades | TP | SL | TP-first | Mean P&L/trade | PF |
+|---|---:|---:|---:|---:|---:|---:|
+| 2022 | 12 | 6 | 4 | 60.0% | +$0.91 | 1.54 |
+| 2023 | 20 | 8 | 10 | 44.4% | -$0.58 | 0.77 |
+| 2024 | 26 | 14 | 11 | 56.0% | +$0.56 | 1.26 |
+| 2025 | 23 | 16 | 7 | 69.6% | +$1.96 | 2.29 |
+| 2026 | 18 | 12 | 6 | 66.7% | +$1.67 | 2.00 |
+
+This is a robustness diagnostic, not five independent out-of-sample tests: 2025 was the validation period used to choose the session and pressure gates; only 2026 is the untouched test. 2023 is a clear losing year and demonstrates regime instability. Counts are low in every year.
+
 ## Decision
 
 The 15-minute sell-pressure guard improves the small validation and test samples versus the session-only candidate, but it does not eliminate Q2 weakness and has only 18 untouched test trades. Keep it shadow-only. No production integration, live Telegram alerts, order execution, merge to production or Cloudflare deployment. Require additional untouched rolling windows and a larger trade sample before reconsideration.
