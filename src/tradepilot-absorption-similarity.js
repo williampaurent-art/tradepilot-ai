@@ -12,7 +12,8 @@ const wait = (reason, features = null) => Object.freeze({
 
 /**
  * Experimental XAUUSD volatility-exhaustion motif.
- * Validation-selected gates: 13:00–20:59 UTC and 15-minute normalized return > -3 ATR.
+ * BUY gates reflect the prior research-selected pattern; SELL is a mirrored,
+ * unvalidated hypothesis and is deliberately labelled separately.
  * Historical pattern match only; not a calibrated probability or live trade instruction.
  */
 export function classifyAbsorptionSimilarity(features = {}) {
@@ -23,26 +24,39 @@ export function classifyAbsorptionSimilarity(features = {}) {
   if (!Number.isInteger(features.utc_hour) || features.utc_hour < 13 || features.utc_hour >= 21) {
     return wait("outside_validated_utc_session", features);
   }
-  if (features.return_15_atr <= -3) {
-    return wait("strong_15m_sell_pressure_block", features);
-  }
 
-  const matched = features.atr14_over_atr50 > 1.3 &&
+  const volatilityExpanded = features.atr14_over_atr50 > 1.3;
+  const buyPressureBlock = features.return_15_atr <= -3;
+  const sellPressureBlock = features.return_15_atr >= 3;
+  const buyMatch = volatilityExpanded && !buyPressureBlock &&
     features.rsi14 > 30 && features.rsi14 <= 45 &&
     features.close_location > 0.4 && features.close_location <= 0.6;
+  // SELL is a mirrored research hypothesis, not a historically validated edge.
+  const sellMatch = volatilityExpanded && !sellPressureBlock &&
+    features.rsi14 >= 55 && features.rsi14 < 70 &&
+    features.close_location >= 0.4 && features.close_location < 0.6;
 
-  if (!matched) return wait("no_volatility_exhaustion_match", features);
-  return Object.freeze({
-    action: "BUY",
-    status: "SHADOW_ONLY",
-    matchedPatterns: Object.freeze(["VOLATILITY_EXHAUSTION"]),
-    tpDistance: 5,
-    slDistance: 5,
-    reason: "historical_pattern_match_not_a_probability",
+  if (buyMatch) return Object.freeze({
+    action: "BUY", status: "SHADOW_ONLY",
+    matchedPatterns: Object.freeze(["VOLATILITY_EXHAUSTION_BUY"]),
+    tpDistance: 5, slDistance: 5,
+    reason: "historical_buy_pattern_match_not_a_probability",
+    evidenceClass: "BUY_PATTERN_RESEARCH",
     features: Object.freeze({ ...features })
   });
+  if (sellMatch) return Object.freeze({
+    action: "SELL", status: "SHADOW_ONLY",
+    matchedPatterns: Object.freeze(["VOLATILITY_EXHAUSTION_SELL_MIRROR"]),
+    tpDistance: 5, slDistance: 5,
+    reason: "experimental_mirrored_sell_hypothesis_not_validated",
+    evidenceClass: "EXPERIMENTAL_UNVALIDATED",
+    features: Object.freeze({ ...features })
+  });
+  if (buyPressureBlock) return wait("strong_15m_sell_pressure_block", features);
+  if (sellPressureBlock) return wait("strong_15m_buy_pressure_block", features);
+  if (!volatilityExpanded) return wait("volatility_expansion_not_confirmed", features);
+  return wait("no_volatility_exhaustion_match", features);
 }
-
 function ewm(values, period, alpha = 1 / period) {
   const out = new Array(values.length).fill(null);
   let current = null;

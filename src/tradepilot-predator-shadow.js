@@ -13,8 +13,8 @@ export function createPredatorShadowObservation({
   signal, signalBar, nextBar, spread = 0.2, strategyVersion = "absorption-v1",
   tpDistance = 5, slDistance = 5, maxHoldBars = 240
 } = {}) {
-  if (!signal || signal.action !== "BUY" || signal.status !== "SHADOW_ONLY") {
-    return fail("signal_not_shadow_buy");
+  if (!signal || !["BUY", "SELL"].includes(signal.action) || signal.status !== "SHADOW_ONLY") {
+    return fail("signal_not_shadow_direction");
   }
   if (!validBar(signalBar) || !validBar(nextBar)) return fail("invalid_execution_bars");
   if (signalBar.ts % 300 !== 240) return fail("signal_bar_not_closed_m5_boundary");
@@ -25,15 +25,18 @@ export function createPredatorShadowObservation({
     return fail("invalid_execution_configuration");
   }
 
-  const entry = nextBar.o + spread;
-  const id = `XAUUSD:${strategyVersion}:${signalBar.ts}`;
+  const direction = signal.action;
+  // Synthetic OHLC is Bid: BUY enters at Ask; SELL enters at Bid.
+  const entry = direction === "BUY" ? nextBar.o + spread : nextBar.o;
+  const sign = direction === "BUY" ? 1 : -1;
+  const id = `XAUUSD:${strategyVersion}:${direction}:${signalBar.ts}`;
   return Object.freeze({
     ok: true,
     observation: Object.freeze({
-      id, instrument: "XAUUSD", strategyVersion, action: "BUY",
+      id, instrument: "XAUUSD", strategyVersion, action: direction,
       signalTs: signalBar.ts, entryTs: nextBar.ts, entryPrice: entry,
-      spreadAssumption: spread, tpPrice: entry + tpDistance,
-      slPrice: entry - slDistance, tpDistance, slDistance, maxHoldBars,
+      spreadAssumption: spread, tpPrice: entry + sign * tpDistance,
+      slPrice: entry - sign * slDistance, tpDistance, slDistance, maxHoldBars,
       status: "OPEN", exitTs: null, exitPrice: null, outcome: null,
       barsObserved: 0
     })
@@ -65,8 +68,9 @@ export function resolvePredatorShadowObservation(observation, bars = []) {
       });
     }
     observed += 1;
-    const hitTp = bar.h >= observation.tpPrice;
-    const hitSl = bar.l <= observation.slPrice;
+    const isBuy = observation.action === "BUY";
+    const hitTp = isBuy ? bar.h >= observation.tpPrice : bar.l <= observation.tpPrice;
+    const hitSl = isBuy ? bar.l <= observation.slPrice : bar.h >= observation.slPrice;
     if (hitSl) return Object.freeze({ ok: true, observation: Object.freeze({
       ...observation, status: "CLOSED", outcome: "SL",
       exitTs: bar.ts, exitPrice: observation.slPrice, barsObserved: observed
