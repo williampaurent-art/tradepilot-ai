@@ -430,10 +430,13 @@ async function fetchLiveQuote() {
 }
 
 
+export const CRYPTO_INTERVALS = Object.freeze({
+  M1: 1, M5: 5, M15: 15, M30: 30, H1: 60, H4: 240, D1: 1440
+});
+
 async function fetchCryptoCandles(timeframe, limit = 250) {
   const tf = TIMEFRAMES[timeframe];
-  const intervals = { M1:1, M5:5, M15:15, H1:60, H4:240, D1:1440 };
-  const interval = intervals[timeframe];
+  const interval = CRYPTO_INTERVALS[timeframe];
   if (!tf || !interval) throw new Error("Unité de temps non prise en charge : " + timeframe);
   const url = new URL("https://api.kraken.com/0/public/OHLC");
   url.searchParams.set("pair", "XBTUSD");
