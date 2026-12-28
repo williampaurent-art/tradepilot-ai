@@ -3546,7 +3546,7 @@ async function runCryptoEarlyMomentumRadar(env) {
   const oracleMemory = await recordOracleSnapshot(env.DB, oracleForecast);
   const forecastAlert = buildOracleForecastAlert(oracleForecast);
   let oracleForecastNotification = { status: "NOT_ELIGIBLE", sent: false };
-  if (forecastAlert) {
+  if (false && forecastAlert) {
     const notificationKey = "oracle_forecast_telegram_BTCUSD";
     let previousNotification = null;
     try { previousNotification = JSON.parse(await readKV(env, notificationKey) || "null"); } catch {}
@@ -3588,7 +3588,7 @@ async function runCryptoEarlyMomentumRadar(env) {
     notificationSent: false,
     notificationStatus: detection.level === "NONE" ? "NO_DETECTION" : "NOT_EVALUATED"
   };
-  if (isTelegramMomentumAlert(detection, signal)) {
+  if (false && isTelegramMomentumAlert(detection, signal)) {
     const key = "early_momentum_BTCUSD_" + detection.level + "_" + detection.direction;
     let previous = null;
     try { previous = JSON.parse(await readKV(env, key) || "null"); } catch {}
@@ -3797,7 +3797,7 @@ async function scheduledCheck(env, ctx) {
       const dashboard = await dashboardResponse.json();
       const forecastAlert = buildOracleForecastAlert(dashboard.oracleForecast);
       let forecastNotification = { status: "NOT_ELIGIBLE", sent: false };
-      if (forecastAlert) {
+      if (false && forecastAlert) {
         const notificationKey = "oracle_forecast_telegram_" + forecastAlert.instrument;
         let previousNotification = null;
         try { previousNotification = JSON.parse(await readKV(env, notificationKey) || "null"); } catch {}
@@ -3873,7 +3873,7 @@ async function scheduledCheck(env, ctx) {
     // Independent observation channel: never upgrades an entry or sends orders.
     const earlyMomentum = detectEarlyMomentum(signal);
     signal.earlyMomentum = earlyMomentum;
-    if (isTelegramMomentumAlert(earlyMomentum, signal)) {
+    if (false && isTelegramMomentumAlert(earlyMomentum, signal)) {
       const earlyKey = "early_momentum_" + earlyMomentum.level + "_" + earlyMomentum.direction;
       let previousEarly = null;
       try { previousEarly = JSON.parse(await readKV(env, earlyKey) || "null"); } catch {}
