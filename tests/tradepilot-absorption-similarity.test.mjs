@@ -5,11 +5,12 @@ import {
   classifyAbsorptionSimilarity
 } from "../src/tradepilot-absorption-similarity.js";
 
-test("volatility exhaustion motif emits a shadow BUY, not a probability", () => {
+test("volatility exhaustion motif emits a shadow BUY only in the validated UTC window", () => {
   const result = classifyAbsorptionSimilarity({
     atr14_over_atr50: 1.45,
     rsi14: 38,
-    close_location: 0.52
+    close_location: 0.52,
+    utc_hour: 14
   });
   assert.equal(result.action, "BUY");
   assert.equal(result.status, "SHADOW_ONLY");
@@ -17,18 +18,22 @@ test("volatility exhaustion motif emits a shadow BUY, not a probability", () => 
   assert.equal(result.tpDistance, 5);
   assert.equal(result.slDistance, 5);
   assert.equal("probability" in result, false);
+  assert.equal(classifyAbsorptionSimilarity({
+    atr14_over_atr50: 1.45, rsi14: 38, close_location: 0.52, utc_hour: 12
+  }).action, "WAIT");
 });
 
 test("other patterns and incomplete features remain WAIT", () => {
   assert.equal(classifyAbsorptionSimilarity({}).action, "WAIT");
   assert.equal(classifyAbsorptionSimilarity({
-    atr14_over_atr50: 1, rsi14: 50, close_location: 0.9
+    atr14_over_atr50: 1, rsi14: 50, close_location: 0.9, utc_hour: 14
   }).action, "WAIT");
 });
 
 test("builder requires 200 contiguous bars and a completed M5 boundary", () => {
+  const start = Date.UTC(2023, 10, 14, 10, 45, 0) / 1000;
   const bars = Array.from({ length: 200 }, (_, i) => ({
-    ts: 1_700_000_100 + i * 60,
+    ts: start + i * 60,
     o: 2000 + i * 0.01,
     h: 2000 + i * 0.01 + 0.2,
     l: 2000 + i * 0.01 - 0.2,
@@ -42,8 +47,9 @@ test("builder requires 200 contiguous bars and a completed M5 boundary", () => {
 });
 
 test("builder refuses an unfinished M5 candle", () => {
+  const start = Date.UTC(2023, 10, 14, 10, 45, 40) / 1000;
   const bars = Array.from({ length: 200 }, (_, i) => ({
-    ts: 1_700_000_040 + i * 60,
+    ts: start + i * 60,
     o: 2000 + i * 0.01,
     h: 2000 + i * 0.01 + 0.2,
     l: 2000 + i * 0.01 - 0.2,
