@@ -100,10 +100,10 @@ export function advancePredatorShadowJournal(state = {}, bars = [], now = Date.n
 
     const signal = signalBuilder(normalized.slice(i - 199, i + 1));
     lastEvaluation = Object.freeze({ signalTs: signalBar.ts, action: signal.action || "WAIT", reason: signal.reason || null, features: signal.features || null });
-    if (signal.action !== "BUY" || signal.status !== "SHADOW_ONLY") continue;
+    if (!["BUY", "SELL"].includes(signal.action) || signal.status !== "SHADOW_ONLY") continue;
     const createdResult = createPredatorShadowObservation({
       signal, signalBar, nextBar: normalized[i + 1],
-      spread: 0.2, strategyVersion: "absorption-v1",
+      spread: 0.2, strategyVersion: "absorption-bidirectional-v2",
       tpDistance: 5, slDistance: 5, maxHoldBars: 240
     });
     if (!createdResult.ok) continue;
@@ -118,7 +118,7 @@ export function advancePredatorShadowJournal(state = {}, bars = [], now = Date.n
     ok: true,
     state: Object.freeze({
       schema: "TRADEPILOT_PREDATOR_FORWARD_SHADOW_V1",
-      strategyVersion: "absorption-v1",
+      strategyVersion: "absorption-bidirectional-v2",
       instrument: "XAUUSD",
       updatedAt: new Date(now).toISOString(),
       lastProcessedTs: newestEligibleSignalTs,
