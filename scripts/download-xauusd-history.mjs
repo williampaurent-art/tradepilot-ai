@@ -5,10 +5,10 @@
  * Research only: no broker connection, credentials, or order execution.
  */
 import { getHistoricalRates } from "dukascopy-node";
-import { createReadStream, createWriteStream } from "node:fs";
+import { createWriteStream } from "node:fs";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { once } from "node:events";
-import { createGzip, gunzipSync } from "node:zlib";
+import { createGzip, gunzipSync, gzipSync } from "node:zlib";
 import { finished } from "node:stream/promises";
 import {
   buildDukascopyHistoricalRows,
@@ -121,7 +121,7 @@ async function main() {
     const rows = buildDukascopyHistoricalRows(bid, ask);
     validateDukascopyEvRows(rows);
     const temporaryPath = path + ".tmp";
-    await writeFile(temporaryPath, createGzip({ level: 9 }).end ? gzipSync(JSON.stringify(rows), { level: 9 }) : Buffer.alloc(0));
+    await writeFile(temporaryPath, gzipSync(JSON.stringify(rows), { level: 9 }));
     await rename(temporaryPath, path);
     console.log(`[${index + 1}/${ranges.length}] Saved ${rows.length} aligned Bid/Ask candles`);
   }
