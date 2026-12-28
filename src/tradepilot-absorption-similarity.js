@@ -12,16 +12,19 @@ const wait = (reason, features = null) => Object.freeze({
 
 /**
  * Experimental XAUUSD volatility-exhaustion motif.
- * Restricted to the 13:00–20:59 UTC window selected on validation data.
- * This is a historical pattern match, not a calibrated probability or live trade instruction.
+ * Validation-selected gates: 13:00–20:59 UTC and 15-minute normalized return > -3 ATR.
+ * Historical pattern match only; not a calibrated probability or live trade instruction.
  */
 export function classifyAbsorptionSimilarity(features = {}) {
-  const required = ["atr14_over_atr50", "rsi14", "close_location", "utc_hour"];
+  const required = ["atr14_over_atr50", "rsi14", "close_location", "utc_hour", "return_15_atr"];
   if (!required.every((key) => finite(features[key]))) {
     return wait("missing_or_non_finite_features");
   }
   if (!Number.isInteger(features.utc_hour) || features.utc_hour < 13 || features.utc_hour >= 21) {
     return wait("outside_validated_utc_session", features);
+  }
+  if (features.return_15_atr <= -3) {
+    return wait("strong_15m_sell_pressure_block", features);
   }
 
   const matched = features.atr14_over_atr50 > 1.3 &&
@@ -98,10 +101,12 @@ export function buildAbsorptionSimilaritySignal(bars = []) {
     return wait("indicator_warmup_or_zero_range");
   }
 
+  const return15Atr = (last.c - window[184].c) / atr14;
   return classifyAbsorptionSimilarity({
     atr14_over_atr50: atr14 / atr50,
     rsi14,
     close_location: (last.c - last.l) / candleRange,
-    utc_hour: utcHour
+    utc_hour: utcHour,
+    return_15_atr: return15Atr
   });
 }
