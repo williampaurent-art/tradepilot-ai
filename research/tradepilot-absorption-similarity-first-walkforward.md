@@ -1,64 +1,61 @@
-# TradePilot Absorption Similarity — first walk-forward candidate
+# TradePilot Volatility-Exhaustion Motif — corrected replay
 
-**Status: promising research candidate; shadow only, not production-approved.**
+**Status: weak positive research lead, not a validated trading edge. Shadow only.**
 
-## What was discovered
+## Correction to the previous report
 
-A search over recurring XAUUSD M1 market states found two BUY-side motifs that both describe a possible exhaustion/absorption state:
+The prior combined A-or-B report showing 205 test trades, +$0.297/trade and PF 1.128 was not reproducible from the archived Dukascopy file. A fresh replay of the actual 1,772,348-row archive gives materially different results. The combined rule is negative on the test period and is rejected. The bearish-absorption motif B is also rejected. Do not rely on the earlier combined-rule figures.
 
-1. **Volatility exhaustion:** ATR14 / ATR50 > 1.30, RSI14 in (30, 45], and the candle closes in the middle 40–60% of its range.
-2. **Bearish absorption reversal:** (EMA21 − EMA50) / ATR14 in (−1.00, −0.30], close location in (0.40, 0.60], and candle range / ATR14 in (1.00, 1.50].
+## Data, split and execution
 
-The combined rule emits a BUY candidate if either motif matches. These are empirical state matches, not probabilities. No SELL rule is supported by this experiment.
+- Exact archive: Dukascopy XAUUSD M1, 1,772,348 rows, from 2021-12-28 00:00 UTC to 2026-12-27 23:58 UTC.
+- Chronological elapsed-time split: train ends 2024-12-27 14:22:48 UTC; validation ends 2025-12-27 19:10:24 UTC; test runs from that boundary through the final available bar.
+- Signals only on a completed M1 candle that closes at a UTC M5 boundary (bar-open timestamp modulo 300 equals 240); entry is the next contiguous M1 open.
+- Features are calculated from the latest 200 contiguous M1 bars. Indicator state resets at every missing-minute gap; no synthetic candles.
+- BUY entry is next Bid open + $0.20 fixed spread. Exit uses Bid. No commission, additional slippage or latency cost.
+- TP +$5 / SL -$5 from executable entry. Same-bar TP and SL collision is scored as SL first.
+- Maximum holding period 240 contiguous M1 bars. Gap exits at the last executable Bid close. One position at a time. Trades crossing train/validation boundaries are purged; test timeout outcomes without a complete horizon are excluded.
 
-## Data and execution
+## Motif retained
 
-- Dukascopy XAUUSD M1 Bid archive: 1,772,348 bars, 2021-12-28 through 2026-12-27 UTC.
-- Signals evaluated only after a completed M1 candle at a UTC five-minute boundary; the next contiguous M1 open is the entry.
-- All rolling indicators reset at quote gaps; no synthetic missing candles.
-- BUY entry = next Bid open + fixed $0.20 spread; exit on Bid.
-- TP +$5 / SL −$5 from executable entry. If both barriers occur in the same M1 candle, SL is assumed first.
-- Maximum holding period: 240 contiguous M1 bars. Timeout or quote gap exits at the last executable Bid close.
-- One position at a time; subsequent signals are ignored until the prior position has exited.
-- No commission, additional slippage, or latency cost. The fixed $0.20 spread is applied once.
+Only the volatility-exhaustion motif is retained:
+- ATR14 / ATR50 > 1.30
+- RSI14 > 30 and <= 45
+- close location in the middle 40–60% of the signal candle's range
 
-## Discovery and selection
+This is a pattern match, not a probability. It produces BUY or WAIT only. The other previously combined motif (EMA21/EMA50 gap plus candle-range condition) loses on validation and test and has been removed from the candidate module.
 
-- Features: EMA21/50 gap normalized by ATR14, ATR14/ATR50, RSI14, close location, candle range/ATR14, plus short returns and volume ratio for the wider mining screen.
-- Searched 63 feature combinations and 567 recurring directional signatures using training support and validation support thresholds.
-- The two motifs above were selected using the validation period only. Their thresholds were frozen before the final test period.
-- Chronological split: training through 2024-12-24; validation 2024-12-24 to 2025-12-25; untouched test 2025-12-25 to 2026-12-27. Labels crossing split boundaries were purged by the 240-minute maximum horizon.
+## Corrected results
 
-## Results
+| Measure | Train | Validation | Test |
+|---|---:|---:|---:|
+| Trades | 245 | 81 | 84 |
+| TP first | 109 | 50 | 43 |
+| SL first | 99 | 31 | 41 |
+| Timeout / gap | 37 | 0 | 0 |
+| TP-first rate | 44.49% | 61.73% | 51.19% |
+| Mean P&L / trade | +$0.166 | +$1.173 | +$0.119 |
+| Profit factor | 1.078 | 1.613 | 1.049 |
+| Total P&L | +$40.77 | +$95.00 | +$10.00 |
 
-| Measure | Validation | Untouched test |
-|---|---:|---:|
-| Trades | 172 | 205 |
-| TP first | 104 | 107 |
-| SL first | 60 | 95 |
-| Timeout / gap | 8 | 3 |
-| TP-first rate | 60.47% | 52.20% |
-| Mean realized P&L / trade | +$1.242 | +$0.297 |
-| Profit factor | 1.690 | 1.128 |
+The matched BUY baseline, using the same 200-bar warmup, M5 sampling, non-overlap and execution rules:
+- Validation: 9,750 trades, TP-first 47.07%, mean -$0.146, PF 0.942.
+- Test: 21,700 trades, TP-first 45.87%, mean -$0.367, PF 0.863.
 
-The event-driven BUY baseline over the same periods was negative:
-- Validation: 11,973 trades, 47.47% TP first, mean −$0.124, PF 0.951.
-- Test: 27,155 trades, 46.29% TP first, mean −$0.333, PF 0.875.
+The candidate's untouched test advantage is small: +$0.119/trade and PF 1.049 over only 84 trades. The approximate 95% Wilson interval for the 43/84 TP-first rate is 40.7%–61.6%, which includes 50%.
 
-### Test-period stability
+### Test quarters
 
-| Test quarter | Trades | TP | SL | Mean P&L / trade | PF |
+| Period | Trades | TP | SL | Mean P&L / trade | PF |
 |---|---:|---:|---:|---:|---:|
-| 2025 Q4 (partial) | 5 | 3 | 2 | +$1.000 | 1.500 |
-| 2026 Q1 | 62 | 35 | 27 | +$0.645 | 1.296 |
-| 2026 Q2 | 55 | 26 | 28 | −$0.194 | 0.924 |
-| 2026 Q3 | 39 | 20 | 18 | +$0.293 | 1.127 |
-| 2026 Q4 | 44 | 23 | 20 | +$0.346 | 1.152 |
+| 2025 Q4 (partial) | 4 | 3 | 1 | +$2.50 | 3.000 |
+| 2026 Q1 | 28 | 16 | 12 | +$0.714 | 1.333 |
+| 2026 Q2 | 18 | 5 | 13 | -$2.222 | 0.385 |
+| 2026 Q3 | 19 | 9 | 10 | -$0.263 | 0.900 |
+| 2026 Q4 | 15 | 10 | 5 | +$1.667 | 2.000 |
 
-The 95% Wilson interval for the test TP-first rate is approximately 45.4%–58.9%; it includes 50%. One of four full test quarters is negative. The positive aggregate is therefore not statistically decisive and not yet stable enough to claim a durable edge.
+Two of the four full 2026 quarters are negative. The quarterly inconsistency and small sample mean the result is not robust enough for live alerts.
 
 ## Decision
 
-Keep this as a **shadow research candidate**. Do not send live trading alerts, connect it to execution, merge it into the production engine, or deploy it. It is the first similarity pattern in this screen that has remained net positive on the untouched year, but its edge is modest, the test sample is limited, and quarterly performance is mixed.
-
-Next validation must be a pre-registered rolling walk-forward on additional unseen data, with thresholds frozen and no selection based on the next test window. Reject it if the positive expectancy does not persist.
+Keep only this narrow motif as a **shadow research candidate**. No production integration, live Telegram alerts, order execution, merge to production or Cloudflare deployment. It must pass additional frozen rolling walk-forward windows before reconsideration.
