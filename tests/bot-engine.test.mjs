@@ -54,7 +54,7 @@ const factorySource = workerSource
   .replace('import { buildOracleForecastAlert, shouldSendOracleForecastAlert, buildOracleForecastTelegramMessage } from "./oracle-forecast-telegram-alerts.js";', "")
   .replace('import { writeKVCoalesced } from "./kv-write-coalescer.js";', "")
   .replace("export default {", "const __worker = {");
-const engine = new Function("writeKVCoalesced", "updateIndependentShadowStrategies", "createMovementStudy", "updateMovementStudies", "summarizeMovementStudies", "buildSniperLearningInsights", "filterSniperSamplesByInstrument", "normalizeInstrumentCode", "selectInstrumentShadowState", "buildQuantumResearchLedger", "buildIndependentShadowJournalLedger", "evaluateDualScenarios", "resolveEdgeCandleTouch", "calculateEdgeR", "edgeScoreBucket", "buildEdgePerformanceGroup", "buildEdgeInstrumentBreakdown", "runMultiAgentAnalysis", "evaluateEconomicCalendarGate", "forecastNextM5", "buildDailyMarketVision", "updateForecastMemory", "readForecastPerformance", "readForecastLearningProfile", "buildOracleForecast", "recordOracleSnapshot", "readLatestOracleForecast", "buildLiquidityMap", "buildOracleFutureRadar", "buildOracleIntelligence", "buildQuantumScalpingSignal", "getGoldNewsIntelligence", "getFallbackGoldCalendar", "fetchXausMarketReference", "inspectMarketDataQuality", "inspectSourceCandleSequence", "updateRegimeTransitionMemory", "readRegimeTransitionPerformance", factorySource + "; return { evaluateConfiguredBot, validateBotConfig };")(writeKVCoalesced, updateIndependentShadowStrategies, createMovementStudy, updateMovementStudies, summarizeMovementStudies, buildSniperLearningInsights, filterSniperSamplesByInstrument, normalizeInstrumentCode, selectInstrumentShadowState, buildQuantumResearchLedger, buildIndependentShadowJournalLedger, evaluateDualScenarios, resolveEdgeCandleTouch, calculateEdgeR, edgeScoreBucket, buildEdgePerformanceGroup, buildEdgeInstrumentBreakdown, runMultiAgentAnalysis, evaluateEconomicCalendarGate, forecastNextM5, buildDailyMarketVision, updateForecastMemory, readForecastPerformance, readForecastLearningProfile, buildOracleForecast, recordOracleSnapshot, readLatestOracleForecast, buildLiquidityMap, buildOracleFutureRadar, buildOracleIntelligence, buildQuantumScalpingSignal, getGoldNewsIntelligence, getFallbackGoldCalendar, fetchXausMarketReference, inspectMarketDataQuality, inspectSourceCandleSequence, updateRegimeTransitionMemory, readRegimeTransitionPerformance);
+const engine = new Function("writeKVCoalesced", "updateIndependentShadowStrategies", "createMovementStudy", "updateMovementStudies", "summarizeMovementStudies", "buildSniperLearningInsights", "filterSniperSamplesByInstrument", "normalizeInstrumentCode", "selectInstrumentShadowState", "buildQuantumResearchLedger", "buildIndependentShadowJournalLedger", "evaluateDualScenarios", "resolveEdgeCandleTouch", "calculateEdgeR", "edgeScoreBucket", "buildEdgePerformanceGroup", "buildEdgeInstrumentBreakdown", "runMultiAgentAnalysis", "evaluateEconomicCalendarGate", "forecastNextM5", "buildDailyMarketVision", "updateForecastMemory", "readForecastPerformance", "readForecastLearningProfile", "buildOracleForecast", "recordOracleSnapshot", "readLatestOracleForecast", "buildLiquidityMap", "buildOracleFutureRadar", "buildOracleIntelligence", "buildQuantumScalpingSignal", "getGoldNewsIntelligence", "getFallbackGoldCalendar", "fetchXausMarketReference", "inspectMarketDataQuality", "inspectSourceCandleSequence", "updateRegimeTransitionMemory", "readRegimeTransitionPerformance", factorySource + "; return { evaluateConfiguredBot, validateBotConfig, x10StopPrice, isX10StopTriggered };")(writeKVCoalesced, updateIndependentShadowStrategies, createMovementStudy, updateMovementStudies, summarizeMovementStudies, buildSniperLearningInsights, filterSniperSamplesByInstrument, normalizeInstrumentCode, selectInstrumentShadowState, buildQuantumResearchLedger, buildIndependentShadowJournalLedger, evaluateDualScenarios, resolveEdgeCandleTouch, calculateEdgeR, edgeScoreBucket, buildEdgePerformanceGroup, buildEdgeInstrumentBreakdown, runMultiAgentAnalysis, evaluateEconomicCalendarGate, forecastNextM5, buildDailyMarketVision, updateForecastMemory, readForecastPerformance, readForecastLearningProfile, buildOracleForecast, recordOracleSnapshot, readLatestOracleForecast, buildLiquidityMap, buildOracleFutureRadar, buildOracleIntelligence, buildQuantumScalpingSignal, getGoldNewsIntelligence, getFallbackGoldCalendar, fetchXausMarketReference, inspectMarketDataQuality, inspectSourceCandleSequence, updateRegimeTransitionMemory, readRegimeTransitionPerformance);
 
 function config(overrides = {}) {
   return engine.validateBotConfig({
@@ -703,4 +703,26 @@ test("scheduled entry threshold stays at the base technical score while Ultra Pr
   assert.match(cron, /minScore: CONFIG\.MIN_SCORE/);
   assert.match(cron, /minimumScore: settings\.minScore/);
   assert.doesNotMatch(cron, /minScore: ULTRA_PRECISION_POLICY\.minimumScore/);
+});
+
+
+test("X10 virtual BUY stop triggers at five executable price units", () => {
+  const position = { direction: "BUY", entryPrice: 3590.25 };
+  assert.equal(engine.x10StopPrice(position), 3585.25);
+  assert.equal(engine.isX10StopTriggered(position, 3585.26), false);
+  assert.equal(engine.isX10StopTriggered(position, 3585.25), true);
+});
+
+test("X10 virtual SELL stop triggers at five executable price units", () => {
+  const position = { direction: "SELL", entryPrice: 3585.14 };
+  assert.equal(engine.x10StopPrice(position), 3590.14);
+  assert.equal(engine.isX10StopTriggered(position, 3590.13), false);
+  assert.equal(engine.isX10StopTriggered(position, 3590.14), true);
+  assert.equal(engine.isX10StopTriggered(position, 3590.19), true);
+});
+
+test("X10 virtual stop rejects invalid side or prices", () => {
+  assert.equal(engine.x10StopPrice({ direction: "FLAT", entryPrice: 100 }), null);
+  assert.equal(engine.isX10StopTriggered({ direction: "FLAT", entryPrice: 100 }, 200), false);
+  assert.equal(engine.isX10StopTriggered({ direction: "BUY", entryPrice: 100 }, NaN), false);
 });
