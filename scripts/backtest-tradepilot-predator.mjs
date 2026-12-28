@@ -29,26 +29,40 @@ for (let i=0;i<rows.length;i++) {
 const bars=rows.map(r=>({time:r.ts,open:r.o,high:r.h,low:r.l,close:r.c,volume:r.v}));
 const trainEnd=Math.floor(rows.length*0.6), validationEnd=Math.floor(rows.length*0.8);
 const splitAt=i=>i<trainEnd?"train":i<validationEnd?"validation":"test";
-function makeTrendSeries(size){
-  const values=[];
-  for(let end=size;end<=bars.length;end+=size){
-    const group=bars.slice(end-size,end);
-    values.push(group.at(-1).close);
+function makeClosedUtcTrendSeries(size){
+  const seconds=size*60;
+  const groups=new Map();
+  for(let i=0;i<rows.length;i++){
+    const bucket=Math.floor(rows[i].ts/seconds)*seconds;
+    if(!groups.has(bucket))groups.set(bucket,[]);
+    groups.get(bucket).push(i);
   }
-  const out=Array(values.length).fill(null);
-  if(values.length<40)return out;
-  let fast=values.slice(0,9).reduce((a,b)=>a+b,0)/9;
-  let slow=values.slice(0,21).reduce((a,b)=>a+b,0)/21;
-  for(let i=9;i<values.length;i++){
-    fast=values[i]*(2/10)+fast*(8/10);
+  const completed=[];
+  for(const [bucket,indices] of groups){
+    if(indices.length!==size)continue;
+    let contiguous=true;
+    for(let j=1;j<indices.length;j++){
+      if(indices[j]!==indices[j-1]+1||rows[indices[j]].ts-rows[indices[j-1]].ts!==60){contiguous=false;break;}
+    }
+    if(!contiguous||rows[indices[0]].ts!==bucket||rows[indices.at(-1)].ts!==bucket+seconds-60)continue;
+    completed.push({bucket,close:bars[indices.at(-1)].close});
+  }
+  completed.sort((a,b)=>a.bucket-b.bucket);
+  const trends=new Map();
+  if(completed.length<21)return trends;
+  let fast=completed.slice(0,9).reduce((sum,item)=>sum+item.close,0)/9;
+  let slow=completed.slice(0,21).reduce((sum,item)=>sum+item.close,0)/21;
+  for(let i=9;i<completed.length;i++){
+    fast=completed[i].close*(2/10)+fast*(8/10);
     if(i>=21){
-      slow=values[i]*(2/22)+slow*(21/22);
-      out[i]=fast>slow&&values[i]>fast?"BUY":fast<slow&&values[i]<fast?"SELL":null;
+      slow=completed[i].close*(2/22)+slow*(21/22);
+      const close=completed[i].close;
+      trends.set(completed[i].bucket,fast>slow&&close>fast?"BUY":fast<slow&&close<fast?"SELL":null);
     }
   }
-  return out;
+  return trends;
 }
-const m5Trend=makeTrendSeries(5),m15Trend=makeTrendSeries(15);
+const m5Trend=makeClosedUtcTrendSeries(5),m15Trend=makeClosedUtcTrendSeries(15);
 function summarize(list){
   const tp=list.filter(x=>x.result==="TP").length,sl=list.filter(x=>x.result==="SL").length;
   const expired=list.filter(x=>x.result==="EXPIRED").length,net=list.reduce((s,x)=>s+x.net,0);
@@ -69,8 +83,11 @@ for(let i=250;i<rows.length-1;i++){
   const entryIndex=i+1;
   if(entryIndex>=splitEnd)continue;
   const recent=bars.slice(Math.max(0,i-199),i+1);
-  const m5=m5Trend[Math.floor((i+1)/5)-1]??null;
-  const m15=m15Trend[Math.floor((i+1)/15)-1]??null;
+  const decisionTime=rows[i].ts+60;
+  const m5Bucket=Math.floor((decisionTime-1)/300)*300;
+  const m15Bucket=Math.floor((decisionTime-1)/900)*900;
+  const m5=m5Trend.get(m5Bucket)??null;
+  const m15=m15Trend.get(m15Bucket)??null;
   const signal=analyzePredator(recent,{minScore:threshold,timeframeContext:{m5,m15}});
   if(signal.signal==="WAIT")continue;
   const direction=signal.signal,q=rows[entryIndex];
