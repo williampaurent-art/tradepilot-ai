@@ -3222,11 +3222,13 @@ async function processX10Virtual(env, signal) {
     maxAdverseMove: 0,
     primaryTargetMove: X10_PRIMARY_TP_MOVE,
     extensionTargetMove: X10_EXTENSION_TP_MOVE,
+    stopLossMove: X10_STOP_LOSS_MOVE,
+    stopLossPrice: x10StopPrice({ direction: currentDirection, entryPrice }, X10_STOP_LOSS_MOVE),
     extensionMinScore: X10_EXTENSION_MIN_SCORE,
     extensionActivated: false,
     activeTargetMove: X10_PRIMARY_TP_MOVE,
-    exitPolicy: "TP_3_ET_EXTENSION_5_SUR_MOMENTUM_CONFIRME_OU_SIGNAL_OPPOSE",
-    fixedStopLoss: false,
+    exitPolicy: "SL_5_ET_TP_3_EXTENSION_5_SUR_MOMENTUM_CONFIRME_OU_SIGNAL_OPPOSE",
+    fixedStopLoss: true,
     monetaryPnl: null,
     sizingStatus: "NON_CALCULE_CONTRAT_XAUUSD_A_VERIFIER",
     execution: "SIMULATION_VIRTUELLE_UNIQUEMENT"
@@ -3257,7 +3259,8 @@ async function handleX10Virtual(env) {
       extensionRequiresConfirmedSameDirection: true,
       extensionMinScore: X10_EXTENSION_MIN_SCORE,
       trailingGivebackAfterPrimaryTarget: X10_EXTENSION_TRAIL_GIVEBACK,
-      fixedStopLoss: false
+      stopLossMove: X10_STOP_LOSS_MOVE,
+      fixedStopLoss: true
     },
     openPosition: state.openPosition,
     stats: {
