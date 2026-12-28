@@ -1,0 +1,66 @@
+name: XAUUSD five-year M1 historical data
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "scripts/download-xauusd-history.mjs"
+      - "src/dukascopy-history.js"
+      - "tests/dukascopy-history.test.mjs"
+      - ".github/workflows/xauusd-history-download.yml"
+  workflow_dispatch:
+    inputs:
+      from_date:
+        description: "Start date inclusive (UTC, YYYY-MM-DD)"
+        required: true
+        default: "2021-12-28"
+      to_date:
+        description: "End date exclusive (UTC, YYYY-MM-DD)"
+        required: true
+        default: "2026-12-28"
+
+permissions:
+  contents: read
+
+jobs:
+  download:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Restore Dukascopy download cache
+        uses: actions/cache@v4
+        with:
+          path: .dukascopy-cache
+          key: ${{ runner.os }}-dukascopy-xauusd-m1-${{ github.run_id }}
+          restore-keys: |
+            ${{ runner.os }}-dukascopy-xauusd-m1-
+      - name: Install pinned historical data client
+        run: npm install --no-save --no-package-lock dukascopy-node@1.52.0
+      - name: Download and pair five years of Bid/Ask M1 candles
+        env:
+          FROM_DATE: ${{ inputs.from_date || '2021-12-28' }}
+          TO_DATE: ${{ inputs.to_date || '2026-12-28' }}
+        run: |
+          node scripts/download-xauusd-history.mjs \
+            --from "$FROM_DATE" \
+            --to "$TO_DATE" \
+            --output-dir data/dukascopy
+      - name: Validate final archive with TradePilot importer
+        run: |
+          node scripts/import-ev-history.mjs \
+            --input "data/dukascopy/xauusd-m1-${{ inputs.from_date || '2021-12-28' }}-${{ inputs.to_date || '2026-12-28' }}.json.gz" \
+            --output "$RUNNER_TEMP/xauusd-m1-normalized.json" \
+            --timeframe M1 \
+            --instrument XAUUSD
+      - name: Upload historical dataset and manifest
+        uses: actions/upload-artifact@v4
+        with:
+          name: xauusd-m1-five-year-${{ github.run_id }}
+          path: |
+            data/dukascopy/xauusd-m1-${{ inputs.from_date || '2021-12-28' }}-${{ inputs.to_date || '2026-12-28' }}.json.gz
+            data/dukascopy/xauusd-m1-${{ inputs.from_date || '2021-12-28' }}-${{ inputs.to_date || '2026-12-28' }}.manifest.json
+          retention-days: 30
