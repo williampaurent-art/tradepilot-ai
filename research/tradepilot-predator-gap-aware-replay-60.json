@@ -1,0 +1,77 @@
+{
+  "schema": "TRADEPILOT_PREDATOR_REPLAY_GAP_AWARE_V2",
+  "source": "Dukascopy XAUUSD M1 paired Bid/Ask",
+  "dateRange": {
+    "fromInclusive": "2021-12-28",
+    "toExclusive": "2026-12-28"
+  },
+  "bars": 1772348,
+  "firstTimestamp": 1640649600,
+  "lastTimestamp": 1798415880,
+  "rules": {
+    "completedM1Only": true,
+    "contiguousM1Lookback": true,
+    "entry": "next contiguous M1 open; BUY Ask / SELL Bid",
+    "exit": "BUY Bid / SELL Ask",
+    "takeProfit": 5,
+    "stopLoss": 5,
+    "maxHoldContiguousM1": 240,
+    "onePositionAtATime": true,
+    "stopWinsSameBar": true,
+    "extraCosts": "Observed spread embedded in Bid/Ask; no additional commission/slippage added.",
+    "scoreThreshold": 60,
+    "scoreIsProbability": false
+  },
+  "dataQuality": {
+    "skippedSignalsAtQuoteGaps": 1644,
+    "signalsSkippedForLessThan40ContiguousM1Bars": 57968,
+    "tradesTerminatedAtQuoteGaps": 948
+  },
+  "methodology": "Chronological 60/20/20 splits by row. Signals require a contiguous M1 suffix. Entries require next-minute continuity. Holding duration counts contiguous M1 candles only; a quote gap closes the position at the last available executable close. Every trade is constrained to its split. M5/M15 buckets must be complete, UTC-aligned, and their EMA warm-up restarts after missing buckets.",
+  "overall": {
+    "trades": 22291,
+    "tp": 9936,
+    "sl": 10408,
+    "expired": 1947,
+    "tpBeforeSlRate": 48.84,
+    "meanNetPerTrade": -0.1326,
+    "profitFactor": 0.945,
+    "netPriceUnits": -2954.79
+  },
+  "folds": [
+    {
+      "split": "train",
+      "trades": 6577,
+      "tp": 2551,
+      "sl": 2430,
+      "expired": 1596,
+      "tpBeforeSlRate": 51.21,
+      "meanNetPerTrade": 0.0345,
+      "profitFactor": 1.017,
+      "netPriceUnits": 226.82
+    },
+    {
+      "split": "validation",
+      "trades": 5274,
+      "tp": 2425,
+      "sl": 2630,
+      "expired": 219,
+      "tpBeforeSlRate": 47.97,
+      "meanNetPerTrade": -0.2101,
+      "profitFactor": 0.917,
+      "netPriceUnits": -1107.94
+    },
+    {
+      "split": "test",
+      "trades": 10440,
+      "tp": 4960,
+      "sl": 5348,
+      "expired": 132,
+      "tpBeforeSlRate": 48.12,
+      "meanNetPerTrade": -0.1986,
+      "profitFactor": 0.923,
+      "netPriceUnits": -2073.67
+    }
+  ],
+  "caution": "Research result, not calibrated probability or guarantee. Feed differs from the user's broker. Spread is included, but additional commission, slippage and latency are not."
+}
