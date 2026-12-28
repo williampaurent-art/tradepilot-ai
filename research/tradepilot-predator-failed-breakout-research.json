@@ -1,0 +1,166 @@
+{
+  "schema": "TRADEPILOT_FAILED_BREAKOUT_RECLAIM_RESEARCH_V1",
+  "source": "Dukascopy XAUUSD M1 paired Bid/Ask, 1,772,348 rows, 2021-12-28 inclusive to 2026-12-28 exclusive",
+  "objective": "Test whether a failed 20-bar range breakout followed by a close back inside predicts a 5-price-unit reversal before a 5-unit stop.",
+  "method": {
+    "signal": "After a completed M1 candle sweeps the prior 20-bar high/low and closes back inside the prior range; optional wick/ATR and candle-colour filters.",
+    "entry": "Next M1 open; BUY Ask / SELL Bid.",
+    "exit": "BUY exits on Bid; SELL exits on Ask.",
+    "takeProfit": 5,
+    "stopLoss": 5,
+    "maxHoldM1": 240,
+    "onePositionAtATime": true,
+    "stopWinsSameBar": true,
+    "spread": "Embedded in paired Bid/Ask OHLC; no extra commission, slippage, latency, or broker-specific cost.",
+    "dataIntegrity": "Only signals with 20 contiguous preceding M1 bars; no synthetic bars across quote gaps.",
+    "split": "Chronological 60/20/20. Only train and validation inspected; final test not inspected or used."
+  },
+  "variants": [
+    {
+      "sweepBeyondRangeATR": 0.05,
+      "minWickATR": 0.25,
+      "requireSignalCandleDirection": true,
+      "train": {
+        "trades": 7643,
+        "tp": 2620,
+        "sl": 3220,
+        "expired": 1803,
+        "tpBeforeSlPct": 44.86,
+        "meanNet": -0.3961,
+        "profitFactor": 0.829
+      },
+      "validation": {
+        "trades": 5926,
+        "tp": 2475,
+        "sl": 3333,
+        "expired": 118,
+        "tpBeforeSlPct": 42.61,
+        "meanNet": -0.7453,
+        "profitFactor": 0.739
+      }
+    },
+    {
+      "sweepBeyondRangeATR": 0.1,
+      "minWickATR": 0.25,
+      "requireSignalCandleDirection": true,
+      "train": {
+        "trades": 7424,
+        "tp": 2543,
+        "sl": 3105,
+        "expired": 1776,
+        "tpBeforeSlPct": 45.02,
+        "meanNet": -0.3854,
+        "profitFactor": 0.832
+      },
+      "validation": {
+        "trades": 5594,
+        "tp": 2353,
+        "sl": 3123,
+        "expired": 118,
+        "tpBeforeSlPct": 42.97,
+        "meanNet": -0.7095,
+        "profitFactor": 0.749
+      }
+    },
+    {
+      "sweepBeyondRangeATR": 0.2,
+      "minWickATR": 0.25,
+      "requireSignalCandleDirection": true,
+      "train": {
+        "trades": 6864,
+        "tp": 2345,
+        "sl": 2843,
+        "expired": 1676,
+        "tpBeforeSlPct": 45.2,
+        "meanNet": -0.3788,
+        "profitFactor": 0.834
+      },
+      "validation": {
+        "trades": 4736,
+        "tp": 1968,
+        "sl": 2653,
+        "expired": 115,
+        "tpBeforeSlPct": 42.59,
+        "meanNet": -0.7313,
+        "profitFactor": 0.742
+      }
+    },
+    {
+      "sweepBeyondRangeATR": 0.1,
+      "minWickATR": 0.5,
+      "requireSignalCandleDirection": true,
+      "train": {
+        "trades": 5990,
+        "tp": 2025,
+        "sl": 2422,
+        "expired": 1543,
+        "tpBeforeSlPct": 45.54,
+        "meanNet": -0.3569,
+        "profitFactor": 0.842
+      },
+      "validation": {
+        "trades": 3866,
+        "tp": 1592,
+        "sl": 2172,
+        "expired": 102,
+        "tpBeforeSlPct": 42.3,
+        "meanNet": -0.7687,
+        "profitFactor": 0.731
+      }
+    },
+    {
+      "sweepBeyondRangeATR": 0.1,
+      "minWickATR": null,
+      "requireSignalCandleDirection": true,
+      "train": {
+        "trades": 7804,
+        "tp": 2704,
+        "sl": 3276,
+        "expired": 1824,
+        "tpBeforeSlPct": 45.22,
+        "meanNet": -0.3838,
+        "profitFactor": 0.834
+      },
+      "validation": {
+        "trades": 6170,
+        "tp": 2608,
+        "sl": 3438,
+        "expired": 124,
+        "tpBeforeSlPct": 43.14,
+        "meanNet": -0.6876,
+        "profitFactor": 0.756
+      }
+    },
+    {
+      "sweepBeyondRangeATR": 0.1,
+      "minWickATR": 0.25,
+      "requireSignalCandleDirection": false,
+      "train": {
+        "trades": 8560,
+        "tp": 3036,
+        "sl": 3605,
+        "expired": 1919,
+        "tpBeforeSlPct": 45.72,
+        "meanNet": -0.3507,
+        "profitFactor": 0.848
+      },
+      "validation": {
+        "trades": 7494,
+        "tp": 3184,
+        "sl": 4186,
+        "expired": 124,
+        "tpBeforeSlPct": 43.2,
+        "meanNet": -0.68,
+        "profitFactor": 0.759
+      }
+    }
+  ],
+  "decision": "REJECT this failed-breakout reversal family as tested. Every validation variant is materially negative before additional costs; best validation PF is 0.759 and expectancy -0.68 price units/trade. Do not integrate or deploy.",
+  "limitations": [
+    "Dukascopy feed differs from the user's broker.",
+    "No extra commissions, latency, or slippage stress included.",
+    "Multiple variants were explored on the same train/validation windows; selection bias applies.",
+    "The final chronological test was not inspected.",
+    "This is a research-only result, not a trading recommendation."
+  ]
+}
