@@ -76,7 +76,7 @@ export function buildAbsorptionSimilaritySignal(bars = []) {
 
   const last = window[window.length - 1];
   if (last.ts % 300 !== 240) return wait("signal_requires_completed_utc_m5_bucket");
-  const utcHour = new Date(last.ts * 1000).getUTCHours();
+  const utcHour = new Date((last.ts + 60) * 1000).getUTCHours();
   if (utcHour < 13 || utcHour >= 21) return wait("outside_validated_utc_session");
 
   const tr = window.map((bar, i) => {
