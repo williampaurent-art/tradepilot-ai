@@ -24,6 +24,7 @@ import { createMovementStudy, updateMovementStudies, summarizeMovementStudies } 
 import { consumeWorkspaceRateLimitNative } from "./workspace-rate-limit.js";
 import { writeKVCoalesced } from "./kv-write-coalescer.js";
 import { advancePredatorShadowJournal, convertMidCandlesToSyntheticBid } from "./tradepilot-predator-shadow-journal.js";
+import { CRYPTO_INTERVALS } from "./crypto-intervals.js";
 
 const CONFIG = {
   SERVICE: "TradePilot AI",
@@ -429,10 +430,6 @@ async function fetchLiveQuote() {
   };
 }
 
-
-export const CRYPTO_INTERVALS = Object.freeze({
-  M1: 1, M5: 5, M15: 15, M30: 30, H1: 60, H4: 240, D1: 1440
-});
 
 async function fetchCryptoCandles(timeframe, limit = 250) {
   const tf = TIMEFRAMES[timeframe];
