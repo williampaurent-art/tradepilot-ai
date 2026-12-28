@@ -2061,6 +2061,10 @@ async function getSignal(settings, env, recordStatistics = false) {
     }
   })();
 
+  // fetchLiveQuote() has already failed closed unless the Gold market is open
+  // and its quote is fresh. Keep historical-context relaxation disabled here;
+  // the higher-timeframe quality checker already applies each interval's own age.
+  const allowHistoricalContext = false;
   const higherFrames = ["H1","H4","D1"];
   const higherResults = await Promise.all(higherFrames.map(async timeframe=>{
     try {
