@@ -3151,6 +3151,15 @@ async function processX10Virtual(env, signal) {
       return { enabled: true, action: "NO_UPDATE", reason: "PRIX_DE_SORTIE_INDISPONIBLE" };
     }
 
+    position.stopLossMove = Number.isFinite(Number(position.stopLossMove))
+      ? Number(position.stopLossMove) : X10_STOP_LOSS_MOVE;
+    position.stopLossPrice = x10StopPrice(position, position.stopLossMove);
+    position.fixedStopLoss = true;
+    // Use the executable exit side. A one-minute monitoring gap can still exceed the stop.
+    if (isX10StopTriggered(position, exitPrice, position.stopLossMove)) {
+      return closeX10Position(env, state, position, exitPrice, "STOP_LOSS_5_ATTEINT", now);
+    }
+
     if (currentDirection && currentDirection !== position.direction) {
       return closeX10Position(env, state, position, exitPrice, "SIGNAL_OPPOSE_CONFIRME", now);
     }
