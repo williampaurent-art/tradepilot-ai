@@ -3047,6 +3047,7 @@ const X10_PRIMARY_TP_MOVE = 3;
 const X10_EXTENSION_TP_MOVE = 5;
 const X10_EXTENSION_MIN_SCORE = 70;
 const X10_EXTENSION_TRAIL_GIVEBACK = 1.5;
+const X10_STOP_LOSS_MOVE = 5;
 const X10_HISTORY_LIMIT = 250;
 
 async function readX10State(env) {
