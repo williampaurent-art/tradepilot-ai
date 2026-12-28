@@ -149,5 +149,4 @@ async function main() {
   console.log(JSON.stringify({ status: "OK", ...manifest, output: finalPath }, null, 2));
 }
 
-import { gzipSync } from "node:zlib";
 await main();
