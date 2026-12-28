@@ -46,13 +46,24 @@ export function classifyAbsorptionSimilarity(features = {}) {
 function ewm(values, period, alpha = 1 / period) {
   const out = new Array(values.length).fill(null);
   let current = null;
-  let valid = 0;
+  let seed = [];
   for (let i = 0; i < values.length; i += 1) {
     const value = values[i];
-    if (!finite(value)) continue;
-    current = current === null ? value : alpha * value + (1 - alpha) * current;
-    valid += 1;
-    if (valid >= period) out[i] = current;
+    if (!finite(value)) {
+      current = null;
+      seed = [];
+      continue;
+    }
+    if (current === null) {
+      seed.push(value);
+      if (seed.length === period) {
+        current = seed.reduce((sum, item) => sum + item, 0) / period;
+        out[i] = current;
+      }
+      continue;
+    }
+    current = alpha * value + (1 - alpha) * current;
+    out[i] = current;
   }
   return out;
 }
