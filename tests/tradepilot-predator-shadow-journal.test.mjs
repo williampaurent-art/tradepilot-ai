@@ -5,7 +5,7 @@ import { advancePredatorShadowJournal } from "../src/tradepilot-predator-shadow-
 function motifBars() {
   const bars = [];
   let close = 2000;
-  const signalTs = 1_700_000_040;
+  const signalTs = 1_699_974_240;
   const startTs = signalTs - 199 * 60;
   for (let i = 0; i < 200; i += 1) {
     const open = close;
@@ -27,7 +27,7 @@ function motifBars() {
 test("first journal cycle inspects only the newest completed signal/entry pair", () => {
   const result = advancePredatorShadowJournal({}, motifBars(), 1_800_000_000_000);
   assert.equal(result.ok, true);
-  assert.equal(result.state.lastProcessedTs, 1_700_000_040);
+  assert.equal(result.state.lastProcessedTs, 1_699_974_240);
   assert.equal(result.created, 1);
   assert.equal(result.state.records.length, 1);
   assert.equal(result.state.records[0].status, "OPEN");
