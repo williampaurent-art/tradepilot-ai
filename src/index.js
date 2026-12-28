@@ -4722,23 +4722,41 @@ function analyzeReversalMultiTimeframe(results, marketOpen) {
 
 function analyzeMultiTimeframeConfluence(results, marketOpen) {
   const weights = { M1: 1, M5: 1.5, M15: 2, H1: 3, H4: 4, D1: 5 };
+  const expected = Object.keys(weights);
   const directions = {};
+  const dataAvailable = [];
   const usable = [];
   for (const item of results) {
+    if (!expected.includes(item.timeframe)) continue;
     if (!item.ok || !item.analysis?.dataQuality?.ok) continue;
     const tf = item.timeframe;
     const direction = item.analysis.trend?.direction || "NEUTRE";
     directions[tf] = direction;
-    if (marketOpen === true && weights[tf] && direction !== "NEUTRE") {
+    dataAvailable.push(tf);
+    if (marketOpen === true && direction !== "NEUTRE" &&
+        ["HAUSSIER", "BAISSIER"].includes(direction)) {
       usable.push({ timeframe: tf, direction, weight: weights[tf] });
     }
   }
 
+  const higherFrames = ["H1", "H4", "D1"];
+  const lowerFrames = ["M1", "M5", "M15"];
+  const missingDataTimeframes = expected.filter(tf => !dataAvailable.includes(tf));
+  const neutralTimeframes = dataAvailable.filter(tf => directions[tf] === "NEUTRE");
+  const higherDataCoverage = higherFrames.filter(tf => dataAvailable.includes(tf)).length;
+  const higherDirectionalCoverage = usable.filter(x => higherFrames.includes(x.timeframe)).length;
+
   if (marketOpen !== true) {
     return {
       status: marketOpen === false ? "MARCHE_FERME" : "ETAT_NON_CONFIRME",
-      bias: "INDETERMINE", agreementIndex: null, validTimeframes: usable.length,
+      bias: "INDETERMINE", agreementIndex: null,
+      validTimeframes: usable.length,
+      dataTimeframes: dataAvailable.length,
+      directionalTimeframes: usable.length,
+      neutralTimeframes, missingDataTimeframes,
       directions, higherTimeframeBias: "INDETERMINE",
+      higherTimeframeDataCoverage: higherDataCoverage,
+      higherTimeframeDirectionalCoverage: higherDirectionalCoverage,
       lowerTimeframeConflicts: [],
       explanation: "Confluence live non calculée : le marché n'est pas confirmé ouvert."
     };
@@ -4755,19 +4773,18 @@ function analyzeMultiTimeframeConfluence(results, marketOpen) {
   const dominantWeight = Math.max(totals.HAUSSIER, totals.BAISSIER);
   const agreementIndex = totalWeight ? Math.round(dominantWeight / totalWeight * 100) : null;
 
-  const higher = usable.filter(x => ["H1", "H4", "D1"].includes(x.timeframe));
+  const higher = usable.filter(x => higherFrames.includes(x.timeframe));
   const higherTotals = { HAUSSIER: 0, BAISSIER: 0 };
   higher.forEach(x => { higherTotals[x.direction] += x.weight; });
   const higherBias = higherTotals.HAUSSIER === higherTotals.BAISSIER ? "MIXTE" :
     higherTotals.HAUSSIER > higherTotals.BAISSIER ? "HAUSSIER" : "BAISSIER";
   const lowerConflicts = usable
-    .filter(x => ["M1", "M5", "M15"].includes(x.timeframe) &&
+    .filter(x => lowerFrames.includes(x.timeframe) &&
       higherBias !== "MIXTE" && x.direction !== higherBias)
     .map(x => x.timeframe);
 
-  const higherCoverage = higher.length;
   let status = "MIXTE";
-  if (usable.length < 3 || higherCoverage < 2) status = "COUVERTURE_INSUFFISANTE";
+  if (usable.length < 3 || higherDirectionalCoverage < 2) status = "COUVERTURE_INSUFFISANTE";
   else if (agreementIndex >= 80 && higherBias === bias && lowerConflicts.length === 0) status = "FORTE_CONFLUENCE";
   else if (agreementIndex >= 65 && higherBias === bias) status = "CONFLUENCE_PARTIELLE";
   else if (lowerConflicts.length > 0) status = "CONFLIT_COURT_TERME";
@@ -4780,21 +4797,31 @@ function analyzeMultiTimeframeConfluence(results, marketOpen) {
       : status === "CONFLIT_COURT_TERME"
         ? "Une ou plusieurs unités courtes s'opposent à la tendance des unités supérieures : risque de mouvement à contre-tendance."
         : status === "COUVERTURE_INSUFFISANTE"
-          ? "Pas assez d'unités de temps fraîches, notamment parmi H1, H4 et D1, pour conclure."
+          ? (missingDataTimeframes.length
+              ? "Données de tendance manquantes ou invalides sur : " + missingDataTimeframes.join(", ") + "."
+              : "Données présentes sur " + dataAvailable.length + "/6 unités, mais seulement " +
+                usable.length + " ont une direction exploitable ; " + neutralTimeframes.join(", ") +
+                (neutralTimeframes.length ? " restent neutres." : ".") +
+                " Couverture directionnelle supérieure : " + higherDirectionalCoverage + "/3.")
           : "Les directions sont dispersées : le marché manque d'alignement multi-timeframe.";
 
   return {
-    status, bias, agreementIndex, validTimeframes: usable.length,
+    status, bias, agreementIndex,
+    validTimeframes: usable.length,
+    dataTimeframes: dataAvailable.length,
+    directionalTimeframes: usable.length,
+    neutralTimeframes, missingDataTimeframes,
     directions, higherTimeframeBias: higherBias,
     lowerTimeframeConflicts: lowerConflicts,
-    higherTimeframeCoverage: higherCoverage,
+    higherTimeframeCoverage: higherDirectionalCoverage,
+    higherTimeframeDataCoverage: higherDataCoverage,
+    higherTimeframeDirectionalCoverage: higherDirectionalCoverage,
     weightedBullish: Number(totals.HAUSSIER.toFixed(1)),
     weightedBearish: Number(totals.BAISSIER.toFixed(1)),
     explanation,
-    note: "Indice de concordance pondéré, pas une probabilité de réussite ni un signal d'entrée."
+    note: "Les unités neutres comptent comme données disponibles, mais pas comme confirmation directionnelle. Indice de concordance pondéré, pas une probabilité de réussite ni un signal d'entrée."
   };
 }
-
 function analyzeSetupConfluence(results, marketOpen) {
   if (marketOpen !== true) {
     return {
