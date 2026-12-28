@@ -1,0 +1,25 @@
+{
+  "schema": "TRADEPILOT_PREDATOR_HORIZON_RESEARCH_V1",
+  "source": "Dukascopy XAUUSD M1 paired Bid/Ask; UTC-aligned completed M5/M15 context",
+  "settings": {"threshold":60,"takeProfitPriceUnits":5,"stopLossPriceUnits":5,"onePositionAtATime":true,"entry":"next M1 open: BUY Ask / SELL Bid","exit":"BUY Bid / SELL Ask","stopWinsSameBar":true,"split":"chronological 60/20/20; entry and full outcome horizon confined to split"},
+  "comparison": [
+    {
+      "maxHoldM1":30,
+      "train":{"trades":18539,"tp":1620,"sl":1252,"expired":15667,"tpBeforeSlPct":56.41,"meanNet":-0.0409,"profitFactor":0.956},
+      "validation":{"trades":8311,"tp":2593,"sl":2736,"expired":2982,"tpBeforeSlPct":48.66,"meanNet":-0.1921,"profitFactor":0.904}
+    },
+    {
+      "maxHoldM1":60,
+      "train":{"trades":12711,"tp":2177,"sl":1876,"expired":8658,"tpBeforeSlPct":53.71,"meanNet":0.0008,"profitFactor":1.001},
+      "validation":{"trades":7204,"tp":2853,"sl":3093,"expired":1258,"tpBeforeSlPct":47.98,"meanNet":-0.2189,"profitFactor":0.906}
+    },
+    {
+      "maxHoldM1":240,
+      "train":{"trades":7215,"tp":2841,"sl":2749,"expired":1625,"tpBeforeSlPct":50.82,"meanNet":0.0255,"profitFactor":1.012},
+      "validation":{"trades":6481,"tp":3042,"sl":3357,"expired":82,"tpBeforeSlPct":47.54,"meanNet":-0.2564,"profitFactor":0.902}
+    }
+  ],
+  "interpretation": "Shorter horizons reduce average validation loss only slightly and increase time exits. All validation profit factors remain below 1 and expectancy remains negative. No horizon is accepted.",
+  "testPolicy": "Test metrics are not used to select a holding horizon. Selection is based only on train/validation; final test remains reserved for a frozen candidate.",
+  "limitations": ["No additional commission, slippage, latency, or broker-specific execution costs included.","Dukascopy feed differs from the user's broker.","Research only; no production wiring, Cloudflare deployment, Telegram alerts, or order execution."]
+}

@@ -1,0 +1,135 @@
+{
+  "schemaVersion": 1,
+  "experiment": "TradePilot ORACLE LightGBM fixed-spread first pass",
+  "decision": "REJECT_FOR_PRODUCTION",
+  "execution": {
+    "instrument": "XAUUSD",
+    "fixedSpread": 0.2,
+    "commission": 0,
+    "extraSlippage": 0,
+    "extraLatency": 0,
+    "takeProfit": 5,
+    "stopLoss": 5,
+    "maxHoldingM1Bars": 240,
+    "entry": "next contiguous M1 open; BUY Ask = Bid + 0.20; SELL Bid",
+    "exit": "BUY exits Bid; SELL exits Ask = Bid + 0.20",
+    "sameCandleCollision": "stop loss first",
+    "quoteGap": "close at last executable close; never bridge gap",
+    "nonOverlappingEvaluation": "one position at a time; next entry only after prior exit"
+  },
+  "data": {
+    "source": "Dukascopy XAUUSD M1 Bid; Ask reconstructed as Bid + fixed 0.20",
+    "periodUtc": "2021-12-28 through 2026-12-27",
+    "bars": 1772348,
+    "sampledSignals": 354379,
+    "completeFeatureSignals": 270392,
+    "featureCount": 35,
+    "featureFamilies": [
+      "M1 EMA/ATR/RSI and normalized momentum",
+      "M1 candle shape and rolling structure",
+      "M1 volatility and tick-volume context",
+      "UTC hour/day seasonality",
+      "completed UTC M5/M15 trend and slope"
+    ],
+    "continuity": "All M1 indicators reset at every missing-minute quote gap. M5/M15 use only complete UTC buckets and reset after missing buckets."
+  },
+  "validation": {
+    "split": "chronological 60/20/20 by signal timestamp; purge events crossing train/validation boundaries",
+    "trainEndUtc": "2024-12-24T16:00:00Z",
+    "validationEndUtc": "2025-12-24T16:05:00Z",
+    "model": "Separate BUY and SELL LightGBM classifiers; 1000 max estimators, learning_rate 0.025, num_leaves 15, min_child_samples 250, colsample_bytree 0.8, reg_lambda 5; early stopping on validation.",
+    "noTestThresholdTuning": true
+  },
+  "results": {
+    "BUY": {
+      "train": {
+        "n": 160552,
+        "tpFirstRate": 0.3113,
+        "auc": 0.6885
+      },
+      "validation": {
+        "n": 54117,
+        "tpFirstRate": 0.4281,
+        "auc": 0.585,
+        "top5TpFirstRate": 0.5043
+      },
+      "test": {
+        "n": 54499,
+        "tpFirstRate": 0.444,
+        "auc": 0.5381,
+        "top5TpFirstRate": 0.4684
+      },
+      "top5ValidationThresholdNonOverlapping": {
+        "trades": 1543,
+        "tpFirstRate": 0.4828,
+        "meanPnl": -0.1681,
+        "profitFactor": 0.9349
+      },
+      "top5TestAtSameThresholdNonOverlapping": {
+        "trades": 4667,
+        "tpFirstRate": 0.4682,
+        "meanPnl": -0.3182,
+        "profitFactor": 0.8803
+      }
+    },
+    "SELL": {
+      "train": {
+        "n": 160547,
+        "tpFirstRate": 0.3088,
+        "auc": 0.6958
+      },
+      "validation": {
+        "n": 54117,
+        "tpFirstRate": 0.4156,
+        "auc": 0.603,
+        "top5TpFirstRate": 0.5061
+      },
+      "test": {
+        "n": 54499,
+        "tpFirstRate": 0.4816,
+        "auc": 0.5261,
+        "top5TpFirstRate": 0.5121
+      },
+      "top5ValidationThresholdNonOverlapping": {
+        "trades": 966,
+        "tpFirstRate": 0.5,
+        "meanPnl": 0,
+        "profitFactor": 1
+      },
+      "top5TestAtSameThresholdNonOverlapping": {
+        "trades": 2248,
+        "tpFirstRate": 0.5053,
+        "meanPnl": 0.0534,
+        "profitFactor": 1.0216
+      }
+    },
+    "combinedTop5ValidationThresholdNonOverlapping": {
+      "validation": {
+        "trades": 2253,
+        "tpFirstRate": 0.4936,
+        "meanPnl": -0.0619,
+        "profitFactor": 0.9756
+      },
+      "test": {
+        "trades": 6245,
+        "tpFirstRate": 0.4834,
+        "meanPnl": -0.1657,
+        "profitFactor": 0.9358
+      }
+    }
+  },
+  "interpretation": [
+    "BUY model loses in validation and test at the validation-selected top-5% threshold.",
+    "SELL-only top-5% is approximately flat in validation and only marginally positive in test; this is not stable evidence of an edge.",
+    "Combined BUY/SELL selection is negative in both validation and test.",
+    "Test AUC falls substantially from validation for both directions.",
+    "The result is research-only. No model artifact, production wiring, Telegram alert or Cloudflare deployment is authorized by this experiment."
+  ],
+  "caveats": [
+    "Dukascopy is not the user's broker feed.",
+    "This is one chronological split, not a completed multi-fold walk-forward robustness study.",
+    "No broker-specific commissions or additional execution costs were included, per the user's stated assumption.",
+    "A 0.20 fixed spread is synthetic and may differ from actual broker quotes.",
+    "TP-first labels and PnL are price units; position sizing, contract value and account currency are not modeled."
+  ]
+}

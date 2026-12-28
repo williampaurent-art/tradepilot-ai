@@ -1,0 +1,175 @@
+{
+  "schema": "TRADEPILOT_REGIME_DIAGNOSTIC_V1",
+  "source": "Dukascopy XAUUSD M1 paired Bid/Ask, 1,772,348 rows, 2021-12-28 inclusive to 2026-12-28 exclusive",
+  "objective": "Exploratory test of whether a coarse volatility/trend regime label separates outcomes of a simplified M1 EMA/sweep/impulse signal.",
+  "methodology": {
+    "signal": "Simplified independent diagnostic: EMA9/EMA21 direction (25 points), 20-contiguous-M1-bar sweep and reclaim (30), candle body >=0.35 ATR14 in direction (20); signal threshold 70; completed candles only.",
+    "regime": "HIGH_VOL if ATR14 >= trailing rolling sampled 80th percentile over up to 500 observations sampled every 5 bars; TREND if abs(EMA20-EMA50)/ATR14 >=0.25, otherwise RANGE.",
+    "entry": "Next M1 open; BUY Ask / SELL Bid.",
+    "exit": "BUY exits on Bid; SELL exits on Ask.",
+    "takeProfit": 5,
+    "stopLoss": 5,
+    "maxHoldM1": 240,
+    "onePositionAtATime": true,
+    "stopWinsSameBar": true,
+    "split": "Chronological 60/20/20; train and validation are the only segments intended for iterative analysis. Test metrics are included as a descriptive audit but must not be used for selection.",
+    "costs": "Bid/Ask spread embedded; no additional commission, slippage, latency or broker-specific cost."
+  },
+  "results": {
+    "overall": {
+      "train": {
+        "trades": 96,
+        "tp": 24,
+        "sl": 44,
+        "expired": 28,
+        "tpBeforeSlPct": 35.29,
+        "meanNet": -1.079,
+        "profitFactor": 0.577
+      },
+      "validation": {
+        "trades": 40,
+        "tp": 14,
+        "sl": 26,
+        "expired": 0,
+        "tpBeforeSlPct": 35,
+        "meanNet": -1.5,
+        "profitFactor": 0.538
+      },
+      "test": {
+        "trades": 30,
+        "tp": 16,
+        "sl": 14,
+        "expired": 0,
+        "tpBeforeSlPct": 53.33,
+        "meanNet": 0.3178,
+        "profitFactor": 1.135
+      }
+    },
+    "byRegime": {
+      "HIGH_VOL_TREND": {
+        "train": {
+          "trades": 18,
+          "tp": 6,
+          "sl": 11,
+          "expired": 1,
+          "tpBeforeSlPct": 35.29,
+          "meanNet": -1.2987,
+          "profitFactor": 0.575
+        },
+        "validation": {
+          "trades": 8,
+          "tp": 2,
+          "sl": 6,
+          "expired": 0,
+          "tpBeforeSlPct": 25,
+          "meanNet": -2.5,
+          "profitFactor": 0.333
+        },
+        "test": {
+          "trades": 5,
+          "tp": 3,
+          "sl": 2,
+          "expired": 0,
+          "tpBeforeSlPct": 60,
+          "meanNet": 1,
+          "profitFactor": 1.5
+        }
+      },
+      "NORMAL_VOL_TREND": {
+        "train": {
+          "trades": 63,
+          "tp": 14,
+          "sl": 24,
+          "expired": 25,
+          "tpBeforeSlPct": 36.84,
+          "meanNet": -0.8332,
+          "profitFactor": 0.63
+        },
+        "validation": {
+          "trades": 25,
+          "tp": 7,
+          "sl": 18,
+          "expired": 0,
+          "tpBeforeSlPct": 28,
+          "meanNet": -2.2,
+          "profitFactor": 0.389
+        },
+        "test": {
+          "trades": 21,
+          "tp": 11,
+          "sl": 10,
+          "expired": 0,
+          "tpBeforeSlPct": 52.38,
+          "meanNet": 0.2381,
+          "profitFactor": 1.1
+        }
+      },
+      "NORMAL_VOL_RANGE": {
+        "train": {
+          "trades": 9,
+          "tp": 1,
+          "sl": 6,
+          "expired": 2,
+          "tpBeforeSlPct": 14.29,
+          "meanNet": -3.079,
+          "profitFactor": 0.156
+        },
+        "validation": {
+          "trades": 6,
+          "tp": 4,
+          "sl": 2,
+          "expired": 0,
+          "tpBeforeSlPct": 66.67,
+          "meanNet": 1.6667,
+          "profitFactor": 2
+        },
+        "test": {
+          "trades": 3,
+          "tp": 2,
+          "sl": 1,
+          "expired": 0,
+          "tpBeforeSlPct": 66.67,
+          "meanNet": 1.511,
+          "profitFactor": 1.829
+        }
+      },
+      "HIGH_VOL_RANGE": {
+        "train": {
+          "trades": 6,
+          "tp": 3,
+          "sl": 3,
+          "expired": 0,
+          "tpBeforeSlPct": 50,
+          "meanNet": 0,
+          "profitFactor": 1
+        },
+        "validation": {
+          "trades": 1,
+          "tp": 1,
+          "sl": 0,
+          "expired": 0,
+          "tpBeforeSlPct": 100,
+          "meanNet": 5,
+          "profitFactor": null
+        },
+        "test": {
+          "trades": 1,
+          "tp": 0,
+          "sl": 1,
+          "expired": 0,
+          "tpBeforeSlPct": 0,
+          "meanNet": -5,
+          "profitFactor": 0
+        }
+      }
+    }
+  },
+  "decision": "NO REGIME FILTER ACCEPTED. Only 40 validation trades in total; every sufficiently populated validation regime is negative (HIGH_VOL_TREND n=8, PF .333; NORMAL_VOL_TREND n=25, PF .389). The apparent positive NORMAL_VOL_RANGE result has only 6 validation trades and is not statistically meaningful. The out-of-sample test values are not a basis for selecting a regime.",
+  "limitations": [
+    "This is a simplified independent diagnostic, not a byte-for-byte replay of the full Predator module and M5/M15 confluence.",
+    "Signal count is low, so regime comparisons are underpowered.",
+    "The rolling ATR percentile and EMA gap thresholds are exploratory, not optimized or calibrated.",
+    "No additional commission, slippage, latency, or broker-specific spread stress.",
+    "No regime is production-worthy; no integration or deployment."
+  ]
+}

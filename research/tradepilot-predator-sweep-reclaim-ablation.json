@@ -1,0 +1,42 @@
+{
+  "schema": "TRADEPILOT_PREDATOR_SWEEP_RECLAIM_ABLATION_V1",
+  "source": "Dukascopy XAUUSD M1 paired Bid/Ask, 1,772,348 bars, 2021-12-28 through 2026-12-27 UTC",
+  "method": {
+    "splits": "Chronological 60/20/20; exploratory decisions use train and validation only; final test not inspected.",
+    "signal": "Completed M1 only. A 20-bar prior high/low excludes the current candle. Sweep-reclaim BUY: low below prior low and close back above prior low, bullish candle. SELL is symmetric.",
+    "entry": "Next M1 open: BUY Ask / SELL Bid.",
+    "exit": "BUY Bid / SELL Ask; fixed TP +5 / SL -5 price units; stop wins if both touched in one candle; max hold 240 M1 candles; one position at a time.",
+    "costs": "Paired Bid/Ask spread embedded. No extra commission, slippage, latency, or broker-specific execution costs.",
+    "atr": "14-period rolling mean of true range; impulse thresholds apply to the confirmation candle body divided by ATR."
+  },
+  "oneCandleSweepReclaim": {
+    "sweep_reclaim": {
+      "train": {"trades":8536,"tp":3000,"sl":3610,"expired":1926,"tpBeforeSlPct":45.39,"meanNet":-0.3754,"profitFactor":0.838},
+      "validation": {"trades":7491,"tp":3190,"sl":4173,"expired":128,"tpBeforeSlPct":43.32,"meanNet":-0.6639,"profitFactor":0.764}
+    },
+    "sweep_plus_body_atr": {
+      "0.35": {"train":{"trades":7230,"tp":2501,"sl":2942,"expired":1787,"tpBeforeSlPct":45.95,"meanNet":-0.3205,"profitFactor":0.858},"validation":{"trades":5318,"tp":2265,"sl":2952,"expired":101,"tpBeforeSlPct":43.42,"meanNet":-0.6557,"profitFactor":0.766}},
+      "0.50": {"train":{"trades":6526,"tp":2265,"sl":2596,"expired":1665,"tpBeforeSlPct":46.60,"meanNet":-0.2578,"profitFactor":0.884},"validation":{"trades":4345,"tp":1833,"sl":2411,"expired":101,"tpBeforeSlPct":43.19,"meanNet":-0.6806,"profitFactor":0.758}},
+      "0.75": {"train":{"trades":5185,"tp":1731,"sl":2020,"expired":1434,"tpBeforeSlPct":46.15,"meanNet":-0.2909,"profitFactor":0.868},"validation":{"trades":2897,"tp":1204,"sl":1606,"expired":87,"tpBeforeSlPct":42.85,"meanNet":-0.7294,"profitFactor":0.743}},
+      "1.00": {"train":{"trades":3777,"tp":1220,"sl":1425,"expired":1132,"tpBeforeSlPct":46.12,"meanNet":-0.2854,"profitFactor":0.868},"validation":{"trades":1761,"tp":716,"sl":980,"expired":65,"tpBeforeSlPct":42.22,"meanNet":-0.7559,"profitFactor":0.733}}
+    }
+  },
+  "twoCandleSweepThenConfirmation": {
+    "definition": "A sweep-reclaim candle is followed by a bullish close above its high (BUY) or bearish close below its low (SELL); enter at the next candle open.",
+    "bodyAtrThresholds": {
+      "0.00": {"train":{"trades":6408,"tp":2133,"sl":2650,"expired":1625,"tpBeforeSlPct":44.60,"meanNet":-0.4105,"profitFactor":0.821},"validation":{"trades":4270,"tp":1822,"sl":2351,"expired":97,"tpBeforeSlPct":43.66,"meanNet":-0.6415,"profitFactor":0.771}},
+      "0.25": {"train":{"trades":6077,"tp":1986,"sl":2512,"expired":1579,"tpBeforeSlPct":44.15,"meanNet":-0.4509,"profitFactor":0.804},"validation":{"trades":3857,"tp":1637,"sl":2129,"expired":91,"tpBeforeSlPct":43.47,"meanNet":-0.6585,"profitFactor":0.765}},
+      "0.50": {"train":{"trades":5296,"tp":1709,"sl":2138,"expired":1449,"tpBeforeSlPct":44.42,"meanNet":-0.4367,"profitFactor":0.808},"validation":{"trades":3031,"tp":1312,"sl":1638,"expired":81,"tpBeforeSlPct":44.47,"meanNet":-0.5555,"profitFactor":0.798}},
+      "0.75": {"train":{"trades":4232,"tp":1339,"sl":1654,"expired":1239,"tpBeforeSlPct":44.74,"meanNet":-0.4143,"profitFactor":0.815},"validation":{"trades":2095,"tp":934,"sl":1096,"expired":65,"tpBeforeSlPct":46.01,"meanNet":-0.3869,"profitFactor":0.854}},
+      "1.00": {"train":{"trades":2958,"tp":937,"sl":1089,"expired":932,"tpBeforeSlPct":46.25,"meanNet":-0.3232,"profitFactor":0.850},"validation":{"trades":1318,"tp":577,"sl":693,"expired":48,"tpBeforeSlPct":45.43,"meanNet":-0.4339,"profitFactor":0.837}}
+    }
+  },
+  "twoCandleConfirmationPlusM1Ema9Ema21Trend": {
+    "definition": "Two-candle confirmation with EMA9/EMA21 and close aligned on M1; only matching direction signals are kept.",
+    "0.50": {"train":{"trades":707,"tp":227,"sl":263,"expired":217,"tpBeforeSlPct":46.33,"meanNet":-0.3001,"profitFactor":0.860},"validation":{"trades":257,"tp":105,"sl":137,"expired":15,"tpBeforeSlPct":43.39,"meanNet":-0.6958,"profitFactor":0.749}},
+    "0.75": {"train":{"trades":552,"tp":166,"sl":213,"expired":173,"tpBeforeSlPct":43.80,"meanNet":-0.4566,"profitFactor":0.794},"validation":{"trades":197,"tp":81,"sl":105,"expired":11,"tpBeforeSlPct":43.55,"meanNet":-0.6947,"profitFactor":0.750}},
+    "1.00": {"train":{"trades":398,"tp":117,"sl":157,"expired":124,"tpBeforeSlPct":42.70,"meanNet":-0.5347,"profitFactor":0.763},"validation":{"trades":141,"tp":59,"sl":73,"expired":9,"tpBeforeSlPct":44.70,"meanNet":-0.5685,"profitFactor":0.789}}
+  },
+  "decision": "REJECT ALL TESTED SWEEP-RECLAIM VARIANTS. No validation configuration achieved positive expectancy or profit factor above 1. Stronger confirmation reduced trade count but did not create an edge. No production integration or deployment.",
+  "nextResearch": "Stop tuning the same sweep-reclaim family. Investigate different market hypotheses (range expansion after compression, trend pullback continuation, volatility/regime-conditioned breakout) with predeclared small candidate sets and untouched final test. Obtain broker-specific commissions and slippage before any acceptance."
+}

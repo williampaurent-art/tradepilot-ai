@@ -1,0 +1,75 @@
+{
+  "schema": "TRADEPILOT_PREDATOR_CORRECTED_RESEARCH_V1",
+  "source": "Dukascopy XAUUSD M1 paired Bid/Ask OHLC",
+  "period": {"fromInclusive":"2021-12-28","toExclusive":"2026-12-28"},
+  "bars": 1772348,
+  "timeframeConstruction": {
+    "method": "M5/M15 aggregates require complete contiguous M1 source candles aligned to UTC bucket boundaries; incomplete buckets are discarded.",
+    "completedM5UsedForTrend": 354139,
+    "completedM15UsedForTrend": 117800,
+    "higherTimeframeContextAvailableOnlyAfterBucketClose": true
+  },
+  "execution": {
+    "entry": "Next M1 open: BUY Ask / SELL Bid",
+    "exit": "BUY Bid / SELL Ask",
+    "takeProfitPriceUnits": 5,
+    "stopLossPriceUnits": 5,
+    "maxHoldM1": 240,
+    "onePositionAtATime": true,
+    "sameCandleAmbiguity": "Stop wins",
+    "spread": "Embedded in paired Bid/Ask",
+    "additionalCommissionSlippageLatency": "Not included in headline results"
+  },
+  "methodology": "Completed M1 signals; chronological 60/20/20 split; each trade entry and full outcome horizon constrained to its own split; no random shuffling.",
+  "baselineComparisons": [
+    {
+      "threshold": 70,
+      "overall": {"trades":16026,"tp":6910,"sl":7641,"expired":1475,"tpBeforeSlPct":47.49,"meanNetPriceUnitsPerTrade":-0.2581,"profitFactor":0.896,"netPriceUnits":-4135.85},
+      "folds": [
+        {"split":"train","trades":5778,"tp":2162,"sl":2214,"expired":1402,"tpBeforeSlPct":49.41,"meanNet":-0.099,"profitFactor":0.954},
+        {"split":"validation","trades":4199,"tp":1903,"sl":2223,"expired":73,"tpBeforeSlPct":46.12,"meanNet":-0.3917,"profitFactor":0.853},
+        {"split":"test","trades":6049,"tp":2845,"sl":3204,"expired":0,"tpBeforeSlPct":47.03,"meanNet":-0.3173,"profitFactor":0.881}
+      ]
+    },
+    {
+      "threshold": 60,
+      "overall": {"trades":27020,"tp":12213,"sl":13100,"expired":1707,"tpBeforeSlPct":48.25,"meanNetPriceUnitsPerTrade":-0.1884,"profitFactor":0.925,"netPriceUnits":-5091.65},
+      "folds": [
+        {"split":"train","trades":7215,"tp":2841,"sl":2749,"expired":1625,"tpBeforeSlPct":50.82,"meanNet":0.0255,"profitFactor":1.012},
+        {"split":"validation","trades":6481,"tp":3042,"sl":3357,"expired":82,"tpBeforeSlPct":47.54,"meanNet":-0.2564,"profitFactor":0.902},
+        {"split":"test","trades":13324,"tp":6330,"sl":6994,"expired":0,"tpBeforeSlPct":47.51,"meanNet":-0.2713,"profitFactor":0.898}
+      ]
+    }
+  ],
+  "exploratoryFilters": {
+    "threshold": 60,
+    "hourUTC13": {
+      "train": {"trades":691,"tp":366,"sl":294,"tpBeforeSlPct":55.45,"meanNet":0.5181,"profitFactor":1.238},
+      "validation": {"trades":492,"tp":257,"sl":235,"tpBeforeSlPct":52.24,"meanNet":0.2235,"profitFactor":1.094},
+      "directionBreakdown": {
+        "train": {"SELL":{"trades":680,"tp":359,"sl":290,"meanNet":0.504,"profitFactor":1.231},"BUY":{"trades":11,"tp":7,"sl":4,"meanNet":1.364,"profitFactor":1.750}},
+        "validation": {"SELL":{"trades":478,"tp":250,"sl":228,"meanNet":0.230,"profitFactor":1.096},"BUY":{"trades":14,"tp":7,"sl":7,"meanNet":0.000,"profitFactor":1.000}}
+      },
+      "note": "The apparent edge is overwhelmingly based on SELL observations; BUY sample is too small to infer an independent long edge (11 train, 14 validation).",
+      "validationIllustrativeAdditionalCostPerTrade": {
+        "0.1": {"meanNet":0.1235,"profitFactor":1.051},
+        "0.2": {"meanNet":0.0235,"profitFactor":1.010}
+      }
+    },
+    "interpretation": "13:00-13:59 UTC is a research lead only. It is not accepted: validation edge is thin under illustrative 0.20 price-unit extra cost, static UTC hour is affected by daylight-saving shifts, and the untouched final-test result for this filter has not been examined."
+  },
+  "costSensitivityThreshold60": {
+    "validation": {"cost0":{"meanNet":-0.2564,"profitFactor":0.902},"cost0_1":{"meanNet":-0.3564,"profitFactor":0.866},"cost0_2":{"meanNet":-0.4564,"profitFactor":0.832},"cost0_5":{"meanNet":-0.7564,"profitFactor":0.737}},
+    "test": {"cost0":{"meanNet":-0.2713,"profitFactor":0.898},"cost0_1":{"meanNet":-0.3713,"profitFactor":0.863},"cost0_2":{"meanNet":-0.4713,"profitFactor":0.829},"cost0_5":{"meanNet":-0.7713,"profitFactor":0.735}},
+    "note": "Illustrative flat deductions in price units per trade, not broker-verified costs."
+  },
+  "decision": "REJECT_PRODUCTION. Neither baseline threshold is profitable on validation or untouched test. Hour 13 UTC is a narrow exploratory lead only; preserve final test until a filter and its rule are frozen.",
+  "limitations": [
+    "Dukascopy feed differs from the user's broker.",
+    "No broker-specific commissions, slippage, latency, or variable-spread stress included in headline results.",
+    "Score is a confluence score, not a calibrated probability.",
+    "Only thresholds 60 and 70 were tested; this is not an exhaustive parameter search.",
+    "Static UTC hour may shift relative to London/New York sessions due to daylight-saving changes.",
+    "No production integration, Cloudflare deployment, Telegram alerts, or live execution."
+  ]
+}

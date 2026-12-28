@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 1,
+  "model": "separate BUY/SELL logistic regression, first-pass baseline",
+  "dataset": {
+    "source": "Dukascopy XAUUSD M1 Bid/Ask",
+    "period": "2021-12-28 through 2026-12-27",
+    "bars": 1772348,
+    "signalSampling": "every fifth contiguous M1 close",
+    "featureCount": 18
+  },
+  "target": {
+    "buyEntry": "next M1 Ask open",
+    "sellEntry": "next M1 Bid open",
+    "buyExit": "Bid",
+    "sellExit": "Ask",
+    "takeProfit": 5,
+    "stopLoss": 5,
+    "maximumHolding": "240 contiguous M1 bars",
+    "sameCandleCollision": "SL first",
+    "quoteGap": "terminate at prior executable close; do not bridge"
+  },
+  "validation": {
+    "split": "chronological 60/20/20 by signal timestamp; purge training and validation events whose outcome crosses their split boundary",
+    "extraCosts": "commission, slippage and latency not included",
+    "probabilityCalibration": "not performed",
+    "buy": {
+      "train": {"n":198953,"tpFirstRate":0.2853,"auc":0.5376,"brier":0.2031},
+      "validation": {"n":66322,"tpFirstRate":0.3989,"auc":0.5104,"brier":0.2525,"top1pctTpFirstRate":0.4223,"top5pctTpFirstRate":0.4264,"top10pctTpFirstRate":0.4236},
+      "test": {"n":66324,"tpFirstRate":0.4018,"auc":0.5079,"brier":0.2540,"top1pctTpFirstRate":0.3952,"top5pctTpFirstRate":0.4231,"top10pctTpFirstRate":0.4130}
+    },
+    "sell": {
+      "train": {"n":198952,"tpFirstRate":0.2827,"auc":0.5347,"brier":0.2022},
+      "validation": {"n":66323,"tpFirstRate":0.3822,"auc":0.5153,"brier":0.2457,"top1pctTpFirstRate":0.3846,"top5pctTpFirstRate":0.3899,"top10pctTpFirstRate":0.3949},
+      "test": {"n":66324,"tpFirstRate":0.4369,"auc":0.5071,"brier":0.2697,"top1pctTpFirstRate":0.4163,"top5pctTpFirstRate":0.4183,"top10pctTpFirstRate":0.4242}
+    }
+  },
+  "decision": "REJECT THIS FIRST-PASS MODEL. Validation AUC is only 0.510 BUY and 0.515 SELL; test AUC is 0.508 and 0.507. Top-score buckets show weak/inconsistent lift and SELL test underperforms its base rate. No calibrated probabilities, no positive net expectancy established, and additional execution costs are unmodeled. Do not integrate or deploy.",
+  "caveats": [
+    "This report is a baseline diagnostic, not a profitable model.",
+    "Top-score buckets are descriptive and were not selected as a tradable threshold.",
+    "The final test is reported for audit only; it must not be used to select features or thresholds.",
+    "Dukascopy feed is not the user's broker feed."
+  ]
+}

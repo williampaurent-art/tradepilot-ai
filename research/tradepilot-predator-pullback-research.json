@@ -1,0 +1,64 @@
+{
+  "schema": "TRADEPILOT_PREDATOR_PULLBACK_RESEARCH_V1",
+  "source": "Dukascopy XAUUSD M1 paired Bid/Ask, 1,772,348 rows, 2021-12-28 through 2026-12-28 exclusive",
+  "scope": "Exploratory train/validation only. The final chronological test metrics were not inspected or used.",
+  "execution": {
+    "signal": "After completed M1 close; enter next M1 open",
+    "buyEntry": "Ask open; exits on Bid",
+    "sellEntry": "Bid open; exits on Ask",
+    "takeProfit": 5,
+    "stopLoss": 5,
+    "maxHoldM1": 240,
+    "onePositionAtATime": true,
+    "stopWinsSameBar": true,
+    "spread": "Embedded in paired Bid/Ask OHLC",
+    "extraCosts": "No additional commission, slippage, latency, or broker-specific cost added"
+  },
+  "definition": {
+    "trend": "M1 EMA9/EMA21 plus M5 and M15 EMA9/EMA21 trend agreement. M5/M15 candles must be complete, contiguous, and UTC-bucket aligned.",
+    "impulse": "Immediately preceding M1 candle is directional and its body is at least the specified multiple of ATR14.",
+    "pullback": "Current completed M1 candle touches EMA9 or EMA21 and closes back through EMA9 in the impulse direction, with matching candle direction and close beyond EMA21.",
+    "entry": "Next M1 executable open, not the signal close."
+  },
+  "variants": [
+    {
+      "priorImpulseBodyAtLeastATR": 0.4,
+      "pullbackTouches": "EMA21",
+      "train": {"trades":4566,"tp":1639,"sl":1627,"expired":1300,"tpBeforeSlPct":50.18,"meanNet":-0.0411,"profitFactor":0.98},
+      "validation": {"trades":2361,"tp":1136,"sl":1146,"expired":79,"tpBeforeSlPct":49.78,"meanNet":-0.0302,"profitFactor":0.988}
+    },
+    {
+      "priorImpulseBodyAtLeastATR": 0.6,
+      "pullbackTouches": "EMA21",
+      "train": {"trades":3705,"tp":1305,"sl":1311,"expired":1089,"tpBeforeSlPct":49.89,"meanNet":-0.1028,"profitFactor":0.95},
+      "validation": {"trades":1712,"tp":823,"sl":825,"expired":64,"tpBeforeSlPct":49.94,"meanNet":-0.0127,"profitFactor":0.995}
+    },
+    {
+      "priorImpulseBodyAtLeastATR": 0.6,
+      "pullbackTouches": "EMA9",
+      "train": {"trades":4650,"tp":1668,"sl":1681,"expired":1301,"tpBeforeSlPct":49.81,"meanNet":-0.1022,"profitFactor":0.951},
+      "validation": {"trades":2443,"tp":1165,"sl":1201,"expired":77,"tpBeforeSlPct":49.24,"meanNet":-0.083,"profitFactor":0.967}
+    },
+    {
+      "priorImpulseBodyAtLeastATR": 0.8,
+      "pullbackTouches": "EMA21",
+      "train": {"trades":2671,"tp":911,"sl":927,"expired":833,"tpBeforeSlPct":49.56,"meanNet":-0.1397,"profitFactor":0.932},
+      "validation": {"trades":1106,"tp":514,"sl":543,"expired":49,"tpBeforeSlPct":48.63,"meanNet":-0.1505,"profitFactor":0.94}
+    },
+    {
+      "priorImpulseBodyAtLeastATR": 1.0,
+      "pullbackTouches": "EMA21",
+      "train": {"trades":1736,"tp":570,"sl":598,"expired":568,"tpBeforeSlPct":48.8,"meanNet":-0.199,"profitFactor":0.904},
+      "validation": {"trades":631,"tp":281,"sl":323,"expired":27,"tpBeforeSlPct":46.52,"meanNet":-0.3338,"profitFactor":0.872}
+    }
+  ],
+  "decision": "REJECT PULLBACK FAMILY AS CURRENTLY DEFINED. The least-bad validation variant (0.4 ATR prior impulse, EMA21 touch) still has negative expectancy (-0.0302) and PF below 1 (0.988) before additional costs. No candidate qualifies for production.",
+  "limitations": [
+    "The 0.4 ATR / EMA21 variant is the least-bad of tested variants, not a validated edge.",
+    "Variants were explored on the same training/validation history; selection bias applies.",
+    "No broker-specific commissions, slippage, latency, or variable spread stress.",
+    "Dukascopy feed differs from the user's broker.",
+    "The final test segment's metrics were not inspected.",
+    "No production integration, Cloudflare deployment, Telegram alerts, or live execution."
+  ]
+}
