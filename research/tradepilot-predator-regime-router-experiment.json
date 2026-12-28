@@ -1,0 +1,112 @@
+{
+  "schema": "TRADEPILOT_REGIME_ROUTER_EXPERIMENT_V1",
+  "source": "Dukascopy XAUUSD M1 paired Bid/Ask; 1,772,348 rows; 2021-12-28 inclusive to 2026-12-28 exclusive",
+  "objective": "Predeclared two-regime router experiment: trend-following breakout in directional regime, Bollinger-style fade in range regime. Fixed TP +5 / SL -5.",
+  "methodology": {
+    "indicators": "Wilder ATR14 and ADX14; EMA20/EMA50; 20-bar close z-score; prior 20-bar high/low.",
+    "regime": "TREND when ADX14 >= 22 and abs(EMA20-EMA50)/ATR14 >= 0.25. RANGE when ADX14 < 18 and EMA gap/ATR14 < 0.20. Otherwise WAIT.",
+    "trendEntry": "BUY if EMA20 > EMA50 and completed M1 close breaks prior 20-bar high; SELL symmetrically below prior 20-bar low.",
+    "rangeEntry": "BUY when completed M1 close z-score <= -2; SELL when z-score >= +2.",
+    "execution": "Signal after completed M1 close; next M1 open entry. BUY at Ask, exits on Bid. SELL at Bid, exits on Ask.",
+    "exits": "TP +5 / SL -5 price units; max hold 240 M1 bars; one position at a time; stop wins if both barriers hit in one candle.",
+    "splits": "Chronological 60/20/20. Train and validation are the decision segments. Final test metrics are retained only as a sealed audit record and were not used to select or modify rules.",
+    "costs": "Observed Bid/Ask spread embedded in the feed; no extra commission, slippage, latency, or broker-specific cost."
+  },
+  "results": {
+    "train": {
+      "all": {
+        "trades": 7965,
+        "tp": 2694,
+        "sl": 3447,
+        "expired": 1824,
+        "tpBeforeSlPct": 43.87,
+        "meanNet": -0.5277,
+        "profitFactor": 0.779
+      },
+      "trend": {
+        "trades": 6427,
+        "tp": 2217,
+        "sl": 2822,
+        "expired": 1388,
+        "tpBeforeSlPct": 44,
+        "meanNet": -0.5285,
+        "profitFactor": 0.781
+      },
+      "range": {
+        "trades": 1538,
+        "tp": 477,
+        "sl": 625,
+        "expired": 436,
+        "tpBeforeSlPct": 43.28,
+        "meanNet": -0.5243,
+        "profitFactor": 0.772
+      }
+    },
+    "validation": {
+      "all": {
+        "trades": 5949,
+        "tp": 2432,
+        "sl": 3408,
+        "expired": 109,
+        "tpBeforeSlPct": 41.64,
+        "meanNet": -0.8392,
+        "profitFactor": 0.711
+      },
+      "trend": {
+        "trades": 4702,
+        "tp": 1939,
+        "sl": 2684,
+        "expired": 79,
+        "tpBeforeSlPct": 41.94,
+        "meanNet": -0.8082,
+        "profitFactor": 0.72
+      },
+      "range": {
+        "trades": 1247,
+        "tp": 493,
+        "sl": 724,
+        "expired": 30,
+        "tpBeforeSlPct": 40.51,
+        "meanNet": -0.956,
+        "profitFactor": 0.676
+      }
+    },
+    "finalTestAuditOnly": {
+      "all": {
+        "trades": 9603,
+        "tp": 3911,
+        "sl": 5692,
+        "expired": 0,
+        "tpBeforeSlPct": 40.73,
+        "meanNet": -0.9518,
+        "profitFactor": 0.681
+      },
+      "trend": {
+        "trades": 7471,
+        "tp": 3014,
+        "sl": 4457,
+        "expired": 0,
+        "tpBeforeSlPct": 40.34,
+        "meanNet": -0.9899,
+        "profitFactor": 0.671
+      },
+      "range": {
+        "trades": 2132,
+        "tp": 897,
+        "sl": 1235,
+        "expired": 0,
+        "tpBeforeSlPct": 42.07,
+        "meanNet": -0.8183,
+        "profitFactor": 0.72
+      }
+    }
+  },
+  "decision": "REJECT REGIME ROUTER. The predeclared trend/range selector does not improve the strategy: both regimes are negative on validation, with PF 0.720 and 0.676 respectively. Overall validation PF 0.711 and expectancy -0.8392 price units/trade. Do not integrate or deploy.",
+  "limitations": [
+    "This is a simple diagnostic router, not a fully optimized portfolio of independently validated strategy modules.",
+    "Regime thresholds are predeclared exploratory values, not broker-calibrated.",
+    "Dukascopy data differs from the user's broker.",
+    "No additional commission, slippage, latency, or execution-delay stress.",
+    "No production code or alerts changed."
+  ]
+}
