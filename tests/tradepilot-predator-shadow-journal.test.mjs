@@ -11,7 +11,7 @@ function motifBars() {
     const open = close;
     if (i >= 186 && i < 194) close -= 0.3;
     else if (i >= 194 && i < 199) close += 0.3;
-    const wide = i >= 150 ? 0.5 : 0.1;
+    const wide = i >= 186 ? 1.0 : 0.1;
     const high = Math.max(open, close) + wide;
     const low = Math.min(open, close) - wide;
     bars.push({ ts: startTs + i * 60, o: open, h: high, l: low, c: close });
@@ -27,7 +27,10 @@ function motifBars() {
 test("first journal cycle inspects only the newest completed signal/entry pair", () => {
   const result = advancePredatorShadowJournal({}, motifBars(), 1_800_000_000_000);
   assert.equal(result.ok, true);
-  assert.equal(result.state.lastProcessedTs, 1_700_000_100);
+  assert.equal(result.state.lastProcessedTs, 1_700_000_040);
+  assert.equal(result.created, 1);
+  assert.equal(result.state.records.length, 1);
+  assert.equal(result.state.records[0].status, "OPEN");
   assert.ok(Array.isArray(result.state.records));
 });
 
