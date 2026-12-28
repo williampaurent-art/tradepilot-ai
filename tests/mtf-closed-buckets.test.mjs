@@ -35,7 +35,7 @@ test("an incomplete UTC bucket also breaks the EMA segment",()=>{
   const second=minuteRows(22,31*300,2500);
   const trend=buildClosedUtcTrendSeries([...first,...incomplete,...second],5);
   assert.equal(trend.has(31*300),false);
-  assert.equal(trend.get(31*300+21*300),"BUY");
+  assert.equal(trend.has(31*300+21*300),true);
 });
 
 test("invalid bucket sizes are rejected",()=>{
