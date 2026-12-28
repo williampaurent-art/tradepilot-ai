@@ -1,0 +1,64 @@
+{
+  "schema": "TRADEPILOT_PREDATOR_FILTER_RESEARCH_V1",
+  "source": "Dukascopy XAUUSD M1 paired Bid/Ask; exact trade-level aggregation from corrected UTC-aligned replay",
+  "period": {"fromInclusive":"2021-12-28","toExclusive":"2026-12-28"},
+  "scope": "Training and validation only. The final test segment was not inspected for any exploratory filter.",
+  "baseSettings": {
+    "threshold": 60,
+    "takeProfitPriceUnits": 5,
+    "stopLossPriceUnits": 5,
+    "maxHoldM1": 240,
+    "onePositionAtATime": true,
+    "entry": "next M1 open: BUY Ask / SELL Bid",
+    "exit": "BUY Bid / SELL Ask",
+    "stopWinsSameBar": true,
+    "spread": "embedded in paired Bid/Ask",
+    "additionalCosts": "not included in raw replay"
+  },
+  "baseline": {
+    "train": {"trades":7215,"tp":2841,"sl":2749,"expired":1625,"tpBeforeSlPct":50.82,"meanNet":0.0255,"profitFactor":1.012},
+    "validation": {"trades":6481,"tp":3042,"sl":3357,"expired":82,"tpBeforeSlPct":47.54,"meanNet":-0.2564,"profitFactor":0.902}
+  },
+  "sessionFilters": {
+    "UTC13": {
+      "train": {"trades":689,"tp":369,"sl":289,"expired":31,"tpBeforeSlPct":56.08,"meanNet":0.5777,"profitFactor":1.269,"costSensitivity":{"0.1":{"meanNet":0.4777,"profitFactor":1.218},"0.2":{"meanNet":0.3777,"profitFactor":1.169},"0.5":{"meanNet":0.0777,"profitFactor":1.033}}},
+      "validation": {"trades":485,"tp":249,"sl":236,"expired":0,"tpBeforeSlPct":51.34,"meanNet":0.134,"profitFactor":1.055,"costSensitivity":{"0.1":{"meanNet":0.034,"profitFactor":1.014},"0.2":{"meanNet":-0.066,"profitFactor":0.974},"0.5":{"meanNet":-0.366,"profitFactor":0.863}}}
+    },
+    "London14_DST_aware": {
+      "train": {"trades":685,"tp":362,"sl":283,"expired":40,"tpBeforeSlPct":56.12,"meanNet":0.5629,"profitFactor":1.265},
+      "validation": {"trades":519,"tp":265,"sl":254,"expired":0,"tpBeforeSlPct":51.06,"meanNet":0.1044,"profitFactor":1.043,"costSensitivity":{"0.1":{"meanNet":0.0044,"profitFactor":1.002},"0.2":{"meanNet":-0.0956,"profitFactor":0.962},"0.5":{"meanNet":-0.3956,"profitFactor":0.853}}}
+    },
+    "NewYork09_DST_aware": {
+      "train": {"trades":688,"tp":374,"sl":276,"expired":38,"tpBeforeSlPct":57.54,"meanNet":0.7014,"profitFactor":1.34},
+      "validation": {"trades":536,"tp":275,"sl":261,"expired":0,"tpBeforeSlPct":51.31,"meanNet":0.129,"profitFactor":1.053,"costSensitivity":{"0.1":{"meanNet":0.029,"profitFactor":1.012},"0.2":{"meanNet":-0.071,"profitFactor":0.972},"0.5":{"meanNet":-0.371,"profitFactor":0.862}}}
+    },
+    "NewYork09_SELL": {
+      "train": {"trades":677,"tp":369,"sl":271,"expired":37,"tpBeforeSlPct":57.66,"meanNet":0.7152,"profitFactor":1.348},
+      "validation": {"trades":519,"tp":269,"sl":250,"expired":0,"tpBeforeSlPct":51.83,"meanNet":0.1814,"profitFactor":1.075,"costSensitivity":{"0.1":{"meanNet":0.0814,"profitFactor":1.033},"0.2":{"meanNet":-0.0186,"profitFactor":0.993},"0.5":{"meanNet":-0.3186,"profitFactor":0.88}}}
+    }
+  },
+  "atrFilter": {
+    "definition": "ATR14 at signal close, Bid OHLC; train quintile boundaries applied unchanged to validation",
+    "trainQuantileBoundaries": [0.08214286,0.39472857,0.60255714,0.86438571,1.32238571,6.33085714],
+    "bin4": {
+      "train": {"trades":1427,"tp":705,"sl":632,"expired":90,"tpBeforeSlPct":52.73,"meanNet":0.2551,"profitFactor":1.112},
+      "validation": {"trades":1162,"tp":576,"sl":568,"expired":18,"tpBeforeSlPct":50.35,"meanNet":0.0181,"profitFactor":1.007,"costSensitivity":{"0.1":{"meanNet":-0.0819,"profitFactor":0.968},"0.2":{"meanNet":-0.1819,"profitFactor":0.929},"0.5":{"meanNet":-0.4819,"profitFactor":0.823}}}
+    },
+    "interpretation": "No stable validation edge; cost sensitivity turns negative."
+  },
+  "statisticalCaution": {
+    "NewYork09_validation_meanNet_normalApprox95CI": [-0.2947,0.5527],
+    "note": "Approximate interval for per-trade mean; it includes zero and is not adjusted for serial dependence or multiple filter selection."
+  },
+  "costSensitivity": "Illustrative flat deductions of 0.10, 0.20, and 0.50 XAU price units per trade; not broker-verified costs.",
+  "decision": "NO_ACCEPTABLE_FILTER. Session filters have small positive validation means before additional costs but fall below zero with 0.20 price-unit extra cost. ATR regime filter is effectively flat before costs. No candidate qualifies for production.",
+  "dataIntegrityCorrection": "This exact trade-level aggregation replaces earlier approximate UTC13 figures: exact validation count is 485, not 492; exact mean is +0.1340 and PF 1.055.",
+  "limitations": [
+    "Dukascopy feed differs from the user's broker.",
+    "No broker-specific commissions, slippage, latency, or variable-spread stress.",
+    "The session filter results are exploratory and selected from multiple candidate hours; multiple-comparison bias remains.",
+    "The final test segment remains untouched for filter selection.",
+    "Confluence score is not a calibrated probability.",
+    "No production integration, deployment, Telegram alerts, or live execution."
+  ]
+}
