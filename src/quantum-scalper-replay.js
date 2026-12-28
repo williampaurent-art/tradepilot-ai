@@ -245,17 +245,23 @@ export async function replayQuantumScalperPointInTime({
         // fallback for legacy fixtures without side-specific candles.
         const executable = signal?.direction === "BUY" ? bar.bid
           : signal?.direction === "SELL" ? bar.ask : null;
+        const entrySide = signal?.direction === "BUY" ? bar.ask
+          : signal?.direction === "SELL" ? bar.bid : null;
         const prices = executable || bar;
-        // Preserve the executable-side opening price: it is required to model
-        // adverse stop-market fills when a historical bar gaps through the stop.
-        return { open: prices.open ?? bar.open, high: prices.high, low: prices.low, close: prices.close };
+        // Exits use the closing side (Bid for BUY, Ask for SELL); entry uses
+        // the opposite side (Ask for BUY, Bid for SELL).
+        return {
+          open: prices.open ?? bar.open,
+          entryOpen: entrySide?.open ?? bar.open,
+          high: prices.high, low: prices.low, close: prices.close
+        };
       });
     // A signal is observed at the decision close, but a historical order
     // cannot be assumed filled at that already-known quote. Model entry at
     // the first executable quote of the next M1 bar.
     const originalPlan = signal?.tradePlan;
     const nextBar = futureM1[0];
-    const nextBarEntry = nextBar?.open;
+    const nextBarEntry = nextBar?.entryOpen ?? nextBar?.open;
     const validPlan = signal?.status === "CONFIRMED" &&
       originalPlan && finite(originalPlan.entry) &&
       finite(originalPlan.stopLoss) && finite(originalPlan.takeProfit);
