@@ -30,7 +30,7 @@ export function advancePredatorShadowJournal(state = {}, bars = [], now = Date.n
 
   const records = Array.isArray(state.records) ? [...state.records] : [];
   let lastProcessedTs = Number.isInteger(state.lastProcessedTs) ? state.lastProcessedTs : null;
-  let startIndex = normalized.length - 1;
+  let startIndex = normalized.length - 2;
   if (lastProcessedTs !== null) {
     const priorIndex = normalized.findIndex((bar) => bar.ts === lastProcessedTs);
     if (priorIndex >= 0) startIndex = Math.min(priorIndex + 1, normalized.length - 1);
