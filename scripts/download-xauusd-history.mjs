@@ -59,7 +59,8 @@ async function downloadSide(range, priceType) {
     pauseBetweenBatchesMs: 2000,
     retryCount: 3,
     rateLimitRetryCount: 3,
-    // Empty daily responses are expected on weekends and market holidays.\n    retryOnEmpty: false,
+    // Empty daily responses are expected on weekends and market holidays.
+    retryOnEmpty: false,
     useCache: true
   });
 }
