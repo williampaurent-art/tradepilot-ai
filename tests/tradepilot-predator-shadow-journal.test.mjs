@@ -2,7 +2,6 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { advancePredatorShadowJournal, convertMidCandlesToSyntheticBid } from "../src/tradepilot-predator-shadow-journal.js";
 import { createPredatorShadowObservation } from "../src/tradepilot-predator-shadow.js";
-import { createPredatorShadowObservation } from "../src/tradepilot-predator-shadow.js";
 
 function motifBars() {
   const bars = [];
