@@ -44,6 +44,7 @@ const factorySource = workerSource
   .replace('import { createMovementStudy, updateMovementStudies, summarizeMovementStudies } from "./price-movement-study.js";', "")
   .replace('import { consumeWorkspaceRateLimitNative } from "./workspace-rate-limit.js";', "")
   .replace('import { writeKVCoalesced } from "./kv-write-coalescer.js";', "")
+  .replace('import { CRYPTO_INTERVALS } from "./crypto-intervals.js";', "")
   .replace('import { advancePredatorShadowJournal, convertMidCandlesToSyntheticBid } from "./tradepilot-predator-shadow-journal.js";', "")
   .replace('import { getGoldNewsIntelligence, getFallbackGoldCalendar } from "./gold-intelligence.js";', "")
   .replace('import { fetchXausMarketReference } from "./xaus-market-data.js";', "")
