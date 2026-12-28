@@ -73,7 +73,9 @@ export function advancePredatorShadowJournal(state = {}, bars = [], now = Date.n
     created += 1;
   }
 
-  const newestTs = normalized[normalized.length - 1].ts;
+  // The newest closed candle cannot be a signal until its following M1
+  // candle exists. Persist the newest eligible signal candle as the cursor.
+  const newestEligibleSignalTs = normalized[normalized.length - 2].ts;
   return Object.freeze({
     ok: true,
     state: Object.freeze({
@@ -81,7 +83,7 @@ export function advancePredatorShadowJournal(state = {}, bars = [], now = Date.n
       strategyVersion: "absorption-v1",
       instrument: "XAUUSD",
       updatedAt: new Date(now).toISOString(),
-      lastProcessedTs: newestTs,
+      lastProcessedTs: newestEligibleSignalTs,
       records: Object.freeze(records.slice(-MAX_RECORDS))
     }),
     created, resolved,
