@@ -21,7 +21,7 @@ export function advancePredatorShadowJournal(state = {}, bars = [], now = Date.n
   }));
   for (let i = 0; i < normalized.length; i += 1) {
     const bar = normalized[i];
-    if (!Object.values(bar).every(finite) || !Number.isInteger(bar.ts) ||
+    if (!Object.values(bar).every(finite) || !Number.isInteger(bar.ts) || bar.ts % 60 !== 0 ||
         bar.h < Math.max(bar.o, bar.c, bar.l) || bar.l > Math.min(bar.o, bar.c, bar.h) ||
         (i > 0 && bar.ts <= normalized[i - 1].ts)) {
       return Object.freeze({ ok: false, reason: "invalid_or_unsorted_m1_history" });
