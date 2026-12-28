@@ -34,6 +34,16 @@ test("converts BiQuote Mid OHLC into synthetic Bid using half the fixed spread",
   });
 });
 
+test("excludes BiQuote backfilled candles from synthetic Bid conversion", () => {
+  const result = convertMidCandlesToSyntheticBid([
+    { time: 1_699_974_240_000, open: 2000, high: 2002, low: 1998, close: 2001 },
+    { time: 1_699_974_300_000, open: 2001, high: 2003, low: 2000, close: 2002, backfilled: true }
+  ], 0.2);
+  assert.equal(result.ok, true);
+  assert.equal(result.bars.length, 1);
+  assert.equal(result.bars[0].ts, 1_699_974_240);
+});
+
 test("first journal cycle inspects only the newest completed signal/entry pair", () => {
   const result = advancePredatorShadowJournal({}, motifBars(), 1_800_000_000_000);
   assert.equal(result.ok, true);
