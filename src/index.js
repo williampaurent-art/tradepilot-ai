@@ -23,7 +23,7 @@ import { updateIndependentShadowStrategies } from "./independent-shadow-strategi
 import { createMovementStudy, updateMovementStudies, summarizeMovementStudies } from "./price-movement-study.js";
 import { consumeWorkspaceRateLimitNative } from "./workspace-rate-limit.js";
 import { writeKVCoalesced } from "./kv-write-coalescer.js";
-import { advancePredatorShadowJournal } from "./tradepilot-predator-shadow-journal.js";
+import { advancePredatorShadowJournal, convertMidCandlesToSyntheticBid } from "./tradepilot-predator-shadow-journal.js";
 
 const CONFIG = {
   SERVICE: "TradePilot AI",
@@ -3594,9 +3594,12 @@ async function runPredatorShadowForwardCycle(env) {
     throw new Error("KV shadow storage unavailable");
   }
   const bars = await fetchCandles("M1", 250);
-  const closedM1 = bars.map(bar => ({
-    ts: Math.floor(bar.time / 1000), o: bar.open, h: bar.high, l: bar.low, c: bar.close
-  }));
+  // BiQuote OHLC is Mid, not Bid. Convert each price to synthetic Bid
+  // with half the fixed $0.20 spread; observation creation adds the full
+  // spread to the next Bid open to obtain the executable Ask entry.
+  const converted = convertMidCandlesToSyntheticBid(bars, 0.2);
+  if (!converted.ok) throw new Error(converted.reason);
+  const closedM1 = converted.bars;
   const newest = closedM1[closedM1.length - 1];
   const newestBarAgeSeconds = (Date.now() - (newest.ts + 60) * 1000) / 1000;
   if (!Number.isFinite(newestBarAgeSeconds) || newestBarAgeSeconds < -5 || newestBarAgeSeconds > 180) {
