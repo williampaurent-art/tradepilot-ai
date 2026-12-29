@@ -18,6 +18,27 @@ function makePayload() {
   }
   return { symbol: "XAUUSD-STD", bid: 3587.09, ask: 3587.31, timestamp: now - 1000, sourceTimestamp: now + 7_199_000, sourceOffsetMs: 7_200_000, candles };
 }
+function mockDb() {
+  const map = new Map();
+  return {
+    map,
+    prepare(sql) {
+      return {
+        bind(...args) {
+          return {
+            async run() {
+              map.set(args[0], { payload_json: args[1], updated_at_ms: args[2] });
+              return { success: true };
+            },
+            async first() {
+              return map.get(args[0]) || null;
+            }
+          };
+        }
+      };
+    }
+  };
+}
 
 test("MT5 quote validates and derives spread from Bid/Ask", () => {
   const quote = validateMt5Quote(makePayload(), now);
@@ -38,12 +59,8 @@ test("MT5 candle batches validate and preserve real session gaps", () => {
   assert.throws(() => validateMt5Candles({ ...payload, candles: { ...payload.candles, M5: [] } }, now), /Nombre de bougies/);
 });
 
-test("MT5 bridge stores and reads quote plus candle data", async () => {
-  const map = new Map();
-  const env = { TP_STATE: {
-    async put(key, value) { map.set(key, value); },
-    async get(key) { return map.get(key) || null; }
-  }};
+test("MT5 bridge stores and reads quote plus candle data in D1", async () => {
+  const env = { DB: mockDb() };
   const result = await storeMt5BridgePayload(env, makePayload(), now);
   assert.deepEqual(result.timeframes.sort(), ["D1", "H1", "H4", "M1", "M15", "M5"]);
   const quote = await readMt5Quote(env, now);
@@ -56,27 +73,19 @@ test("MT5 bridge stores and reads quote plus candle data", async () => {
   assert.equal(status.connected, true);
 });
 
-test("quote-only heartbeat refreshes tick without erasing candle cache", async () => {
-  const map = new Map();
-  const env = { TP_STATE: {
-    async put(key, value) { map.set(key, value); },
-    async get(key) { return map.get(key) || null; }
-  }};
+test("quote-only heartbeat refreshes tick without erasing D1 candle snapshots", async () => {
+  const env = { DB: mockDb() };
   const first = makePayload();
   await storeMt5BridgePayload(env, first, now);
-  const oldCandles = map.get("mt5_bridge_candles_v1:M1");
+  const oldCandles = env.DB.map.get("candle:M1").payload_json;
   const { candles: ignoredCandles, ...heartbeat } = first;
   await storeMt5BridgePayload(env, { ...heartbeat, timestamp: now + 1000, sourceTimestamp: now + 7_201_000 }, now + 1000);
-  assert.equal(map.get("mt5_bridge_candles_v1:M1"), oldCandles);
+  assert.equal(env.DB.map.get("candle:M1").payload_json, oldCandles);
   assert.equal((await readMt5Quote(env, now + 1000)).quoteAgeSeconds, 0);
 });
 
 test("stale bridge data fails closed", async () => {
-  const map = new Map();
-  const env = { TP_STATE: {
-    async put(key, value) { map.set(key, value); },
-    async get(key) { return map.get(key) || null; }
-  }};
+  const env = { DB: mockDb() };
   await storeMt5BridgePayload(env, makePayload(), now);
   await assert.rejects(() => readMt5Quote(env, now + 16_000), /périmée/);
   await assert.rejects(() => readMt5Candles(env, "M1", 200, now + 31_000), /interrompu/);
