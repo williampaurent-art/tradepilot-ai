@@ -37,7 +37,7 @@ def publish(payload):
         headers={
             "Content-Type": "application/json",
             "Authorization": "Bearer " + SECRET,
-            "User-Agent": "TradePilot-MT5-Bridge/1.1",
+            "User-Agent": "TradePilot-MT5-Bridge/1.2",
         },
         method="POST",
     )
@@ -93,7 +93,7 @@ def main():
                 "sourceOffsetMs": broker_offset_ms,
             }
             now = time.monotonic()
-            if now - last_candle_push >= 10:
+            if now - last_candle_push >= 60:
                 candles = {}
                 valid = True
                 for name, timeframe in FRAMES.items():
