@@ -19,7 +19,7 @@ export function validateMt5Quote(payload, now = Date.now()) {
   return {
     symbol: "XAUUSD",
     brokerSymbol: "XAUUSD-STD",
-    bid, ask, mid: (bid + ask) / 2, spread: ask - bid,
+    bid, ask, mid: (bid + ask) / 2, spread: Number((ask - bid).toFixed(2)),
     timestamp: new Date(timestamp).toISOString(),
     timestampMs: timestamp,
     receivedAt: now,
