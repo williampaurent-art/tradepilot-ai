@@ -27,7 +27,6 @@ import { advancePredatorShadowJournal, convertMidCandlesToSyntheticBid } from ".
 import { CRYPTO_INTERVALS } from "./crypto-intervals.js";
 import { getFalseBreakoutEntryBlock } from "./market-phase-entry-gate.js";
 import { getReversalConflictBlock } from "./reversal-conflict-gate.js";
-import { storeMt5BridgePayload, readMt5Quote, readMt5Candles, mt5BridgeStatus } from "./mt5-bridge.js";
 
 const CONFIG = {
   SERVICE: "TradePilot AI",
@@ -317,9 +316,6 @@ function normalizeBars(payload) {
 // --------------------------------------------------
 
 async function fetchCandles(timeframe, limit = 200, env = null) {
-  if (env?.MT5_BRIDGE_SECRET) {
-    return readMt5Candles(env, timeframe, limit);
-  }
   const tf = TIMEFRAMES[timeframe];
 
   if (!tf) {
@@ -367,9 +363,6 @@ async function fetchCandles(timeframe, limit = 200, env = null) {
 }
 
 async function fetchLiveQuote(env = null) {
-  if (env?.MT5_BRIDGE_SECRET) {
-    return readMt5Quote(env);
-  }
   const url = new URL(`https://biquote.io/api/${CONFIG.SYMBOL}`);
   // Garder le dernier tick disponible permet de distinguer un marché fermé
   // d'une panne ou d'un flux inconnu. Il n'est jamais utilisé comme cours live
@@ -2474,7 +2467,7 @@ function buildAlertMessage(signal) {
     triggerWarning,
     calendarWarning,
     ...reasons,
-    "⚠️ Vérifie le prix MT5 et recalcule TP/SL depuis ton exécution.",
+    "📡 Source de cotation : BiQuote.",
     "Aucun ordre réel exécuté."
   ].filter(Boolean).join("\n");
 }
@@ -3676,22 +3669,10 @@ async function runPredatorShadowForwardCycle(env) {
   const bars = await fetchCandles("M1", 250, env);
   let closedM1;
   let observedSpread = 0.2;
-  if (env?.MT5_BRIDGE_SECRET) {
-    // MT5 XAUUSD chart candles are Bid-based; do not apply the BiQuote
-    // Mid-to-Bid conversion. Use the actual live MT5 Bid/Ask spread.
-    const quote = await readMt5Quote(env);
-    observedSpread = quote.spread;
-    closedM1 = bars.map(bar => ({
-      ts: Math.floor(Number(bar.time) / 1000),
-      o: Number(bar.open), h: Number(bar.high),
-      l: Number(bar.low), c: Number(bar.close)
-    }));
-  } else {
-    // BiQuote OHLC is Mid, not Bid. Convert using the legacy spread assumption.
-    const converted = convertMidCandlesToSyntheticBid(bars, 0.2);
-    if (!converted.ok) throw new Error(converted.reason);
-    closedM1 = converted.bars;
-  }
+  // BiQuote OHLC is Mid, not Bid. Convert using the configured spread assumption.
+  const converted = convertMidCandlesToSyntheticBid(bars, 0.2);
+  if (!converted.ok) throw new Error(converted.reason);
+  const closedM1 = converted.bars;
   const newest = closedM1[closedM1.length - 1];
   const newestBarAgeSeconds = (Date.now() - (newest.ts + 60) * 1000) / 1000;
   if (!Number.isFinite(newestBarAgeSeconds) || newestBarAgeSeconds < -5 || newestBarAgeSeconds > 180) {
@@ -7061,7 +7042,7 @@ async function handleGold(request, env) {
     latest: bars[bars.length - 1],
     bars: bars.slice(-200).map(bar => ({ time: bar.time, open: bar.open, high: bar.high, low: bar.low, close: bar.close })),
     dataQuality: quality,
-    source: env?.MT5_BRIDGE_SECRET ? "MT5" : CONFIG.SOURCE_URL
+    source: CONFIG.SOURCE_URL
   });
 }
 
@@ -7581,7 +7562,7 @@ async function handleWorkerRequest(request, env) {
     ]);
     const publicApiRoutes = new Set([
       "/api/public-config", "/api/library", "/signal-history", "/x10",
-      "/dashboard-data", "/api/oracle/market", "/edge-stats", "/sniper-stats", "/api/market-vision/performance", "/api/regime-transition/performance", "/api/mt5/status", "/api/oracle/latest", "/api/predator-trades"
+      "/dashboard-data", "/api/oracle/market", "/edge-stats", "/sniper-stats", "/api/market-vision/performance", "/api/regime-transition/performance", "/api/oracle/latest", "/api/predator-trades"
     ]);
     if (request.method === "GET" && upstreamRoutes.has(path)) {
       const limited = await enforcePublicRateLimit(request, env, path, "upstream");
@@ -7595,7 +7576,7 @@ async function handleWorkerRequest(request, env) {
     if (
       request.method !== "GET" &&
       !(request.method === "POST" &&
-        (path === "/api/mt5/bridge" || path === "/telegram-test" || path === "/assistant-chat" || path === "/api/bots" || path === "/api/bot-analyze" || path === "/api/portal/profile" || path === "/api/portal/partner-click" || path === "/api/portal/academy-progress" || path === "/api/portal/broker-request" || path === "/api/partner/webhook" || customerBotPost))
+        (path === "/telegram-test" || path === "/assistant-chat" || path === "/api/bots" || path === "/api/bot-analyze" || path === "/api/portal/profile" || path === "/api/portal/partner-click" || path === "/api/portal/academy-progress" || path === "/api/portal/broker-request" || path === "/api/partner/webhook" || customerBotPost))
     ) {
       return json({
         ok: false,
@@ -7610,31 +7591,6 @@ async function handleWorkerRequest(request, env) {
 
       if (path === "/status") {
         return await handleStatus(env);
-      }
-
-      if (path === "/api/mt5/bridge" && request.method === "POST") {
-        if (!env?.MT5_BRIDGE_SECRET || String(env.MT5_BRIDGE_SECRET).length < 32) {
-          return json({ ok: false, error: "Pont MT5 non configuré côté serveur." }, 503);
-        }
-        const authorization = request.headers.get("Authorization") || "";
-        if (authorization !== "Bearer " + env.MT5_BRIDGE_SECRET) {
-          return json({ ok: false, error: "Authentification MT5 invalide." }, 401);
-        }
-        const parsed = await readBoundedJson(request, 1_500_000);
-        if (!parsed.ok) return json({ ok: false, error: parsed.error }, parsed.status);
-        try {
-          const stored = await storeMt5BridgePayload(env, parsed.value);
-          return json({ ok: true, source: "MT5", stored: true, candlesUpdated: stored.timeframes.length > 0,
-            timeframes: stored.timeframes, candleCounts: stored.candleCounts,
-            quoteAgeSeconds: Math.max(0, Number(((Date.now() - stored.quote.timestampMs) / 1000).toFixed(1))),
-            execution: "AUCUN ORDRE REEL" });
-        } catch (error) {
-          return json({ ok: false, error: error.message, execution: "AUCUN ORDRE REEL" }, 400);
-        }
-      }
-
-      if (path === "/api/mt5/status" && request.method === "GET") {
-        return json({ ok: true, bridge: await mt5BridgeStatus(env), mode: env?.MT5_BRIDGE_SECRET ? "MT5_REQUIRED" : "BIQUOTE_FALLBACK", execution: "AUCUN ORDRE REEL" });
       }
 
       if (path === "/api/predator-trades" && request.method === "GET") {
