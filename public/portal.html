@@ -57,8 +57,8 @@
    </div><p id="accountSecurity">Données rattachées à ton espace personnel.</p>
   </article>
   <article class="card"><div class="card-top"><span class="icon">◎</span><span class="tag">SUIVI BROKER</span></div><h3 id="brokerStatusTitle">VT Markets · Non connecté</h3>
-   <p id="brokerStatusText">Aucune connexion MT5 active. Tu peux demander à être informé lorsque le parcours de connexion autorisé sera disponible.</p>
-   <label style="display:flex;align-items:flex-start;gap:8px;margin-top:13px;color:var(--muted);font-size:10px"><input type="checkbox" id="brokerConsent" style="margin-top:2px">J’accepte que TradePilot enregistre ma demande de mise en relation / activation du parcours VT Markets. Cela ne connecte pas mon compte et ne transmet aucun identifiant MT5.</label><button class="btn" id="brokerRequest" style="margin-top:13px">Demander l'activation du parcours</button><p id="brokerRequestMessage" aria-live="polite"></p>
+   <p id="brokerStatusText">Aucun suivi de compte broker actif. Tu peux demander des informations sur le parcours partenaire.</p>
+   <label style="display:flex;align-items:flex-start;gap:8px;margin-top:13px;color:var(--muted);font-size:10px"><input type="checkbox" id="brokerConsent" style="margin-top:2px">J’accepte que TradePilot enregistre ma demande de mise en relation / activation du parcours VT Markets. Cette demande ne connecte aucun compte.</label><button class="btn" id="brokerRequest" style="margin-top:13px">Demander l'activation du parcours</button><p id="brokerRequestMessage" aria-live="polite"></p>
   </article>
  </div>
 </section>
@@ -89,8 +89,8 @@
   <article class="broker-main">
    <div class="broker-brand"><span class="broker-mark">V</span><span><strong>VT Markets</strong><small>BROKER À DÉCOUVRIR</small></span></div>
    <h3>Connecte ton expérience de trading.</h3>
-   <p>Découvre l'environnement VT Markets et prépare le suivi de ton compte dans TradePilot. L'ouverture de compte et la connexion MT5 seront deux étapes distinctes.</p>
-   <div class="broker-benefits"><div class="benefit">↗ Accès à MT5 selon le compte proposé</div><div class="benefit">◎ Plusieurs marchés et instruments</div><div class="benefit">▤ Outils d'analyse TradePilot</div><div class="benefit">⌁ Suivi de compte en lecture seule prévu</div></div>
+   <p>Découvre l'environnement VT Markets et les possibilités de suivi proposées par le broker.</p>
+   <div class="broker-benefits"><div class="benefit">◎ Plusieurs marchés et instruments</div><div class="benefit">▤ Outils d'analyse TradePilot</div><div class="benefit">⌁ Informations et suivi partenaire</div></div>
    <a class="btn gold" href="https://www.vtmarkets.com/" target="_blank" rel="noopener noreferrer">Découvrir VT Markets ↗</a>
    <div class="offer-note">Cette page présente une piste d'intégration commerciale. TradePilot n'affirme pas être partenaire officiel de VT Markets à ce stade.</div>
   </article>
@@ -98,11 +98,6 @@
    <div class="offer-label">OFFRE PARTENAIRE · EMPLACEMENT PRÉVU</div>
    <h3>Les avantages VT Markets, directement dans TradePilot.</h3>
    <p>Un emplacement dédié permettra d'afficher une offre de bienvenue, un lien d'inscription attribué à TradePilot et les conditions officielles validées par le broker.</p>
-   <div class="connect">
-    <div class="connect-head"><strong>Connexion de ton compte MT5</strong><span class="connect-state">NON CONNECTÉ</span></div>
-    <p>La connexion sera activée après validation d'une méthode d'intégration autorisée par VT Markets. Elle sera conçue en lecture seule : aucun mot de passe MT5 ne sera demandé dans cette page et aucun ordre ne sera envoyé.</p>
-    <button class="btn" type="button" id="connectInfo">Comprendre la connexion MT5</button>
-   </div>
    <div class="offer-note"><strong>Bonus de dépôt :</strong> aucun montant ni pourcentage n'est affiché avant confirmation écrite de l'offre, des pays éligibles, des dates et des conditions par VT Markets.</div>
   </article>
  </div>
@@ -120,7 +115,6 @@
 </main>
 <nav class="mobile-nav" aria-label="Navigation rapide"><a href="#home">Accueil</a><a href="#account">Compte</a><a href="#tools">Outils</a><a href="#academy">Academy</a><a href="#promotions">Offres</a></nav>
 <div class="modal" id="academyModal" role="dialog" aria-modal="true" aria-labelledby="academyTitle"><div class="modal-box"><div class="eyebrow">TRADEPILOT ACADEMY</div><h3 id="academyTitle">Parcours pédagogique</h3><div id="academyContent"></div><div class="modal-actions"><button class="btn" id="academyClose" type="button">Fermer</button><button class="btn gold" id="academyComplete" type="button">Valider le parcours</button></div><p id="academyMessage" aria-live="polite"></p></div></div>
-<div class="modal" id="connectModal" role="dialog" aria-modal="true" aria-labelledby="modalTitle"><div class="modal-box"><h3 id="modalTitle">Connexion MT5 sécurisée</h3><p>La connexion réelle nécessite une méthode d'accès fournie ou autorisée par VT Markets (API, interface Manager ou fournisseur compatible). Cette prévisualisation ne collecte aucun identifiant, mot de passe ou numéro de compte.</p><p>La première intégration sera limitée à la lecture des informations autorisées : solde, positions et historique, avec révocation possible par le client.</p><div class="modal-actions"><button class="btn" id="closeModal" type="button">Fermer</button></div></div></div>
 <script src="/session.js"></script>
 <script>
 const modal=document.getElementById('connectModal');
@@ -128,7 +122,6 @@ const academyModal=document.getElementById('academyModal');
 const academyCourses={
  basics:{title:'Les bases du trading',intro:'Comprendre les mécanismes essentiels avant de prendre une position.',lessons:['Marchés et instruments : forex, indices, matières premières et XAUUSD.','Types d’ordres : marché, limite, stop et fonctionnement de l’exécution.','Spread, pip, lot, marge et effet de levier : ce que chaque notion change réellement.','Risque : taille de position, stop-loss, perte maximale et journal de trading.'],quiz:'Pourquoi définir le risque avant d’ouvrir une position ?',answers:['Pour connaître la perte maximale acceptable','Pour garantir un trade gagnant','Pour augmenter automatiquement le levier'],correct:0},
  technical:{title:'Lire les marchés',intro:'Construire une lecture structurée plutôt que multiplier les indicateurs.',lessons:['Identifier tendance, range et phases de transition.','Tracer supports, résistances et zones de liquidité sans surcharger le graphique.','Comprendre EMA, RSI, MACD et ATR : rôle, limites et complémentarité.','Utiliser plusieurs timeframes et attendre une confirmation à la clôture.'],quiz:'Quel est le principal intérêt de combiner plusieurs timeframes ?',answers:['Confirmer le contexte général et affiner le timing','Multiplier le nombre de signaux','Supprimer le risque de marché'],correct:0},
- mt5:{title:'Maîtriser MT5 et TradePilot',intro:'Organiser son terminal et exploiter les outils TradePilot de manière disciplinée.',lessons:['Découvrir Market Watch, les graphiques, la boîte à outils et les comptes.','Configurer un graphique, les unités de temps et les indicateurs.','Comprendre les alertes, les stratégies et le Bot Builder TradePilot.','Contrôler les résultats, vérifier les données et tenir un journal.'],quiz:'Que faut-il vérifier avant de se fier à une alerte ?',answers:['Le contexte, la fraîcheur des données et les règles de risque','Uniquement la couleur du signal','Qu’elle annonce un gain certain'],correct:0}
 };
 let activeAcademyCourse=null;
 function openAcademy(courseKey){
@@ -203,7 +196,7 @@ async function loadPortal(){
   document.getElementById('statPlan').textContent=(data.subscription?.plan_key||'free').toUpperCase();
   const status=data.broker?.status||'not_connected';
   document.getElementById('brokerStatusTitle').textContent='VT Markets · '+(status==='connected'?'Connecté':status==='pending'?'Demande en attente':'Non connecté');
-  document.getElementById('brokerStatusText').textContent=status==='connected'?'Une connexion autorisée est enregistrée en lecture seule.':status==='pending'?'Ta demande est enregistrée. La connexion MT5 n’est pas encore active.':'Aucune connexion MT5 active. Demande à être informé lorsque le parcours autorisé sera disponible.';
+  document.getElementById('brokerStatusText').textContent=status==='connected'?'Ton suivi broker est activé.':status==='pending'?'Ta demande d’information est enregistrée.':'Aucun suivi de compte broker actif. Tu peux demander des informations sur le parcours partenaire.';
   document.getElementById('brokerRequest').disabled=status==='pending'||status==='connected';
   document.getElementById('brokerRequest').textContent=status==='pending'?'Demande déjà enregistrée':status==='connected'?'Compte déjà connecté':'Demander l’activation du parcours';
   const progressByCourse=Object.fromEntries((data.academyProgress||[]).map(item=>[item.course_key,item]));
@@ -228,7 +221,7 @@ document.getElementById('brokerRequest').addEventListener('click',async()=>{
  button.disabled=true;
  try{
   const data=await portalApi.api('/api/portal/broker-request',{method:'POST',body:JSON.stringify({consent:document.getElementById('brokerConsent').checked,regionCode:document.getElementById('profileCountry').value.toUpperCase()})});
-  showPortalMessage('brokerRequestMessage',data.message||'Demande enregistrée. Aucune connexion MT5 n’est encore établie.');
+  showPortalMessage('brokerRequestMessage',data.message||'Demande d’information enregistrée.');
   await loadPortal();
  }catch(error){showPortalMessage('brokerRequestMessage',error.message);button.disabled=false;}
 });
