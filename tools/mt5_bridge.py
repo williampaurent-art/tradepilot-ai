@@ -37,7 +37,7 @@ def publish(payload):
         headers={
             "Content-Type": "application/json",
             "Authorization": "Bearer " + SECRET,
-            "User-Agent": "TradePilot-MT5-Bridge/1.0",
+            "User-Agent": "TradePilot-MT5-Bridge/1.1",
         },
         method="POST",
     )
@@ -88,9 +88,9 @@ def main():
                 "symbol": SYMBOL,
                 "bid": float(tick.bid),
                 "ask": float(tick.ask),
-                "timestamp": int(time.time() * 1000),
-            "sourceTimestamp": int(tick.time_msc),
-            "sourceOffsetMs": int(tick.time_msc) - int(time.time() * 1000),
+                "timestamp": received_at_ms,
+                "sourceTimestamp": int(tick.time_msc),
+                "sourceOffsetMs": broker_offset_ms,
             }
             now = time.monotonic()
             if now - last_candle_push >= 10:
