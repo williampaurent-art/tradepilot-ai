@@ -10,11 +10,18 @@ export function validateMt5Quote(payload, now = Date.now()) {
   if (!payload || payload.symbol !== "XAUUSD-STD") throw new Error("Symbole MT5 invalide.");
   const bid = Number(payload.bid), ask = Number(payload.ask);
   const timestamp = Number(payload.timestamp);
+  const sourceTimestamp = Number(payload.sourceTimestamp);
+  const sourceOffsetMs = Number(payload.sourceOffsetMs);
   if (!Number.isFinite(bid) || !Number.isFinite(ask) || bid <= 0 || ask < bid) {
     throw new Error("Bid/Ask MT5 invalides.");
   }
+  // timestamp is PC UTC reception time; broker timestamps may use UTC+2.
   if (!Number.isFinite(timestamp) || timestamp <= 0 || timestamp > now + 5_000 || now - timestamp > 15_000) {
-    throw new Error("Tick MT5 absent, futur ou trop ancien (15 s maximum).");
+    throw new Error("Réception MT5 absente, future ou trop ancienne (15 s maximum).");
+  }
+  if (!Number.isFinite(sourceTimestamp) || sourceTimestamp <= 0 || !Number.isFinite(sourceOffsetMs) ||
+      Math.abs((sourceTimestamp - timestamp) - sourceOffsetMs) > 2_000) {
+    throw new Error("Horodatage source MT5 incohérent.");
   }
   return {
     symbol: "XAUUSD",
@@ -22,6 +29,8 @@ export function validateMt5Quote(payload, now = Date.now()) {
     bid, ask, mid: (bid + ask) / 2, spread: Number((ask - bid).toFixed(2)),
     timestamp: new Date(timestamp).toISOString(),
     timestampMs: timestamp,
+    sourceTimestampMs: sourceTimestamp,
+    sourceOffsetMs,
     receivedAt: now,
     source: "MT5"
   };
