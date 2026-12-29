@@ -116,16 +116,15 @@ export async function readMt5Candles(env, timeframe, limit = 200, now = Date.now
 export async function mt5BridgeStatus(env, now = Date.now()) {
   try {
     const quote = await readMt5Quote(env, now);
-    const raw = await env.TP_STATE.get(CANDLE_PREFIX + "M1");
-    const saved = raw ? JSON.parse(raw) : null;
-    const candleAgeSeconds = saved ? Math.max(0, (now - Number(saved.receivedAt)) / 1000) : null;
-    const connected = Number.isFinite(candleAgeSeconds) && candleAgeSeconds <= MAX_BRIDGE_AGE_MS / 1000;
+    const timeframes = ["M1", "M5", "M15", "H1", "H4", "D1"];
+    const candleSets = await Promise.all(timeframes.map(tf => readMt5Candles(env, tf, 55, now)));
     return {
-      connected, source: "MT5", symbol: "XAUUSD-STD",
+      connected: true, source: "MT5", symbol: "XAUUSD-STD",
       bid: quote.bid, ask: quote.ask, spread: quote.spread,
-      quoteAgeSeconds: quote.quoteAgeSeconds, candleAgeSeconds,
-      receivedAt: quote.timestamp,
-      error: connected ? null : "Flux de bougies MT5 interrompu.",
+      quoteAgeSeconds: quote.quoteAgeSeconds,
+      candleAgeSeconds: 0,
+      candleCounts: Object.fromEntries(timeframes.map((tf, i) => [tf, candleSets[i].length])),
+      receivedAt: quote.timestamp, error: null,
       execution: "AUCUN ORDRE REEL"
     };
   } catch (error) {
