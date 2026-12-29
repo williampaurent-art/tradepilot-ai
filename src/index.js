@@ -3667,7 +3667,6 @@ async function runPredatorShadowForwardCycle(env) {
     throw new Error("KV shadow storage unavailable");
   }
   const bars = await fetchCandles("M1", 250, env);
-  let closedM1;
   let observedSpread = 0.2;
   // BiQuote OHLC is Mid, not Bid. Convert using the configured spread assumption.
   const converted = convertMidCandlesToSyntheticBid(bars, 0.2);
