@@ -25,6 +25,7 @@ import { consumeWorkspaceRateLimitNative } from "./workspace-rate-limit.js";
 import { writeKVCoalesced } from "./kv-write-coalescer.js";
 import { advancePredatorShadowJournal, convertMidCandlesToSyntheticBid } from "./tradepilot-predator-shadow-journal.js";
 import { CRYPTO_INTERVALS } from "./crypto-intervals.js";
+import { getFalseBreakoutEntryBlock } from "./market-phase-entry-gate.js";
 
 const CONFIG = {
   SERVICE: "TradePilot AI",
@@ -1451,6 +1452,18 @@ function analyzeSetup(m1, m5, m15, settings, liveQuote) {
     }
   }
 
+  // A false breakout against the proposed direction is a hard veto.
+  // EMA/RSI alignment must not override a structural failed-breakout diagnosis.
+  const falseBreakoutBlockReason = getFalseBreakoutEntryBlock(signal, regimeAnalysis.phase);
+  const falseBreakoutRejected = Boolean(falseBreakoutBlockReason);
+  if (falseBreakoutRejected) {
+    signal = "ATTENDRE";
+    reasons = [falseBreakoutBlockReason, ...reasons];
+    targetPrice = null;
+    stopPrice = null;
+    entry = liveQuote.mid;
+  }
+
   // Validation du déclencheur sur la dernière bougie M1 clôturée.
   // Une clôture directionnelle doit se situer près de son extrême et le corps
   // doit représenter une part suffisante de l'amplitude totale.
@@ -1506,7 +1519,9 @@ function analyzeSetup(m1, m5, m15, settings, liveQuote) {
   const marketRegime = regimeAnalysis.regime;
   const confirmationBlockers = [];
   if (signal === "ATTENDRE") {
-    if (rangeRejected) {
+    if (falseBreakoutRejected) {
+      confirmationBlockers.push(falseBreakoutBlockReason);
+    } else if (rangeRejected) {
       confirmationBlockers.push("Veto de range : rejet de borne et espace jusqu'à l'objectif non réunis.");
     } else if (Math.max(buyScore, sellScore) < CONFIG.EARLY_SCORE) {
       confirmationBlockers.push("Score directionnel insuffisant : aucun côté n'atteint le seuil préliminaire de " + CONFIG.EARLY_SCORE + "/100.");
