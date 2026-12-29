@@ -16,14 +16,16 @@ function makePayload() {
       return { time: start + i * seconds, open: close - 0.1, high: close + 0.2, low: close - 0.2, close };
     });
   }
-  return { symbol: "XAUUSD-STD", bid: 3587.09, ask: 3587.31, timestamp: now - 1000, candles };
+  return { symbol: "XAUUSD-STD", bid: 3587.09, ask: 3587.31, timestamp: now - 1000, sourceTimestamp: now + 7_199_000, sourceOffsetMs: 7_200_000, candles };
 }
 
 test("MT5 quote validates and derives spread from Bid/Ask", () => {
   const quote = validateMt5Quote(makePayload(), now);
   assert.ok(Math.abs(quote.spread - 0.22) < 1e-8);
   assert.equal(quote.source, "MT5");
-  assert.throws(() => validateMt5Quote({ ...makePayload(), timestamp: now - 20_000 }, now), /trop ancien/);
+  assert.equal(quote.sourceOffsetMs, 7_200_000);
+  assert.throws(() => validateMt5Quote({ ...makePayload(), timestamp: now - 20_000 }, now), /15 s maximum/);
+  assert.throws(() => validateMt5Quote({ ...makePayload(), sourceOffsetMs: 0 }, now), /incohérent/);
   assert.throws(() => validateMt5Quote({ ...makePayload(), ask: 1 }, now), /Bid\/Ask/);
 });
 
@@ -64,7 +66,7 @@ test("quote-only heartbeat refreshes tick without erasing candle cache", async (
   await storeMt5BridgePayload(env, first, now);
   const oldCandles = map.get("mt5_bridge_candles_v1:M1");
   const { candles: ignoredCandles, ...heartbeat } = first;
-  await storeMt5BridgePayload(env, { ...heartbeat, timestamp: now + 1000 }, now + 1000);
+  await storeMt5BridgePayload(env, { ...heartbeat, timestamp: now + 1000, sourceTimestamp: now + 7_201_000 }, now + 1000);
   assert.equal(map.get("mt5_bridge_candles_v1:M1"), oldCandles);
   assert.equal((await readMt5Quote(env, now + 1000)).quoteAgeSeconds, 0);
 });
