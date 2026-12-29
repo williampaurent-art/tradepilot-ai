@@ -93,7 +93,7 @@ test("evaluates matured forecasts at 15m, 60m and 4h and scores every scenario",
   }]);
   assert.equal(result.evaluated,4);
   const pendingQuery=DB.calls.find(x=>x.sql.includes("LEFT JOIN market_vision_forecast_expirations"));
-  assert.match(pendingQuery.sql,/f\\.anchor_time_ms >= \\?/);
+  assert.match(pendingQuery.sql,/f\.anchor_time_ms >= \?/);
   assert.equal(pendingQuery.args[1],anchor-26*60*60*1000);
   const inserts=DB.calls.filter(x=>x.sql.includes("INSERT OR IGNORE INTO market_vision_horizon_outcomes"));
   assert.equal(inserts.length,4);
