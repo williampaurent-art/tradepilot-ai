@@ -9,15 +9,16 @@ const PENDING_BREAKOUT_DIRECTIONS = Object.freeze({
 });
 
 /**
- * Hard-veto entries that conflict with a detected failed breakout, or that
- * chase a breakout which has not yet earned confirmation. This never reverses
- * the signal: a rejected BUY is not automatically a SELL (and vice versa).
+ * Hard-veto entries that conflict with a detected failed breakout, chase an
+ * unconfirmed breakout, or enter an unresolved transition regime. This never
+ * reverses the signal: a rejected BUY is not automatically a SELL.
  */
 export function getFalseBreakoutEntryBlock(
   signal,
   marketPhase,
   breakoutState = null,
-  breakoutDirection = null
+  breakoutDirection = null,
+  regime = null
 ) {
   if (FALSE_BREAKOUT_ENTRY_BLOCKS[signal] === marketPhase) {
     return signal === "ACHAT"
@@ -32,6 +33,10 @@ export function getFalseBreakoutEntryBlock(
     return signal === "ACHAT"
       ? "Cassure haussière non confirmée : achat bloqué en attendant un suivi ou un retest valide."
       : "Cassure baissière non confirmée : vente bloquée en attendant un suivi ou un retest valide.";
+  }
+
+  if (regime === "TRANSITION" && !["CONFIRMEE", "RETEST"].includes(breakoutState)) {
+    return "Marché en transition sans cassure confirmée : entrée directionnelle suspendue.";
   }
 
   return null;
