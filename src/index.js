@@ -7624,9 +7624,10 @@ async function handleWorkerRequest(request, env) {
         if (!parsed.ok) return json({ ok: false, error: parsed.error }, parsed.status);
         try {
           const stored = await storeMt5BridgePayload(env, parsed.value);
-          return json({ ok: true, source: "MT5", stored: stored.timeframes.length > 0,
+          return json({ ok: true, source: "MT5", stored: true, candlesUpdated: stored.timeframes.length > 0,
             timeframes: stored.timeframes, candleCounts: stored.candleCounts,
-            quoteAgeSeconds: 0, execution: "AUCUN ORDRE REEL" });
+            quoteAgeSeconds: Math.max(0, Number(((Date.now() - stored.quote.timestampMs) / 1000).toFixed(1))),
+            execution: "AUCUN ORDRE REEL" });
         } catch (error) {
           return json({ ok: false, error: error.message, execution: "AUCUN ORDRE REEL" }, 400);
         }
