@@ -21,7 +21,7 @@ function makePayload() {
 
 test("MT5 quote validates and derives spread from Bid/Ask", () => {
   const quote = validateMt5Quote(makePayload(), now);
-  assert.equal(quote.spread, 0.22);
+  assert.ok(Math.abs(quote.spread - 0.22) < 1e-8);
   assert.equal(quote.source, "MT5");
   assert.throws(() => validateMt5Quote({ ...makePayload(), timestamp: now - 20_000 }, now), /trop ancien/);
   assert.throws(() => validateMt5Quote({ ...makePayload(), ask: 1 }, now), /Bid\/Ask/);
@@ -29,7 +29,7 @@ test("MT5 quote validates and derives spread from Bid/Ask", () => {
 
 test("MT5 candle batches validate and preserve real session gaps", () => {
   const payload = makePayload();
-  payload.candles.M1[100].time += 120;
+  for (let i = 100; i < payload.candles.M1.length; i++) payload.candles.M1[i].time += 120;
   const candles = validateMt5Candles(payload, now);
   assert.equal(candles.M1.length, 250);
   assert.ok(candles.M1[100].time > candles.M1[99].time);
@@ -45,7 +45,7 @@ test("MT5 bridge stores and reads quote plus candle data", async () => {
   const result = await storeMt5BridgePayload(env, makePayload(), now);
   assert.deepEqual(result.timeframes.sort(), ["D1", "H1", "H4", "M1", "M15", "M5"]);
   const quote = await readMt5Quote(env, now);
-  assert.equal(quote.spread, 0.22);
+  assert.ok(Math.abs(quote.spread - 0.22) < 1e-8);
   assert.equal(quote.source, "MT5");
   const bars = await readMt5Candles(env, "M1", 200, now);
   assert.equal(bars.length, 200);
@@ -63,7 +63,7 @@ test("quote-only heartbeat refreshes tick without erasing candle cache", async (
   const first = makePayload();
   await storeMt5BridgePayload(env, first, now);
   const oldCandles = map.get("mt5_bridge_candles_v1:M1");
-  await storeMt5BridgePayload(env, { ...first, timestamp: now + 1000 }, now + 1000);
+  const { candles: ignoredCandles, ...heartbeat } = first;\n  await storeMt5BridgePayload(env, { ...heartbeat, timestamp: now + 1000 }, now + 1000);
   assert.equal(map.get("mt5_bridge_candles_v1:M1"), oldCandles);
   assert.equal((await readMt5Quote(env, now + 1000)).quoteAgeSeconds, 0);
 });
