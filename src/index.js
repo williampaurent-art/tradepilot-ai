@@ -3674,12 +3674,24 @@ async function runPredatorShadowForwardCycle(env) {
     throw new Error("KV shadow storage unavailable");
   }
   const bars = await fetchCandles("M1", 250, env);
-  // BiQuote OHLC is Mid, not Bid. Convert each price to synthetic Bid
-  // with half the fixed $0.20 spread; observation creation adds the full
-  // spread to the next Bid open to obtain the executable Ask entry.
-  const converted = convertMidCandlesToSyntheticBid(bars, 0.2);
-  if (!converted.ok) throw new Error(converted.reason);
-  const closedM1 = converted.bars;
+  let closedM1;
+  let observedSpread = 0.2;
+  if (env?.MT5_BRIDGE_SECRET) {
+    // MT5 XAUUSD chart candles are Bid-based; do not apply the BiQuote
+    // Mid-to-Bid conversion. Use the actual live MT5 Bid/Ask spread.
+    const quote = await readMt5Quote(env);
+    observedSpread = quote.spread;
+    closedM1 = bars.map(bar => ({
+      ts: Math.floor(Number(bar.time) / 1000),
+      o: Number(bar.open), h: Number(bar.high),
+      l: Number(bar.low), c: Number(bar.close)
+    }));
+  } else {
+    // BiQuote OHLC is Mid, not Bid. Convert using the legacy spread assumption.
+    const converted = convertMidCandlesToSyntheticBid(bars, 0.2);
+    if (!converted.ok) throw new Error(converted.reason);
+    closedM1 = converted.bars;
+  }
   const newest = closedM1[closedM1.length - 1];
   const newestBarAgeSeconds = (Date.now() - (newest.ts + 60) * 1000) / 1000;
   if (!Number.isFinite(newestBarAgeSeconds) || newestBarAgeSeconds < -5 || newestBarAgeSeconds > 180) {
@@ -3692,7 +3704,7 @@ async function runPredatorShadowForwardCycle(env) {
     try { state = JSON.parse(raw); }
     catch { throw new Error("Predator shadow journal state is invalid JSON"); }
   }
-  const result = advancePredatorShadowJournal(state, closedM1);
+  const result = advancePredatorShadowJournal(state, closedM1, Date.now(), undefined, observedSpread);
   if (!result.ok) throw new Error(result.reason);
 
   // Telegram notifications are informational only: they report virtual
