@@ -20,6 +20,8 @@ export function getFalseBreakoutEntryBlock(
   breakoutDirection = null,
   regime = null
 ) {
+  if (signal !== "ACHAT" && signal !== "VENTE") return null;
+
   if (FALSE_BREAKOUT_ENTRY_BLOCKS[signal] === marketPhase) {
     return signal === "ACHAT"
       ? "Fausse cassure haussière détectée : achat bloqué jusqu'à une nouvelle confirmation structurelle."
