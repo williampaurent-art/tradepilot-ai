@@ -7049,7 +7049,7 @@ async function handleGold(request, env) {
     latest: bars[bars.length - 1],
     bars: bars.slice(-200).map(bar => ({ time: bar.time, open: bar.open, high: bar.high, low: bar.low, close: bar.close })),
     dataQuality: quality,
-    source: CONFIG.SOURCE_URL
+    source: env?.MT5_BRIDGE_SECRET ? "MT5" : CONFIG.SOURCE_URL
   });
 }
 
@@ -7569,7 +7569,7 @@ async function handleWorkerRequest(request, env) {
     ]);
     const publicApiRoutes = new Set([
       "/api/public-config", "/api/library", "/signal-history", "/x10",
-      "/dashboard-data", "/api/oracle/market", "/edge-stats", "/sniper-stats", "/api/market-vision/performance", "/api/regime-transition/performance", "/api/oracle/latest", "/api/predator-trades"
+      "/dashboard-data", "/api/oracle/market", "/edge-stats", "/sniper-stats", "/api/market-vision/performance", "/api/regime-transition/performance", "/api/mt5/status", "/api/oracle/latest", "/api/predator-trades"
     ]);
     if (request.method === "GET" && upstreamRoutes.has(path)) {
       const limited = await enforcePublicRateLimit(request, env, path, "upstream");
