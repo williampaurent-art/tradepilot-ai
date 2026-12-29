@@ -39,7 +39,7 @@ export function convertMidCandlesToSyntheticBid(bars = [], spread = 0.2) {
  * Advance a frozen, forward-only shadow journal using closed contiguous M1 bars.
  * Bars use Unix seconds and Bid OHLC. No network, alerts, or order execution.
  */
-export function advancePredatorShadowJournal(state = {}, bars = [], now = Date.now(), signalBuilder = buildAbsorptionSimilaritySignal) {
+export function advancePredatorShadowJournal(state = {}, bars = [], now = Date.now(), signalBuilder = buildAbsorptionSimilaritySignal, spread = 0.2) {
   if (!Array.isArray(bars) || bars.length < 200) {
     return Object.freeze({ ok: false, reason: "insufficient_closed_m1_history" });
   }
@@ -105,7 +105,7 @@ export function advancePredatorShadowJournal(state = {}, bars = [], now = Date.n
     if (!["BUY", "SELL"].includes(signal.action) || signal.status !== "SHADOW_ONLY") continue;
     const createdResult = createPredatorShadowObservation({
       signal, signalBar, nextBar: normalized[i + 1],
-      spread: 0.2, strategyVersion: "absorption-bidirectional-v2",
+      spread, strategyVersion: "absorption-bidirectional-v2",
       tpDistance: 5, slDistance: 5, maxHoldBars: 240
     });
     if (!createdResult.ok) continue;
