@@ -26,6 +26,7 @@ import { writeKVCoalesced } from "./kv-write-coalescer.js";
 import { advancePredatorShadowJournal, convertMidCandlesToSyntheticBid } from "./tradepilot-predator-shadow-journal.js";
 import { CRYPTO_INTERVALS } from "./crypto-intervals.js";
 import { getFalseBreakoutEntryBlock } from "./market-phase-entry-gate.js";
+import { getReversalConflictBlock } from "./reversal-conflict-gate.js";
 
 const CONFIG = {
   SERVICE: "TradePilot AI",
@@ -1467,6 +1468,18 @@ function analyzeSetup(m1, m5, m15, settings, liveQuote) {
     entry = liveQuote.mid;
   }
 
+  // A strong M1 reversal cluster must not be ignored by the older M5/M15 bias.
+  // Weak isolated cues remain informational and do not veto a setup.
+  const reversalConflictBlockReason = getReversalConflictBlock(signal, reversalDetection, t1);
+  const reversalConflictRejected = Boolean(reversalConflictBlockReason);
+  if (reversalConflictRejected) {
+    signal = "ATTENDRE";
+    reasons = [reversalConflictBlockReason, ...reasons];
+    targetPrice = null;
+    stopPrice = null;
+    entry = liveQuote.mid;
+  }
+
   // Validation du déclencheur sur la dernière bougie M1 clôturée.
   // Une clôture directionnelle doit se situer près de son extrême et le corps
   // doit représenter une part suffisante de l'amplitude totale.
@@ -1524,6 +1537,8 @@ function analyzeSetup(m1, m5, m15, settings, liveQuote) {
   if (signal === "ATTENDRE") {
     if (falseBreakoutRejected) {
       confirmationBlockers.push(falseBreakoutBlockReason);
+    } else if (reversalConflictRejected) {
+      confirmationBlockers.push(reversalConflictBlockReason);
     } else if (rangeRejected) {
       confirmationBlockers.push("Veto de range : rejet de borne et espace jusqu'à l'objectif non réunis.");
     } else if (Math.max(buyScore, sellScore) < CONFIG.EARLY_SCORE) {
