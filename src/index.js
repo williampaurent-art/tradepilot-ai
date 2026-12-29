@@ -7310,7 +7310,7 @@ async function handlePortalApi(request, env, action) {
         .bind(id, workspaceId, regionCode, accountLabel, new Date().toISOString()).run();
       await env.DB.prepare("INSERT INTO audit_events (id, workspace_id, actor_user_id, event_type, target_ref) VALUES (?, ?, ?, 'broker.connection_requested', ?)")
         .bind(createId("evt"), workspaceId, userId, id).run();
-      return json({ ok: true, requestId: id, status: "pending", message: "Demande enregistrée. Aucune connexion MT5 n'est encore établie." }, 201);
+      return json({ ok: true, requestId: id, status: "pending", message: "Demande broker enregistrée." }, 201);
     }
     return json({ ok: false, error: "Action portail inconnue." }, 404);
   } catch (error) {
