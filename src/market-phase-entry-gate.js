@@ -3,16 +3,37 @@ const FALSE_BREAKOUT_ENTRY_BLOCKS = Object.freeze({
   VENTE: "FAUSSE_CASSURE_BAISSIERE"
 });
 
+const DIRECTIONS = Object.freeze({
+  ACHAT: "HAUSSIER",
+  VENTE: "BAISSIER"
+});
+
 /**
- * Return a hard-veto reason when a proposed entry follows the wrong side
- * of a detected false breakout. The function intentionally does not reverse
- * the signal: a failed bullish breakout is not automatically a SELL.
+ * Hard veto for entries that contradict the M15 market structure.
+ * A candidate breakout is not treated as a confirmed breakout: wait for
+ * follow-through or a defended retest. Never reverse a blocked signal.
  */
-export function getFalseBreakoutEntryBlock(signal, marketPhase) {
+export function getFalseBreakoutEntryBlock(signal, marketPhase, structure = {}) {
   if (FALSE_BREAKOUT_ENTRY_BLOCKS[signal] === marketPhase) {
     return signal === "ACHAT"
       ? "Fausse cassure haussière détectée : achat bloqué jusqu'à une nouvelle confirmation structurelle."
       : "Fausse cassure baissière détectée : vente bloquée jusqu'à une nouvelle confirmation structurelle.";
   }
+
+  const expectedDirection = DIRECTIONS[signal];
+  if (!expectedDirection) return null;
+
+  if (structure.breakoutState === "EN_ATTENTE_CONFIRMATION" &&
+      structure.breakoutDirection === expectedDirection) {
+    return signal === "ACHAT"
+      ? "Cassure haussière non confirmée : attendre un suivi de clôture ou un retest défendu avant achat."
+      : "Cassure baissière non confirmée : attendre un suivi de clôture ou un retest défendu avant vente.";
+  }
+
+  if (structure.regime === "TRANSITION" &&
+      !["CONFIRMEE", "RETEST"].includes(structure.breakoutState)) {
+    return "Marché en transition sans cassure confirmée : entrée directionnelle suspendue.";
+  }
+
   return null;
 }
