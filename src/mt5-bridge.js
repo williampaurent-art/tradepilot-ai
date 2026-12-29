@@ -1,0 +1,129 @@
+const QUOTE_KEY = "mt5_bridge_quote_v1";
+const CANDLE_PREFIX = "mt5_bridge_candles_v1:";
+const MAX_BRIDGE_AGE_MS = 30_000;
+const TIMEFRAMES = {
+  M1: 60_000, M5: 300_000, M15: 900_000,
+  M30: 1_800_000, H1: 3_600_000, H4: 14_400_000, D1: 86_400_000
+};
+
+export function validateMt5Quote(payload, now = Date.now()) {
+  if (!payload || payload.symbol !== "XAUUSD-STD") throw new Error("Symbole MT5 invalide.");
+  const bid = Number(payload.bid), ask = Number(payload.ask);
+  const timestamp = Number(payload.timestamp);
+  if (!Number.isFinite(bid) || !Number.isFinite(ask) || bid <= 0 || ask < bid) {
+    throw new Error("Bid/Ask MT5 invalides.");
+  }
+  if (!Number.isFinite(timestamp) || timestamp <= 0 || timestamp > now + 5_000 || now - timestamp > 15_000) {
+    throw new Error("Tick MT5 absent, futur ou trop ancien (15 s maximum).");
+  }
+  return {
+    symbol: "XAUUSD",
+    brokerSymbol: "XAUUSD-STD",
+    bid, ask, mid: (bid + ask) / 2, spread: ask - bid,
+    timestamp: new Date(timestamp).toISOString(),
+    timestampMs: timestamp,
+    receivedAt: now,
+    source: "MT5"
+  };
+}
+
+export function validateMt5Candles(payload, now = Date.now()) {
+  if (!payload || typeof payload !== "object" || !payload.candles || typeof payload.candles !== "object") {
+    throw new Error("Historique MT5 manquant.");
+  }
+  const output = {};
+  for (const [timeframe, intervalMs] of Object.entries(TIMEFRAMES)) {
+    const rows = payload.candles[timeframe];
+    if (!Array.isArray(rows)) {
+      if (["M1", "M5", "M15", "H1", "H4", "D1"].includes(timeframe)) {
+        throw new Error("Bougies MT5 manquantes : " + timeframe);
+      }
+      continue;
+    }
+    if (rows.length < 55 || rows.length > 300) throw new Error("Nombre de bougies MT5 invalide : " + timeframe);
+    const bars = rows.map(row => {
+      const time = Number(row.time);
+      const open = Number(row.open), high = Number(row.high);
+      const low = Number(row.low), close = Number(row.close);
+      if (![time, open, high, low, close].every(Number.isFinite) ||
+          time <= 0 || time > now + 5_000 || high < Math.max(open, close, low) ||
+          low > Math.min(open, close, high)) {
+        throw new Error("Bougie MT5 invalide : " + timeframe);
+      }
+      return { time: time < 1e12 ? time * 1000 : time, open, high, low, close };
+    }).sort((a, b) => a.time - b.time);
+    for (let i = 1; i < bars.length; i++) {
+      if (bars[i].time <= bars[i - 1].time || bars[i].time - bars[i - 1].time !== intervalMs) {
+        throw new Error("Historique MT5 désordonné ou discontinu : " + timeframe);
+      }
+    }
+    output[timeframe] = bars;
+  }
+  for (const required of ["M1", "M5", "M15", "H1", "H4", "D1"]) {
+    if (!output[required]) throw new Error("Unité de temps MT5 obligatoire absente : " + required);
+  }
+  return output;
+}
+
+export async function storeMt5BridgePayload(env, payload, now = Date.now()) {
+  if (!env?.TP_STATE || typeof env.TP_STATE.put !== "function") throw new Error("Stockage KV MT5 indisponible.");
+  const quote = validateMt5Quote(payload, now);
+  const candles = validateMt5Candles(payload, now);
+  await Promise.all([
+    env.TP_STATE.put(QUOTE_KEY, JSON.stringify(quote), { expirationTtl: 120 }),
+    ...Object.entries(candles).map(([timeframe, bars]) =>
+      env.TP_STATE.put(CANDLE_PREFIX + timeframe, JSON.stringify({
+        receivedAt: now, timeframe, bars
+      }), { expirationTtl: 180 })
+    )
+  ]);
+  return { quote, timeframes: Object.keys(candles), candleCounts: Object.fromEntries(Object.entries(candles).map(([tf, bars]) => [tf, bars.length])) };
+}
+
+export async function readMt5Quote(env, now = Date.now()) {
+  if (!env?.TP_STATE || typeof env.TP_STATE.get !== "function") throw new Error("Stockage KV MT5 indisponible.");
+  const raw = await env.TP_STATE.get(QUOTE_KEY);
+  if (!raw) throw new Error("Aucune cotation MT5 reçue.");
+  const quote = JSON.parse(raw);
+  const ageMs = now - Number(quote.timestampMs);
+  if (!Number.isFinite(ageMs) || ageMs < -5_000 || ageMs > 15_000) throw new Error("Cotation MT5 périmée : aucun signal autorisé.");
+  return {
+    bid: quote.bid, ask: quote.ask, mid: quote.mid, spread: quote.ask - quote.bid,
+    reportedSpread: null, spreadSource: "MT5_ASK_MINUS_BID",
+    timestamp: quote.timestamp, quoteAgeSeconds: Math.max(0, Number((ageMs / 1000).toFixed(1))),
+    marketState: "open", source: "MT5"
+  };
+}
+
+export async function readMt5Candles(env, timeframe, limit = 200, now = Date.now()) {
+  if (!TIMEFRAMES[timeframe]) throw new Error("Unité de temps MT5 non prise en charge : " + timeframe);
+  if (!env?.TP_STATE || typeof env.TP_STATE.get !== "function") throw new Error("Stockage KV MT5 indisponible.");
+  const raw = await env.TP_STATE.get(CANDLE_PREFIX + timeframe);
+  if (!raw) throw new Error("Aucune bougie MT5 reçue pour " + timeframe + ".");
+  const saved = JSON.parse(raw);
+  const age = now - Number(saved.receivedAt);
+  if (!Number.isFinite(age) || age < -5_000 || age > MAX_BRIDGE_AGE_MS) {
+    throw new Error("Flux de bougies MT5 interrompu pour " + timeframe + ".");
+  }
+  if (!Array.isArray(saved.bars) || saved.bars.length < 55) throw new Error("Historique MT5 insuffisant pour " + timeframe + ".");
+  const bars = saved.bars.slice(-Math.min(limit, 300));
+  bars.sourceIntegrity = { source: "MT5", receivedAt: saved.receivedAt };
+  return bars;
+}
+
+export async function mt5BridgeStatus(env, now = Date.now()) {
+  try {
+    const quote = await readMt5Quote(env, now);
+    const raw = await env.TP_STATE.get(CANDLE_PREFIX + "M1");
+    const saved = raw ? JSON.parse(raw) : null;
+    const candleAgeSeconds = saved ? Math.max(0, (now - Number(saved.receivedAt)) / 1000) : null;
+    return {
+      connected: true, source: "MT5", symbol: "XAUUSD-STD",
+      bid: quote.bid, ask: quote.ask, spread: quote.spread,
+      quoteAgeSeconds: quote.quoteAgeSeconds, candleAgeSeconds,
+      receivedAt: quote.timestamp, execution: "AUCUN ORDRE REEL"
+    };
+  } catch (error) {
+    return { connected: false, source: "MT5", error: error.message, execution: "AUCUN ORDRE REEL" };
+  }
+}
