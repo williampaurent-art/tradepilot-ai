@@ -1454,7 +1454,9 @@ function analyzeSetup(m1, m5, m15, settings, liveQuote) {
 
   // A false breakout against the proposed direction is a hard veto.
   // EMA/RSI alignment must not override a structural failed-breakout diagnosis.
-  const falseBreakoutBlockReason = getFalseBreakoutEntryBlock(signal, regimeAnalysis.phase);
+  const falseBreakoutBlockReason = getFalseBreakoutEntryBlock(
+    signal, regimeAnalysis.phase, regimeAnalysis.breakoutState, regimeAnalysis.breakoutDirection
+  );
   const falseBreakoutRejected = Boolean(falseBreakoutBlockReason);
   if (falseBreakoutRejected) {
     signal = "ATTENDRE";
