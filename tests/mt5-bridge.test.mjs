@@ -63,7 +63,8 @@ test("quote-only heartbeat refreshes tick without erasing candle cache", async (
   const first = makePayload();
   await storeMt5BridgePayload(env, first, now);
   const oldCandles = map.get("mt5_bridge_candles_v1:M1");
-  const { candles: ignoredCandles, ...heartbeat } = first;\n  await storeMt5BridgePayload(env, { ...heartbeat, timestamp: now + 1000 }, now + 1000);
+  const { candles: ignoredCandles, ...heartbeat } = first;
+  await storeMt5BridgePayload(env, { ...heartbeat, timestamp: now + 1000 }, now + 1000);
   assert.equal(map.get("mt5_bridge_candles_v1:M1"), oldCandles);
   assert.equal((await readMt5Quote(env, now + 1000)).quoteAgeSeconds, 0);
 });
