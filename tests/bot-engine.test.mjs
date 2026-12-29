@@ -737,6 +737,10 @@ test("M1 reversal conflict gate ignores a single weak opposing cue", () => {
   assert.equal(getReversalConflictBlock("ACHAT", { bearishScore: 18, sweptHigh: true }, "HAUSSIER"), null);
 });
 
+test("M1 reversal conflict gate blocks a multi-cue bearish cluster before EMA trend turns", () => {
+  assert.match(getReversalConflictBlock("ACHAT", { bearishScore: 26 }, "HAUSSIER"), /baissier/);
+});
+
 test("M1 reversal conflict gate blocks a strong bearish cluster against BUY", () => {
   const reason = getReversalConflictBlock("ACHAT", {
     bearishScore: 31,
@@ -757,6 +761,6 @@ test("M1 reversal conflict gate blocks a strong bullish cluster against SELL", (
 
 test("M1 reversal conflict gate never reverses direction and ignores WAIT", () => {
   assert.equal(getReversalConflictBlock("ATTENDRE", { bearishScore: 50 }, "BAISSIER"), null);
-  assert.equal(getReversalConflictBlock("ACHAT", { bearishScore: 26 }, "HAUSSIER"), null);
-  assert.equal(getReversalConflictBlock("VENTE", { bullishScore: 26 }, "BAISSIER"), null);
+  assert.match(getReversalConflictBlock("ACHAT", { bearishScore: 26 }, "HAUSSIER"), /baissier/);
+  assert.match(getReversalConflictBlock("VENTE", { bullishScore: 26 }, "BAISSIER"), /haussier/);
 });

@@ -1,6 +1,7 @@
 /**
- * Prevents a directional entry when a strong, independent M1 reversal cluster
- * directly conflicts with it. A single weak reversal cue is not enough.
+ * Prevents a directional entry when M1 reversal evidence conflicts with it.
+ * A strong multi-cue reversal is sufficient on its own; a single sweep cue
+ * becomes a veto only when M1 trend has also turned against the proposed side.
  * This gate only changes the proposed side to WAIT; it never flips direction.
  */
 export function getReversalConflictBlock(signal, reversal = {}, m1Trend = null) {
@@ -14,9 +15,10 @@ export function getReversalConflictBlock(signal, reversal = {}, m1Trend = null) 
     ? reversal.sweptHigh === true && reversal.bearishEngulfing === true
     : reversal.sweptLow === true && reversal.bullishEngulfing === true;
 
-  // Require either a strong reversal score plus opposite M1 trend, or two
-  // independent structural/candle cues. A lone sweep/engulfing/RSI cue waits.
-  if (!((opposingScore >= 26 && opposingTrend) || sweptAndEngulfed)) return null;
+  // Do not require EMA/trend confirmation after a multi-cue reversal cluster:
+  // that would make the early-reversal detector wait until the move is late.
+  // A lone 18-point cue still needs the M1 trend to agree before vetoing.
+  if (!(opposingScore >= 26 || (opposingScore >= 18 && opposingTrend) || sweptAndEngulfed)) return null;
 
   return signal === "ACHAT"
     ? "Conflit de retournement M1 baissier : achat suspendu (confluence de signaux opposés)."
