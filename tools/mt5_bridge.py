@@ -58,6 +58,8 @@ def main():
     print("TradePilot MT5 Bridge démarré — LECTURE SEULE.")
     print("Symbole:", SYMBOL)
     last_candle_push = 0.0
+    last_source_tick_ms = None
+    last_source_tick_change = time.monotonic()
     try:
         while True:
             tick = mt5.symbol_info_tick(SYMBOL)
@@ -70,11 +72,25 @@ def main():
                 time.sleep(2)
                 continue
 
+            monotonic_now = time.monotonic()
+            if int(tick.time_msc) != last_source_tick_ms:
+                last_source_tick_ms = int(tick.time_msc)
+                last_source_tick_change = monotonic_now
+            source_age = monotonic_now - last_source_tick_change
+            if source_age > 15:
+                print("Tick broker figé depuis", round(source_age, 1), "s — transmission bloquée.")
+                time.sleep(2)
+                continue
+
+            received_at_ms = int(time.time() * 1000)
+            broker_offset_ms = int(tick.time_msc) - received_at_ms
             payload = {
                 "symbol": SYMBOL,
                 "bid": float(tick.bid),
                 "ask": float(tick.ask),
-                "timestamp": int(tick.time_msc),
+                "timestamp": int(time.time() * 1000),
+            "sourceTimestamp": int(tick.time_msc),
+            "sourceOffsetMs": int(tick.time_msc) - int(time.time() * 1000),
             }
             now = time.monotonic()
             if now - last_candle_push >= 10:
@@ -89,7 +105,7 @@ def main():
                     rows = []
                     for row in rates:
                         rows.append({
-                            "time": int(row["time"]),
+                            "time": int(row["time"] * 1000 - broker_offset_ms),
                             "open": float(row["open"]),
                             "high": float(row["high"]),
                             "low": float(row["low"]),
@@ -105,12 +121,14 @@ def main():
             try:
                 status, response = publish(payload)
                 print(
-                    datetime.now().strftime("%H:%M:%S"),
+                    datetime.now(timezone.utc).strftime("%H:%M:%S UTC"),
                     "HTTP", status,
                     "Bid", tick.bid, "Ask", tick.ask,
                     "Spread", round(tick.ask - tick.bid, 3),
-                    "— données transmises"
+                    "Décalage broker", round(broker_offset_ms / 3600000, 2), "h — données transmises"
                 )
+            except urllib.error.HTTPError as exc:
+                print("ERREUR CLOUDFLARE:", exc.code, exc.read().decode("utf-8", errors="replace"))
             except (urllib.error.URLError, TimeoutError, OSError) as exc:
                 print("Transmission impossible:", exc)
             time.sleep(2)
