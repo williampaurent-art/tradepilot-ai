@@ -53,8 +53,8 @@ export function validateMt5Candles(payload, now = Date.now()) {
       return { time: time < 1e12 ? time * 1000 : time, open, high, low, close };
     }).sort((a, b) => a.time - b.time);
     for (let i = 1; i < bars.length; i++) {
-      if (bars[i].time <= bars[i - 1].time || bars[i].time - bars[i - 1].time !== intervalMs) {
-        throw new Error("Historique MT5 désordonné ou discontinu : " + timeframe);
+      if (bars[i].time <= bars[i - 1].time) {
+        throw new Error("Historique MT5 désordonné ou dupliqué : " + timeframe);
       }
     }
     output[timeframe] = bars;
@@ -68,7 +68,8 @@ export function validateMt5Candles(payload, now = Date.now()) {
 export async function storeMt5BridgePayload(env, payload, now = Date.now()) {
   if (!env?.TP_STATE || typeof env.TP_STATE.put !== "function") throw new Error("Stockage KV MT5 indisponible.");
   const quote = validateMt5Quote(payload, now);
-  const candles = validateMt5Candles(payload, now);
+  const hasCandles = payload.candles && typeof payload.candles === "object";
+  const candles = hasCandles ? validateMt5Candles(payload, now) : {};
   await Promise.all([
     env.TP_STATE.put(QUOTE_KEY, JSON.stringify(quote), { expirationTtl: 120 }),
     ...Object.entries(candles).map(([timeframe, bars]) =>
