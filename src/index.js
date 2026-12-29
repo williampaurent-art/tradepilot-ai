@@ -7448,106 +7448,6 @@ async function enforcePublicRateLimit(request, env, route, tier = "standard") {
 }
 
 // --------------------------------------------------
-// PUBLIC INDICATOR LIBRARY — Telegram public preview
-// --------------------------------------------------
-async function handlePublicIndicatorLibrary(request) {
-  const channelUrl = "https://t.me/s/indicatorsmt5mt4";
-  const url = new URL(request.url);
-  const before = url.searchParams.get("before") || "";
-  if (before && !/^\d{1,20}$/.test(before)) {
-    return json({ ok: false, error: "Curseur de pagination invalide." }, 400);
-  }
-  const feedUrl = new URL(channelUrl);
-  if (before) feedUrl.searchParams.set("before", before);
-  const response = await fetch(feedUrl.toString(), {
-    headers: { "accept": "text/html", "user-agent": "TradePilotAI/1.0 (+public channel index)" },
-    signal: AbortSignal.timeout(10000)
-  });
-  if (!response.ok) {
-    return json({ ok: false, error: "Le flux public Telegram est indisponible.", upstreamStatus: response.status }, 502);
-  }
-  const html = await response.text();
-  if (!html.includes("tgme_widget_message")) {
-    return json({ ok: false, error: "Le format du flux Telegram a changé. Indexation suspendue." }, 502);
-  }
-  const clean = value => String(value || "")
-    .replace(/<script[\s\S]*?<\/script>/gi, " ")
-    .replace(/<style[\s\S]*?<\/style>/gi, " ")
-    .replace(/<[^>]+>/g, " ")
-    .replace(/&nbsp;/gi, " ")
-    .replace(/&amp;/gi, "&")
-    .replace(/&quot;/gi, '"')
-    .replace(/&#39;|&apos;/gi, "'")
-    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
-    .replace(/\s+/g, " ").trim();
-  const blocks = [...html.matchAll(/<div\b[^>]*class=["'][^"']*tgme_widget_message_wrap[^"']*["'][^>]*>[\s\S]*?(?=<div\b[^>]*class=["'][^"']*tgme_widget_message_wrap|$)/gi)];
-  const items = [];
-  const postIds = [];
-  for (const entry of blocks) {
-    const block = entry[0];
-    const postId = (block.match(/data-post=["']indicatorsmt5mt4\/(\d+)["']/i) || [])[1] || "";
-    if (postId) postIds.push(Number(postId));
-    const docs = [...block.matchAll(/<a\b[^>]*class=["'][^"']*tgme_widget_message_document_wrap[^"']*["'][^>]*>[\s\S]*?<\/a>/gi)];
-    for (const doc of docs) {
-      const docHtml = doc[0];
-      const titleHtml = (docHtml.match(/class=["'][^"']*tgme_widget_message_document_title[^"']*["'][^>]*>([\s\S]*?)<\//i) || [])[1] || "";
-      const name = clean(titleHtml);
-      if (!name || !/\.(zip|rar|7z|ex4|ex5|mq4|mq5|set|pdf)$/i.test(name)) continue;
-      const textHtml = (block.match(/class=["'][^"']*tgme_widget_message_text[^"']*["'][^>]*>([\s\S]*?)<\/div>/i) || [])[1] || "";
-      const description = clean(textHtml).slice(0, 240);
-      const time = (block.match(/<time\b[^>]*datetime=["']([^"']+)["']/i) || [])[1] || "";
-      const key = postId + ":" + name.toLowerCase();
-      if (items.some(item => item.key === key)) continue;
-      const searchable = (name + " " + description).toLowerCase();
-      let category = "indicator";
-      if (/\.(set)$/i.test(name) || /\b(preset|set file|setfile|param(eters)?|configuration)\b/i.test(searchable)) {
-        category = "preset";
-      } else if (/\b(expert advisor|\bea\b|robot|trading bot|auto.?trader|automated)\b/i.test(searchable)) {
-        category = "expert-advisor";
-      } else if (/\b(strategy|strategies|system|méthode|method|setup|template)\b/i.test(searchable)) {
-        category = "strategy";
-      } else if (/\.pdf$/i.test(name) || /\b(manual|guide|documentation|tutorial|install|utility|tool|script)\b/i.test(searchable)) {
-        category = "tool-doc";
-      }
-      const categoryLabels = {
-        indicator: "Indicateur",
-        "expert-advisor": "Expert Advisor",
-        strategy: "Stratégie",
-        preset: "Preset",
-        "tool-doc": "Outil / Documentation"
-      };
-      items.push({
-        key,
-        name,
-        platform: /mt5/i.test(name) ? "MT5" : /mt4/i.test(name) ? "MT4" : "Autre",
-        category,
-        categoryLabel: categoryLabels[category],
-        description,
-        date: time,
-        url: postId ? "https://t.me/indicatorsmt5mt4/" + postId : channelUrl,
-        source: "telegram-public"
-      });
-    }
-  }
-  const nextBefore = postIds.length ? String(Math.min(...postIds)) : null;
-  return new Response(JSON.stringify({
-    ok: true,
-    channel: "@indicatorsmt5mt4",
-    count: items.length,
-    items,
-    nextBefore,
-    hasMore: Boolean(nextBefore),
-    generatedAt: new Date().toISOString(),
-    note: "Index des fichiers visibles dans l’aperçu public. Les fichiers restent hébergés par Telegram."
-  }), {
-    headers: {
-      "content-type": "application/json; charset=utf-8",
-      "cache-control": "public, max-age=120"
-    }
-  });
-}
-
-// --------------------------------------------------
 // CLOUDFLARE WORKER
 // --------------------------------------------------
 
@@ -7560,7 +7460,7 @@ async function handleWorkerRequest(request, env) {
       "/analyze", "/scalp", "/api/market-reference"
     ]);
     const publicApiRoutes = new Set([
-      "/api/public-config", "/api/library", "/signal-history", "/x10",
+      "/api/public-config", "/signal-history", "/x10",
       "/dashboard-data", "/api/oracle/market", "/edge-stats", "/sniper-stats", "/api/market-vision/performance", "/api/regime-transition/performance", "/api/oracle/latest", "/api/predator-trades"
     ]);
     if (request.method === "GET" && upstreamRoutes.has(path)) {
@@ -7620,10 +7520,6 @@ async function handleWorkerRequest(request, env) {
 
       if (path === "/api/bot-market" && request.method === "GET") {
         return await handleBotMarket(request, env);
-      }
-
-      if (path === "/api/library" && request.method === "GET") {
-        return await handlePublicIndicatorLibrary(request);
       }
 
       if (path === "/api/public-config" && request.method === "GET") {
