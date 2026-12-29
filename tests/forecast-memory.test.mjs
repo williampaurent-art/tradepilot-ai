@@ -92,6 +92,9 @@ test("evaluates matured forecasts at 15m, 60m and 4h and scores every scenario",
     timeframe:"H1",ok:true,analysis:{dataQuality:{ok:true},candles:h1Bars}
   }]);
   assert.equal(result.evaluated,4);
+  const pendingQuery=DB.calls.find(x=>x.sql.includes("LEFT JOIN market_vision_forecast_expirations"));
+  assert.match(pendingQuery.sql,/f\.anchor_time_ms >= \?/);
+  assert.equal(pendingQuery.args[1],pendingQuery.args[0]-26*60*60*1000);
   const inserts=DB.calls.filter(x=>x.sql.includes("INSERT OR IGNORE INTO market_vision_horizon_outcomes"));
   assert.equal(inserts.length,4);
   assert.ok(inserts.some(x=>x.args[2]===1440));
@@ -157,6 +160,17 @@ test("bootstraps the forecast-expiration D1 table before pending outcome queries
   assert.ok(createIndex>=0,"expiration table must be created idempotently");
   assert.ok(DB.calls.some(x=>x.sql.includes("CREATE INDEX IF NOT EXISTS idx_market_vision_forecast_expirations_lookup")));
   assert.ok(pendingQuery>createIndex,"schema must exist before pending forecast query");
+});
+
+
+test("does not repeat D1 pending scans for the same closed M5 candle",async()=>{
+  const DB=fakeDb();
+  const first=await updateForecastMemory({DB},vision,results(),"XAUUSD");
+  const second=await updateForecastMemory({DB},vision,results(),"XAUUSD");
+  assert.equal(first.available,true);
+  assert.equal(second.available,true);
+  assert.equal(second.evaluationSkipped,"SAME_CLOSED_M5");
+  assert.equal(DB.calls.filter(x=>x.sql.includes("LEFT JOIN market_vision_forecast_expirations")).length,1);
 });
 
 test("missing D1 binding fails closed without throwing",async()=>{

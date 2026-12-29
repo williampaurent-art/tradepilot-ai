@@ -9,6 +9,9 @@ const TF_MS = 5 * 60 * 1000;
 const H1_MS = 60 * 60 * 1000;
 const MIN_PROVISIONAL_SAMPLE = 30;
 const MIN_VALIDATED_SAMPLE = 100;
+const MAX_PENDING_LOOKBACK_MS = 26 * 60 * 60 * 1000;
+const ensuredExpirationSchemas = new WeakSet();
+const lastEvaluatedM5ByDb = new WeakMap();
 
 const FORECAST_EXPIRATIONS_TABLE_SQL = `
   CREATE TABLE IF NOT EXISTS market_vision_forecast_expirations (
@@ -21,13 +24,15 @@ const FORECAST_EXPIRATIONS_TABLE_SQL = `
   )
 `;
 async function ensureForecastExpirationSchema(db) {
+  if (ensuredExpirationSchemas.has(db)) return;
   // Idempotent runtime bootstrap protects deployments where the D1 migration
-  // has not yet been applied. Existing rows and forecast history are untouched.
+  // has not yet been applied. Run it once per D1 binding instance, not on every analysis.
   await db.prepare(FORECAST_EXPIRATIONS_TABLE_SQL).bind().run();
   await db.prepare(`
     CREATE INDEX IF NOT EXISTS idx_market_vision_forecast_expirations_lookup
     ON market_vision_forecast_expirations(forecast_id, horizon_minutes)
   `).bind().run();
+  ensuredExpirationSchemas.add(db);
 }
 function reliabilityLevel(sample) {
   if (sample >= MIN_VALIDATED_SAMPLE) return "VALIDATION_STATISTIQUE";
@@ -186,10 +191,13 @@ async function evaluateMaturedForecasts(db, results, instrument="XAUUSD") {
       ON o.forecast_id=f.forecast_id AND o.horizon_minutes=h.horizon_minutes
     LEFT JOIN market_vision_forecast_expirations e
       ON e.forecast_id=f.forecast_id AND e.horizon_minutes=h.horizon_minutes
-    WHERE o.id IS NULL AND e.id IS NULL AND f.anchor_time_ms < ? AND f.instrument=?
+    WHERE o.id IS NULL AND e.id IS NULL
+      AND f.anchor_time_ms < ?
+      AND f.anchor_time_ms >= ?
+      AND f.instrument=?
     ORDER BY f.anchor_time_ms ASC
     LIMIT 500
-  `).bind(m5.closeTime, instrument).all();
+  `).bind(m5.closeTime, m5.closeTime - MAX_PENDING_LOOKBACK_MS, instrument).all();
   let evaluated=0, expired=0;
   for (const row of pending.results || []) {
     const horizonMinutes = Number(row.horizon_minutes);
@@ -284,9 +292,22 @@ export async function updateForecastMemory(env, vision, results, instrument="XAU
   if (!env?.DB) return { available:false, reason:"D1_BINDING_UNAVAILABLE", recorded:false, evaluated:0 };
   try {
     await ensureForecastExpirationSchema(env.DB);
-    const evaluated=await evaluateMaturedForecasts(env.DB,results,instrument);
+    const m5 = getClosedM5(results);
+    let lastByInstrument = lastEvaluatedM5ByDb.get(env.DB);
+    if (!lastByInstrument) {
+      lastByInstrument = new Map();
+      lastEvaluatedM5ByDb.set(env.DB, lastByInstrument);
+    }
+    // Outcome evaluation depends on closed candles, not on every HTTP refresh.
+    // Re-running it against the same M5 close only repeats the same D1 scan.
+    const alreadyEvaluated = lastByInstrument.get(instrument) === m5?.closeTime;
+    const evaluated = alreadyEvaluated
+      ? { evaluated:0, expired:0, checked:0, skipped:"SAME_CLOSED_M5" }
+      : await evaluateMaturedForecasts(env.DB,results,instrument);
     const recorded=await recordForecast(env.DB,vision,results,instrument,m5Forecast);
-    return { available:true, ...recorded, evaluated:evaluated.evaluated, expired:evaluated.expired || 0 };
+    if (m5 && !alreadyEvaluated) lastByInstrument.set(instrument, m5.closeTime);
+    return { available:true, ...recorded, evaluated:evaluated.evaluated, expired:evaluated.expired || 0,
+      evaluationSkipped:evaluated.skipped || null, pendingChecked:evaluated.checked || 0 };
   } catch (error) {
     return { available:false, reason:"FORECAST_MEMORY_STORAGE_ERROR",
       detail:String(error?.message || error), recorded:false, evaluated:0 };
