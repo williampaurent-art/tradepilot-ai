@@ -7038,7 +7038,7 @@ async function handleGold(request, env) {
     }, 400);
   }
 
-  const bars = await fetchCandles(timeframe, 200);
+  const bars = await fetchCandles(timeframe, 200, env);
   const quality = inspectDataQuality(bars, timeframe);
 
   return json({
