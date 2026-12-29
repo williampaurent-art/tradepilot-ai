@@ -42,7 +42,8 @@ export function validateMt5Candles(payload, now = Date.now()) {
     }
     if (rows.length < 55 || rows.length > 300) throw new Error("Nombre de bougies MT5 invalide : " + timeframe);
     const bars = rows.map(row => {
-      const time = Number(row.time);
+      const rawTime = Number(row.time);
+      const time = rawTime < 1e12 ? rawTime * 1000 : rawTime;
       const open = Number(row.open), high = Number(row.high);
       const low = Number(row.low), close = Number(row.close);
       if (![time, open, high, low, close].every(Number.isFinite) ||
@@ -50,7 +51,7 @@ export function validateMt5Candles(payload, now = Date.now()) {
           low > Math.min(open, close, high)) {
         throw new Error("Bougie MT5 invalide : " + timeframe);
       }
-      return { time: time < 1e12 ? time * 1000 : time, open, high, low, close };
+      return { time, open, high, low, close };
     }).sort((a, b) => a.time - b.time);
     for (let i = 1; i < bars.length; i++) {
       if (bars[i].time <= bars[i - 1].time) {
@@ -89,7 +90,7 @@ export async function readMt5Quote(env, now = Date.now()) {
   const ageMs = now - Number(quote.timestampMs);
   if (!Number.isFinite(ageMs) || ageMs < -5_000 || ageMs > 15_000) throw new Error("Cotation MT5 périmée : aucun signal autorisé.");
   return {
-    bid: quote.bid, ask: quote.ask, mid: quote.mid, spread: quote.ask - quote.bid,
+    bid: quote.bid, ask: quote.ask, mid: quote.mid, spread: Number((quote.ask - quote.bid).toFixed(2)),
     reportedSpread: null, spreadSource: "MT5_ASK_MINUS_BID",
     timestamp: quote.timestamp, quoteAgeSeconds: Math.max(0, Number((ageMs / 1000).toFixed(1))),
     marketState: "open", source: "MT5"
@@ -118,11 +119,14 @@ export async function mt5BridgeStatus(env, now = Date.now()) {
     const raw = await env.TP_STATE.get(CANDLE_PREFIX + "M1");
     const saved = raw ? JSON.parse(raw) : null;
     const candleAgeSeconds = saved ? Math.max(0, (now - Number(saved.receivedAt)) / 1000) : null;
+    const connected = Number.isFinite(candleAgeSeconds) && candleAgeSeconds <= MAX_BRIDGE_AGE_MS / 1000;
     return {
-      connected: true, source: "MT5", symbol: "XAUUSD-STD",
+      connected, source: "MT5", symbol: "XAUUSD-STD",
       bid: quote.bid, ask: quote.ask, spread: quote.spread,
       quoteAgeSeconds: quote.quoteAgeSeconds, candleAgeSeconds,
-      receivedAt: quote.timestamp, execution: "AUCUN ORDRE REEL"
+      receivedAt: quote.timestamp,
+      error: connected ? null : "Flux de bougies MT5 interrompu.",
+      execution: "AUCUN ORDRE REEL"
     };
   } catch (error) {
     return { connected: false, source: "MT5", error: error.message, execution: "AUCUN ORDRE REEL" };
