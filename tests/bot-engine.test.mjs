@@ -22,6 +22,7 @@ import { updateRegimeTransitionMemory, readRegimeTransitionPerformance } from ".
 import { buildOracleForecastAlert, shouldSendOracleForecastAlert } from "../src/oracle-forecast-telegram-alerts.js";
 import { updateIndependentShadowStrategies } from "../src/independent-shadow-strategies.js";
 import { getFalseBreakoutEntryBlock } from "../src/market-phase-entry-gate.js";
+import { getReversalConflictBlock } from "../src/reversal-conflict-gate.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
@@ -47,6 +48,7 @@ const factorySource = workerSource
   .replace('import { writeKVCoalesced } from "./kv-write-coalescer.js";', "")
   .replace('import { CRYPTO_INTERVALS } from "./crypto-intervals.js";', "")
   .replace('import { getFalseBreakoutEntryBlock } from "./market-phase-entry-gate.js";', "")
+  .replace('import { getReversalConflictBlock } from "./reversal-conflict-gate.js";', "")
   .replace('import { advancePredatorShadowJournal, convertMidCandlesToSyntheticBid } from "./tradepilot-predator-shadow-journal.js";', "")
   .replace('import { getGoldNewsIntelligence, getFallbackGoldCalendar } from "./gold-intelligence.js";', "")
   .replace('import { fetchXausMarketReference } from "./xaus-market-data.js";', "")
@@ -57,7 +59,7 @@ const factorySource = workerSource
   .replace('import { buildOracleForecastAlert, shouldSendOracleForecastAlert, buildOracleForecastTelegramMessage } from "./oracle-forecast-telegram-alerts.js";', "")
   .replace('import { writeKVCoalesced } from "./kv-write-coalescer.js";', "")
   .replace("export default {", "const __worker = {");
-const engine = new Function("writeKVCoalesced", "updateIndependentShadowStrategies", "createMovementStudy", "updateMovementStudies", "summarizeMovementStudies", "buildSniperLearningInsights", "filterSniperSamplesByInstrument", "normalizeInstrumentCode", "selectInstrumentShadowState", "buildQuantumResearchLedger", "buildIndependentShadowJournalLedger", "evaluateDualScenarios", "resolveEdgeCandleTouch", "calculateEdgeR", "edgeScoreBucket", "buildEdgePerformanceGroup", "buildEdgeInstrumentBreakdown", "runMultiAgentAnalysis", "evaluateEconomicCalendarGate", "forecastNextM5", "buildDailyMarketVision", "updateForecastMemory", "readForecastPerformance", "readForecastLearningProfile", "buildOracleForecast", "recordOracleSnapshot", "readLatestOracleForecast", "buildLiquidityMap", "buildOracleFutureRadar", "buildOracleIntelligence", "buildQuantumScalpingSignal", "getGoldNewsIntelligence", "getFallbackGoldCalendar", "fetchXausMarketReference", "inspectMarketDataQuality", "inspectSourceCandleSequence", "updateRegimeTransitionMemory", "readRegimeTransitionPerformance", "getFalseBreakoutEntryBlock", factorySource + "; return { evaluateConfiguredBot, validateBotConfig, x10StopPrice, isX10StopTriggered };")(writeKVCoalesced, updateIndependentShadowStrategies, createMovementStudy, updateMovementStudies, summarizeMovementStudies, buildSniperLearningInsights, filterSniperSamplesByInstrument, normalizeInstrumentCode, selectInstrumentShadowState, buildQuantumResearchLedger, buildIndependentShadowJournalLedger, evaluateDualScenarios, resolveEdgeCandleTouch, calculateEdgeR, edgeScoreBucket, buildEdgePerformanceGroup, buildEdgeInstrumentBreakdown, runMultiAgentAnalysis, evaluateEconomicCalendarGate, forecastNextM5, buildDailyMarketVision, updateForecastMemory, readForecastPerformance, readForecastLearningProfile, buildOracleForecast, recordOracleSnapshot, readLatestOracleForecast, buildLiquidityMap, buildOracleFutureRadar, buildOracleIntelligence, buildQuantumScalpingSignal, getGoldNewsIntelligence, getFallbackGoldCalendar, fetchXausMarketReference, inspectMarketDataQuality, inspectSourceCandleSequence, updateRegimeTransitionMemory, readRegimeTransitionPerformance, getFalseBreakoutEntryBlock);
+const engine = new Function("writeKVCoalesced", "updateIndependentShadowStrategies", "createMovementStudy", "updateMovementStudies", "summarizeMovementStudies", "buildSniperLearningInsights", "filterSniperSamplesByInstrument", "normalizeInstrumentCode", "selectInstrumentShadowState", "buildQuantumResearchLedger", "buildIndependentShadowJournalLedger", "evaluateDualScenarios", "resolveEdgeCandleTouch", "calculateEdgeR", "edgeScoreBucket", "buildEdgePerformanceGroup", "buildEdgeInstrumentBreakdown", "runMultiAgentAnalysis", "evaluateEconomicCalendarGate", "forecastNextM5", "buildDailyMarketVision", "updateForecastMemory", "readForecastPerformance", "readForecastLearningProfile", "buildOracleForecast", "recordOracleSnapshot", "readLatestOracleForecast", "buildLiquidityMap", "buildOracleFutureRadar", "buildOracleIntelligence", "buildQuantumScalpingSignal", "getGoldNewsIntelligence", "getFallbackGoldCalendar", "fetchXausMarketReference", "inspectMarketDataQuality", "inspectSourceCandleSequence", "updateRegimeTransitionMemory", "readRegimeTransitionPerformance", "getFalseBreakoutEntryBlock", "getReversalConflictBlock", factorySource + "; return { evaluateConfiguredBot, validateBotConfig, x10StopPrice, isX10StopTriggered };")(writeKVCoalesced, updateIndependentShadowStrategies, createMovementStudy, updateMovementStudies, summarizeMovementStudies, buildSniperLearningInsights, filterSniperSamplesByInstrument, normalizeInstrumentCode, selectInstrumentShadowState, buildQuantumResearchLedger, buildIndependentShadowJournalLedger, evaluateDualScenarios, resolveEdgeCandleTouch, calculateEdgeR, edgeScoreBucket, buildEdgePerformanceGroup, buildEdgeInstrumentBreakdown, runMultiAgentAnalysis, evaluateEconomicCalendarGate, forecastNextM5, buildDailyMarketVision, updateForecastMemory, readForecastPerformance, readForecastLearningProfile, buildOracleForecast, recordOracleSnapshot, readLatestOracleForecast, buildLiquidityMap, buildOracleFutureRadar, buildOracleIntelligence, buildQuantumScalpingSignal, getGoldNewsIntelligence, getFallbackGoldCalendar, fetchXausMarketReference, inspectMarketDataQuality, inspectSourceCandleSequence, updateRegimeTransitionMemory, readRegimeTransitionPerformance, getFalseBreakoutEntryBlock, getReversalConflictBlock);
 
 function config(overrides = {}) {
   return engine.validateBotConfig({
@@ -728,4 +730,33 @@ test("X10 virtual stop rejects invalid side or prices", () => {
   assert.equal(engine.x10StopPrice({ direction: "FLAT", entryPrice: 100 }), null);
   assert.equal(engine.isX10StopTriggered({ direction: "FLAT", entryPrice: 100 }, 200), false);
   assert.equal(engine.isX10StopTriggered({ direction: "BUY", entryPrice: 100 }, NaN), false);
+});
+
+
+test("M1 reversal conflict gate ignores a single weak opposing cue", () => {
+  assert.equal(getReversalConflictBlock("ACHAT", { bearishScore: 18, sweptHigh: true }, "HAUSSIER"), null);
+});
+
+test("M1 reversal conflict gate blocks a strong bearish cluster against BUY", () => {
+  const reason = getReversalConflictBlock("ACHAT", {
+    bearishScore: 31,
+    sweptHigh: true,
+    bearishEngulfing: true
+  }, "BAISSIER");
+  assert.match(reason, /baissier/);
+});
+
+test("M1 reversal conflict gate blocks a strong bullish cluster against SELL", () => {
+  const reason = getReversalConflictBlock("VENTE", {
+    bullishScore: 31,
+    sweptLow: true,
+    bullishEngulfing: true
+  }, "HAUSSIER");
+  assert.match(reason, /haussier/);
+});
+
+test("M1 reversal conflict gate never reverses direction and ignores WAIT", () => {
+  assert.equal(getReversalConflictBlock("ATTENDRE", { bearishScore: 50 }, "BAISSIER"), null);
+  assert.equal(getReversalConflictBlock("ACHAT", { bearishScore: 26 }, "HAUSSIER"), null);
+  assert.equal(getReversalConflictBlock("VENTE", { bullishScore: 26 }, "BAISSIER"), null);
 });
