@@ -397,8 +397,15 @@ export function runPredatorMtfFilteredWalkForward(bars=[],options={}) {
     strategies[name]={development:summarizeTrades(development),holdout:summarizeTrades(holdout),
       evidence:holdout.length>=30?"MINIMUM_SAMPLE_REACHED":"INSUFFICIENT_HOLDOUT_SAMPLE"};
   }
+  const hourlyBreakdown={};
+  for(const [name,trades] of Object.entries(all)){
+    hourlyBreakdown[name]=Array.from({length:24},(_,hour)=>{
+      const sample=trades.filter(t=>new Date(t.signalTime*1000).getUTCHours()===hour);
+      return {utcHour:hour,...summarizeTrades(sample)};
+    }).filter(x=>x.trades>0);
+  }
   return {ok:true,status:"RESEARCH_ONLY_MTF_FILTER_EXPERIMENT",instrument:options.instrument||"XAUUSD",
-    bars:bars.length,developmentBoundary:splitTime,strategies,diagnostics,
+    bars:bars.length,developmentBoundary:splitTime,strategies,diagnostics,hourlyBreakdown,
     filters:{m15:"EMA9/21/50 regime alignment on last fully closed M15 candle",
       m5:"EMA9/21 alignment plus close beyond prior fully closed M5 candle high/low",
       m1:"existing closed-candle candidate trigger",
@@ -457,7 +464,7 @@ export function runPredatorRollingDevelopmentFolds(bars=[],options={}) {
     folds.push({fold:k+1,windowStart:window[0].time,windowEnd:window.at(-1).time,
       warmupBars:localSplit,evaluationStart:testStart,evaluationEndExclusive:testEnd,
       evaluationBars:window.length-localSplit,strategies,
-      mtfDiagnostics:mtf.diagnostics});
+      mtfDiagnostics:mtf.diagnostics,mtfHourlyBreakdown:mtf.hourlyBreakdown});
   }
   return {ok:true,status:"DEVELOPMENT_ONLY_ROLLING_FOLDS",instrument:options.instrument||"XAUUSD",
     totalBars:bars.length,globalDevelopmentEnd:dev.at(-1).time,
