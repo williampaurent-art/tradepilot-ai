@@ -103,6 +103,27 @@ for(const rewardRisk of [0.75,1.0,1.25,1.5,2.0]){
     diagnostics:f.mtfDiagnostics
   }))));
 }
+console.log("Running joint stop-distance / reward-risk grid on development-only rolling folds...");
+const stopRewardGrid=[];
+for(const stopAtr of [0.6,0.8,1.0,1.2,1.5]){
+  for(const rewardRisk of [0.75,1.0,1.25,1.5,2.0]){
+    const started=Date.now();
+    const result=runPredatorRollingDevelopmentFolds(bars,{
+      foldCount:5,minScore:65,stopAtr,rewardRisk,maxHoldBars:60,
+      slippagePerSide:0.05,commissionPerSide:0,
+      maxSpread:0.8,maxSpreadAtrRatio:0.25,minAtr:0.05,maxAtr:8,
+      instrument:"XAUUSD"
+    });
+    if(!result.ok)throw new Error("STOP_RR_GRID "+stopAtr+"_"+rewardRisk+" failed: "+result.status);
+    stopRewardGrid.push({scenario:"STOP_ATR_"+stopAtr+"_RR_"+rewardRisk,
+      options:{stopAtr,rewardRisk},result,
+      elapsedSeconds:Math.round((Date.now()-started)/1000)});
+    console.log("STOP/RR GRID",stopAtr,rewardRisk,JSON.stringify(result.folds.map(f=>({
+      fold:f.fold,trend:f.strategies.TREND_PULLBACK.mtf,
+      breakout:f.strategies.BREAKOUT.mtf
+    }))));
+  }
+}
 const manifest={
   schema:"TRADEPILOT_PREDATOR_HISTORICAL_BACKTEST_V1",
   source:"Dukascopy Bid/Ask M1 archive; not broker-specific execution data",
@@ -112,7 +133,8 @@ const manifest={
   mtfExperiment:mtfReport, 
   rollingDevelopment:rollingReport,
   spreadSensitivity,
-  rewardRiskSensitivity
+  rewardRiskSensitivity,
+  stopRewardGrid
 };
 fs.writeFileSync(output,JSON.stringify(manifest,null,2));
 console.log("REPORT_WRITTEN",output);
