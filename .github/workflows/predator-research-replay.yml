@@ -8,6 +8,14 @@ on:
       - ".github/workflows/predator-research-replay.yml"
       - "src/predator-multistrategy-lab.js"
       - "research/run-predator-history.mjs"
+  pull_request:
+    branches:
+      - main
+    types: [opened, synchronize, reopened]
+    paths:
+      - ".github/workflows/predator-research-replay.yml"
+      - "src/predator-multistrategy-lab.js"
+      - "research/run-predator-history.mjs"
   workflow_dispatch:
 
 permissions:
