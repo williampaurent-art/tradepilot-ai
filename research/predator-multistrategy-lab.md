@@ -24,7 +24,7 @@ The `normalizeDukascopyRows` adapter converts historical rows `{ts,o,h,l,c,ao,ah
 - Only one candidate is counted per candle to reduce correlated duplicate entries.
 - Only one simulated position may be active at a time within each continuous market segment; eligible signals during an active position are suppressed.
 - Market closures split the history into separate continuous segments. No candles are synthesized, and indicators/trades never cross a timestamp gap. Segments shorter than 80 bars are excluded from the walk-forward run.
-- The report uses a chronological 60/40 development/holdout split.
+- The report uses a chronological 60/40 development/holdout split. Trades opened in development but not closed before the boundary are excluded from development metrics and counted separately, preventing holdout prices from leaking into development outcomes.
 
 ## Costs and limitations
 Default research assumptions: spread fallback 0.20 price units, 0.05 slippage per side, zero commission unless configured. These are placeholders, not broker-validated values. Prefer full broker Bid/Ask OHLC, actual commission converted to price units, and measured slippage. Dukascopy history is not the user's broker feed. OHLC cannot model tick ordering inside a bar, queue position, latency, or liquidity.
