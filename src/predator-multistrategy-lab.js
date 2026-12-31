@@ -121,8 +121,16 @@ export function normalizeDukascopyRows(rows=[]) {
     askOpen:Number(r.ao),askHigh:Number(r.ah),askLow:Number(r.al),askClose:Number(r.ac),
     volume:Number(r.v)
   }));
-  const invalid=validBars(bars);
-  return invalid?{ok:false,status:invalid,bars:[]}:{ok:true,status:"NORMALIZED_BID_ASK_OHLC",bars};
+  for(let i=0;i<bars.length;i++){
+    const b=bars[i];
+    if(![b.time,b.open,b.high,b.low,b.close,b.askOpen,b.askHigh,b.askLow,b.askClose].every(finite)||
+      !Number.isInteger(b.time)||b.high<Math.max(b.open,b.close,b.low)||b.low>Math.min(b.open,b.close,b.high)||
+      b.askHigh<Math.max(b.askOpen,b.askClose,b.askLow)||b.askLow>Math.min(b.askOpen,b.askClose,b.askHigh)||
+      b.askOpen<b.open||b.askClose<b.close||b.askHigh<b.high||b.askLow<b.low)
+      return {ok:false,status:"INVALID_BID_ASK_OHLC",bars:[]};
+    if(i&&b.time<=bars[i-1].time)return {ok:false,status:"UNSORTED_OR_DUPLICATE_TIME",bars:[]};
+  }
+  return {ok:true,status:"NORMALIZED_BID_ASK_OHLC",bars};
 }
 export function evaluatePredatorMultiStrategy(bars=[],options={}) {
   const config={...DEFAULTS,...options};
