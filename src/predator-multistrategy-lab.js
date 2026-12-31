@@ -41,18 +41,24 @@ function rsi(bars, period=14) {
     return avgL===0?(avgG===0?50:100):100-100/(1+avgG/avgL);
   });
 }
-function featuresAt(bars,i,config) {
-  const b=bars[i], closes=bars.slice(0,i+1).map(x=>x.close);
-  const a=atr(bars.slice(0,i+1),14).at(-1), e9=ema(closes,9).at(-1), e21=ema(closes,21).at(-1), e50=ema(closes,50).at(-1);
-  const rs=rsi(bars.slice(0,i+1),14).at(-1);
-  if (![a,e9,e21,e50,rs].every(finite)||a<=0) return null;
-  const prior=bars.slice(Math.max(0,i-20),i);
-  if (prior.length<20) return null;
-  const priorHigh=Math.max(...prior.map(x=>x.high)),priorLow=Math.min(...prior.map(x=>x.low));
-  const range=priorHigh-priorLow;
+function buildFeatureSeries(bars) {
+  const closes=bars.map(b=>b.close);
+  const atrValues=atr(bars,14), e9=ema(closes,9), e21=ema(closes,21), e50=ema(closes,50), rsiValues=rsi(bars,14);
+  const priorHigh=new Array(bars.length).fill(null), priorLow=new Array(bars.length).fill(null);
+  for(let i=20;i<bars.length;i++){
+    let hi=-Infinity,lo=Infinity;
+    for(let j=i-20;j<i;j++){hi=Math.max(hi,bars[j].high);lo=Math.min(lo,bars[j].low);}
+    priorHigh[i]=hi;priorLow[i]=lo;
+  }
+  return {atrValues,e9,e21,e50,rsiValues,priorHigh,priorLow};
+}
+function featuresAt(bars,i,series) {
+  const b=bars[i],a=series.atrValues[i],e9=series.e9[i],e21=series.e21[i],e50=series.e50[i],rs=series.rsiValues[i];
+  const hi=series.priorHigh[i],lo=series.priorLow[i];
+  if (![a,e9,e21,e50,rs,hi,lo].every(finite)||a<=0) return null;
   const closeLoc=(b.close-b.low)/Math.max(1e-12,b.high-b.low);
-  const body=Math.abs(b.close-b.open);
-  return {atr:a,e9,e21,e50,rsi:rs,priorHigh,priorLow,range,closeLoc,body,bar:b};
+  return {atr:a,e9,e21,e50,rsi:rs,priorHigh:hi,priorLow:lo,range:hi-lo,
+    closeLoc,body:Math.abs(b.close-b.open),bar:b};
 }
 function candidate(strategy,direction,score,reasons,f,config) {
   const stop=f.atr*config.stopAtr, target=stop*config.rewardRisk;
@@ -100,7 +106,7 @@ export function evaluatePredatorMultiStrategy(bars=[],options={}) {
   const config={...DEFAULTS,...options};
   const invalid=validBars(bars);
   if (invalid) return {ok:false,status:invalid,liveTrading:false,candidates:[],diagnostics:[invalid]};
-  const evaluated=evaluateAt(bars,bars.length-1,config);
+  const series=buildFeatureSeries(bars);\n  const evaluated=evaluateAt(bars,bars.length-1,config,series);
   return {ok:true,status:evaluated.candidates.length?"CANDIDATES":"WAIT",instrument:options.instrument||"XAUUSD",
     evaluatedAt:bars.at(-1).time,closedCandleOnly:true,execution:"NEXT_BAR_OPEN_SIMULATION_ONLY",
     liveTrading:false,candidates:evaluated.candidates.filter(x=>x.score>=config.minScore),
@@ -157,10 +163,10 @@ export function runPredatorMultiStrategyWalkForward(bars=[],options={}) {
   if(invalid)return {ok:false,status:invalid,liveTrading:false};
   const split=Math.floor(bars.length*.6);
   if(split<80||bars.length-split<80)return {ok:false,status:"INSUFFICIENT_WALK_FORWARD_HISTORY",minimumBars:160,liveTrading:false};
-  const all={TREND_PULLBACK:[],LIQUIDITY_SWEEP:[],BREAKOUT:[],RANGE_REVERSION:[]};
+  const series=buildFeatureSeries(bars);\n  const all={TREND_PULLBACK:[],LIQUIDITY_SWEEP:[],BREAKOUT:[],RANGE_REVERSION:[]};
   const diagnostics={evaluated:0,noSetup:0,belowThreshold:0,signals:0};
   for(let i=59;i<bars.length-1;i++){
-    const e=evaluateAt(bars,i,config); diagnostics.evaluated++;
+    const e=evaluateAt(bars,i,config,series); diagnostics.evaluated++;
     if(!e.candidates.length){diagnostics.noSetup++;continue;}
     const eligible=e.candidates.filter(c=>c.score>=config.minScore);
     if(!eligible.length){diagnostics.belowThreshold++;continue;}
