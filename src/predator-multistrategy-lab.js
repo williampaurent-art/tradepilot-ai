@@ -106,7 +106,8 @@ export function evaluatePredatorMultiStrategy(bars=[],options={}) {
   const config={...DEFAULTS,...options};
   const invalid=validBars(bars);
   if (invalid) return {ok:false,status:invalid,liveTrading:false,candidates:[],diagnostics:[invalid]};
-  const series=buildFeatureSeries(bars);\n  const evaluated=evaluateAt(bars,bars.length-1,config,series);
+  const series=buildFeatureSeries(bars);
+  const evaluated=evaluateAt(bars,bars.length-1,config,series);
   return {ok:true,status:evaluated.candidates.length?"CANDIDATES":"WAIT",instrument:options.instrument||"XAUUSD",
     evaluatedAt:bars.at(-1).time,closedCandleOnly:true,execution:"NEXT_BAR_OPEN_SIMULATION_ONLY",
     liveTrading:false,candidates:evaluated.candidates.filter(x=>x.score>=config.minScore),
@@ -165,7 +166,8 @@ export function runPredatorMultiStrategyWalkForward(bars=[],options={}) {
   if(invalid)return {ok:false,status:invalid,liveTrading:false};
   const split=Math.floor(bars.length*.6);
   if(split<80||bars.length-split<80)return {ok:false,status:"INSUFFICIENT_WALK_FORWARD_HISTORY",minimumBars:160,liveTrading:false};
-  const series=buildFeatureSeries(bars);\n  const all={TREND_PULLBACK:[],LIQUIDITY_SWEEP:[],BREAKOUT:[],RANGE_REVERSION:[]};
+  const series=buildFeatureSeries(bars);
+  const all={TREND_PULLBACK:[],LIQUIDITY_SWEEP:[],BREAKOUT:[],RANGE_REVERSION:[]};
   const diagnostics={evaluated:0,noSetup:0,belowThreshold:0,signals:0};
   for(let i=59;i<bars.length-1;i++){
     const e=evaluateAt(bars,i,config,series); diagnostics.evaluated++;
