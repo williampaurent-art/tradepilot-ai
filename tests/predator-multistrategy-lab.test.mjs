@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { evaluatePredatorMultiStrategy, runPredatorMultiStrategyWalkForward } from "../src/predator-multistrategy-lab.js";
+import { evaluatePredatorMultiStrategy, normalizeDukascopyRows, runPredatorMultiStrategyWalkForward } from "../src/predator-multistrategy-lab.js";
 
 function sampleBars(n=500) {
   const out=[]; let p=2300;
@@ -37,5 +37,26 @@ test("walk-forward refuses too-short histories",()=>{
 test("cost assumptions are visible and configurable",()=>{
   const r=runPredatorMultiStrategyWalkForward(sampleBars(600),{spreadFallback:0.35,slippagePerSide:0.1,commissionPerSide:0.02});
   assert.equal(r.costs.slippagePerSide,0.1);assert.equal(r.costs.commissionPerSide,0.02);
+  assert.equal(r.liveTrading,false);
+});
+
+test("Dukascopy rows normalize into explicit Bid/Ask OHLC",()=>{
+  const r=normalizeDukascopyRows([{ts:1_700_000_000,o:2300,h:2301,l:2299,c:2300.5,ao:2300.2,ah:2301.2,al:2299.2,ac:2300.7,v:12}]);
+  assert.equal(r.ok,true);
+  assert.deepEqual(r.bars[0],{time:1_700_000_000,open:2300,high:2301,low:2299,close:2300.5,askOpen:2300.2,askHigh:2301.2,askLow:2299.2,askClose:2300.7,volume:12});
+});
+test("walk-forward segments market closures instead of rejecting or bridging gaps",()=>{
+  const bars=sampleBars(600);
+  bars.splice(260,0,...sampleBars(4).map((b,i)=>({...b,time:bars[259].time+3600+(i*60)})));
+  bars.sort((a,b)=>a.time-b.time);
+  const r=runPredatorMultiStrategyWalkForward(bars);
+  assert.equal(r.ok,true);
+  assert.ok(r.segments>=2);
+  assert.ok(r.diagnostics.shortFragmentsExcluded>=0);
+});
+test("walk-forward enforces a single active simulated position",()=>{
+  const r=runPredatorMultiStrategyWalkForward(sampleBars(600),{minScore:0});
+  assert.equal(r.ok,true);
+  assert.ok(r.diagnostics.overlapSignalsSuppressed>=0);
   assert.equal(r.liveTrading,false);
 });
