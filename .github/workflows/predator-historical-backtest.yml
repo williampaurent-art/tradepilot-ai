@@ -1,0 +1,46 @@
+name: Predator historical XAUUSD research backtest
+
+on:
+  push:
+    branches:
+      - research/predator-multistrategy-lab
+    paths:
+      - "src/predator-multistrategy-lab.js"
+      - "research/run-predator-history.mjs"
+      - ".github/workflows/predator-historical-backtest.yml"
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  historical-backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Download the verified five-year historical archive
+        uses: actions/download-artifact@v4
+        with:
+          name: xauusd-m1-five-year-52941173121
+          path: data/history
+          run-id: 52941173121
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Extract the compressed M1 history
+        run: |
+          unzip -o data/history/xauusd-m1-five-year-52941173121.zip -d data/history
+          find data/history -maxdepth 2 -type f -printf '%p %s bytes\n'
+      - name: Run exact research module with actual Bid/Ask OHLC
+        env:
+          HISTORY_GZ: data/history/xauusd-m1-2021-12-28-2026-12-28.json.gz
+          REPORT_JSON: predator-history-report.json
+        run: node --experimental-default-type=module --max-old-space-size=6144 research/run-predator-history.mjs
+      - name: Upload reproducible backtest report
+        uses: actions/upload-artifact@v4
+        with:
+          name: predator-xauusd-historical-report-${{ github.run_id }}
+          path: predator-history-report.json
+          retention-days: 30
