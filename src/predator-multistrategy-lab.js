@@ -400,7 +400,7 @@ export function runPredatorMtfFilteredWalkForward(bars=[],options={}) {
   const hourlyBreakdown={};
   for(const [name,trades] of Object.entries(all)){
     hourlyBreakdown[name]=Array.from({length:24},(_,hour)=>{
-      const sample=trades.filter(t=>new Date(t.signalTime*1000).getUTCHours()===hour);
+      const sample=trades.filter(t=>t.signalTime>=splitTime&&t.exitTime<splitTime&&new Date(t.signalTime*1000).getUTCHours()===hour);
       return {utcHour:hour,...summarizeTrades(sample)};
     }).filter(x=>x.trades>0);
   }
