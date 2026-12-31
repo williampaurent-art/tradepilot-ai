@@ -102,3 +102,10 @@ Filtered replay diagnostics: 3,886 trades/signals recorded; 508,424 spread vetoe
 **Interpretation:** the MTF filters materially reduce trade frequency and improve holdout PF versus the baseline for Trend Pullback and Breakout, but every adequately sampled filtered strategy still has negative holdout expectancy and PF below 1. Liquidity Sweep has fewer than 30 holdout trades and is inconclusive. This is not a profitable or deployable system.
 
 **Data governance:** do not tune thresholds against these holdout figures. They are reported for diagnosis only. Future research must use rolling folds entirely within the development period for any refinement, and then evaluate a fresh untouched forward period. The current result uses Dukascopy, not the user's broker execution feed.
+
+
+## Rolling development-fold protocol (added 2026-12-31)
+
+Added `runPredatorRollingDevelopmentFolds` to compare the baseline and M15/M5/M1 filter over five non-overlapping chronological windows drawn exclusively from the original first 60% development portion of the archive. Within each window, the first 60% is used as local warm-up/development and the final 40% is scored. The final 40% of the full five-year archive is excluded from this analysis. The runner records each fold's exact evaluation boundaries, per-strategy baseline and filtered metrics, and filter diagnostics.
+
+This avoids repeatedly tuning on the already-consumed global holdout. Fold results have not yet been generated for this new protocol; the next direct Node replay must complete successfully before any performance conclusion is made. This is still development research, not a fresh final forward test.
