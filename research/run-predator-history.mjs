@@ -51,7 +51,8 @@ const manifest={
   source:"Dukascopy Bid/Ask M1 archive; not broker-specific execution data",
   archiveRows:rows.length,
   firstTimestamp:bars[0]?.time,lastTimestamp:bars.at(-1)?.time,
-  scenarios:reports,\n  mtfExperiment:mtfReport
+  scenarios:reports,
+  mtfExperiment:mtfReport
 };
 fs.writeFileSync(output,JSON.stringify(manifest,null,2));
 console.log("REPORT_WRITTEN",output);
