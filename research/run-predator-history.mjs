@@ -124,6 +124,27 @@ for(const stopAtr of [0.6,0.8,1.0,1.2,1.5]){
     }))));
   }
 }
+console.log("Running focused breakout validation with UTC-hour diagnostics and cost stress...");
+const breakoutFocus=[];
+for(const cost of [
+  {name:"BASE_COST",slippagePerSide:0.05,commissionPerSide:0},
+  {name:"HIGH_COST",slippagePerSide:0.10,commissionPerSide:0.02}
+]){
+  const started=Date.now();
+  const result=runPredatorRollingDevelopmentFolds(bars,{
+    foldCount:5,minScore:65,stopAtr:1.5,rewardRisk:2.0,maxHoldBars:60,
+    slippagePerSide:cost.slippagePerSide,commissionPerSide:cost.commissionPerSide,
+    maxSpread:0.8,maxSpreadAtrRatio:0.25,minAtr:0.05,maxAtr:8,
+    instrument:"XAUUSD"
+  });
+  if(!result.ok)throw new Error("BREAKOUT_FOCUS "+cost.name+" failed: "+result.status);
+  breakoutFocus.push({scenario:cost.name,options:cost,result,
+    elapsedSeconds:Math.round((Date.now()-started)/1000)});
+  console.log("BREAKOUT FOCUS",cost.name,JSON.stringify(result.folds.map(f=>({
+    fold:f.fold,breakout:f.strategies.BREAKOUT.mtf,
+    hourly:f.mtfHourlyBreakdown?.BREAKOUT||[]
+  }))));
+}
 const manifest={
   schema:"TRADEPILOT_PREDATOR_HISTORICAL_BACKTEST_V1",
   source:"Dukascopy Bid/Ask M1 archive; not broker-specific execution data",
@@ -134,7 +155,8 @@ const manifest={
   rollingDevelopment:rollingReport,
   spreadSensitivity,
   rewardRiskSensitivity,
-  stopRewardGrid
+  stopRewardGrid,
+  breakoutFocus
 };
 fs.writeFileSync(output,JSON.stringify(manifest,null,2));
 console.log("REPORT_WRITTEN",output);
