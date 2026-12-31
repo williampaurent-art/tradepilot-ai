@@ -246,8 +246,10 @@ export function runPredatorMultiStrategyWalkForward(bars=[],options={}) {
   }
   const report={};
   for(const [name,trades] of Object.entries(all)){
-    const train=trades.filter(t=>t.signalTime<splitTime);
+    const train=trades.filter(t=>t.signalTime<splitTime&&t.exitTime<splitTime);
+    const crossing=trades.filter(t=>t.signalTime<splitTime&&t.exitTime>=splitTime);
     const holdout=trades.filter(t=>t.signalTime>=splitTime);
+    diagnostics.splitBoundaryTradesExcluded+=crossing.length;
     report[name]={development:summarizeTrades(train),holdout:summarizeTrades(holdout),
       evidence:holdout.length>=30?"MINIMUM_SAMPLE_REACHED":"INSUFFICIENT_HOLDOUT_SAMPLE"};
   }
