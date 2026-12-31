@@ -84,6 +84,25 @@ for(const variant of [
     diagnostics:f.mtfDiagnostics
   }))));
 }
+console.log("Running reward/risk sensitivity on development-only rolling folds...");
+const rewardRiskSensitivity=[];
+for(const rewardRisk of [0.75,1.0,1.25,1.5,2.0]){
+  const started=Date.now();
+  const result=runPredatorRollingDevelopmentFolds(bars,{
+    foldCount:5,minScore:65,stopAtr:1,rewardRisk,maxHoldBars:60,
+    slippagePerSide:0.05,commissionPerSide:0,
+    maxSpread:0.8,maxSpreadAtrRatio:0.25,minAtr:0.05,maxAtr:8,
+    instrument:"XAUUSD"
+  });
+  if(!result.ok)throw new Error("REWARD_RISK_SENSITIVITY "+rewardRisk+" failed: "+result.status);
+  rewardRiskSensitivity.push({scenario:"RR_"+rewardRisk,result,
+    elapsedSeconds:Math.round((Date.now()-started)/1000)});
+  console.log("REWARD/RISK SENSITIVITY",rewardRisk,JSON.stringify(result.folds.map(f=>({
+    fold:f.fold,trend:f.strategies.TREND_PULLBACK.mtf,
+    breakout:f.strategies.BREAKOUT.mtf,
+    diagnostics:f.mtfDiagnostics
+  }))));
+}
 const manifest={
   schema:"TRADEPILOT_PREDATOR_HISTORICAL_BACKTEST_V1",
   source:"Dukascopy Bid/Ask M1 archive; not broker-specific execution data",
