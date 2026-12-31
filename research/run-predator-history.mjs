@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import zlib from "node:zlib";
-import { runPredatorMultiStrategyWalkForward, runPredatorMtfFilteredWalkForward } from "../src/predator-multistrategy-lab.js";
+import { runPredatorMultiStrategyWalkForward, runPredatorMtfFilteredWalkForward, runPredatorRollingDevelopmentFolds } from "../src/predator-multistrategy-lab.js";
 
 const input=process.env.HISTORY_GZ;
 const output=process.env.REPORT_JSON || "predator-history-report.json";
@@ -46,13 +46,29 @@ console.log("MTF experiment complete in",mtfReport.elapsedSeconds,"seconds");
 for(const [strategy,data] of Object.entries(mtfResult.strategies))
   console.log("MTF",strategy,JSON.stringify({development:data.development,holdout:data.holdout,evidence:data.evidence}));
 console.log("MTF DIAGNOSTICS",JSON.stringify(mtfResult.diagnostics));
+console.log("Running non-overlapping rolling folds inside development data only...");
+const rollingStarted=Date.now();
+const rollingResult=runPredatorRollingDevelopmentFolds(bars,{
+  foldCount:5,minScore:65,stopAtr:1,rewardRisk:1.5,maxHoldBars:60,
+  slippagePerSide:0.05,commissionPerSide:0,
+  maxSpread:0.8,maxSpreadAtrRatio:0.25,minAtr:0.05,maxAtr:8,
+  instrument:"XAUUSD"
+});
+if(!rollingResult.ok)throw new Error("ROLLING_DEVELOPMENT_FOLDS failed: "+rollingResult.status);
+const rollingReport={scenario:"ROLLING_DEVELOPMENT_FOLDS",result:rollingResult,
+  elapsedSeconds:Math.round((Date.now()-rollingStarted)/1000)};
+console.log("Rolling folds complete in",rollingReport.elapsedSeconds,"seconds");
+for(const fold of rollingResult.folds){
+  console.log("ROLLING FOLD",fold.fold,JSON.stringify(fold.strategies));
+  console.log("ROLLING FILTER DIAGNOSTICS",JSON.stringify(fold.mtfDiagnostics));
+}
 const manifest={
   schema:"TRADEPILOT_PREDATOR_HISTORICAL_BACKTEST_V1",
   source:"Dukascopy Bid/Ask M1 archive; not broker-specific execution data",
   archiveRows:rows.length,
   firstTimestamp:bars[0]?.time,lastTimestamp:bars.at(-1)?.time,
   scenarios:reports,
-  mtfExperiment:mtfReport
+  mtfExperiment:mtfReport,\n  rollingDevelopment:rollingReport
 };
 fs.writeFileSync(output,JSON.stringify(manifest,null,2));
 console.log("REPORT_WRITTEN",output);
