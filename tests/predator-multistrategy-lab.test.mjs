@@ -58,3 +58,14 @@ test("walk-forward enforces a single active simulated position",()=>{
   assert.ok(r.diagnostics.overlapSignalsSuppressed>=0);
   assert.equal(r.liveTrading,false);
 });
+
+test("single-candle evaluator refuses to carry indicators across a market gap",()=>{
+  const bars=sampleBars(100);
+  bars[70].time+=3600;
+  assert.equal(evaluatePredatorMultiStrategy(bars).status,"NON_CONTIGUOUS_INPUT");
+});
+test("Dukascopy normalizer rejects malformed Ask below Bid",()=>{
+  const r=normalizeDukascopyRows([{ts:1_700_000_000,o:2300,h:2301,l:2299,c:2300.5,ao:2299.9,ah:2301.2,al:2299.2,ac:2300.7,v:12}]);
+  assert.equal(r.ok,false);
+  assert.equal(r.status,"INVALID_BID_ASK_OHLC");
+});
