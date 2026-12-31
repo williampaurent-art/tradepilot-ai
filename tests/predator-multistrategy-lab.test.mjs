@@ -86,7 +86,7 @@ test("MTF research filter reports closed-timeframe gates and remains research-on
 });
 test("MTF filter rejects invalid chronology and does not bridge gaps",()=>{
   const bars=sampleBars(600);
-  bars[300].time+=3600;
+  for(let i=300;i<bars.length;i++)bars[i].time+=3600;
   const r=runPredatorMtfFilteredWalkForward(bars);
   assert.equal(r.ok,true);
   assert.equal(r.liveTrading,false);
