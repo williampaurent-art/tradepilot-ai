@@ -367,22 +367,30 @@ export function runPredatorMtfFilteredWalkForward(bars=[],options={}) {
       if(!finite(spread)||spread>config.maxSpread||spread/atrNow>config.maxSpreadAtrRatio){
         diagnostics.spreadRejected++;continue;
       }
-      const direction=candidates[0].direction,side=direction==="BUY"?1:-1;
       const m5i=latestClosedIndex(m5,signalBar.time+60,5);
       const m15i=latestClosedIndex(m15,signalBar.time+60,15);
       const c5=m5[m5i],p5=m5[m5i-1],c15=m15[m15i];
       const m15Ready=c15&&[c15.e9,c15.e21,c15.e50].every(finite);
-      const m15Aligned=m15Ready&&(side===1?
-        c15.e9>c15.e21&&c15.e21>c15.e50&&c15.close>c15.e21:
-        c15.e9<c15.e21&&c15.e21<c15.e50&&c15.close<c15.e21);
-      if(!m15Aligned){diagnostics.m15Rejected++;continue;}
       const m5Ready=c5&&p5&&[c5.e9,c5.e21].every(finite);
-      const m5Aligned=m5Ready&&(side===1?
-        c5.e9>c5.e21&&c5.close>c5.e21&&c5.close>p5.high:
-        c5.e9<c5.e21&&c5.close<c5.e21&&c5.close<p5.low);
-      if(!m5Aligned){diagnostics.m5Rejected++;continue;}
-      const signal={...candidates[0],reasons:[...candidates[0].reasons,
-        "M15 regime aligned","M5 structure confirmed","spread and M1 ATR gates passed"]};
+      const passing=[];
+      // Evaluate every strategy candidate independently. A higher heuristic
+      // score must not veto a lower-scored candidate before its own MTF checks.
+      for(const candidateSignal of candidates){
+        const side=candidateSignal.direction==="BUY"?1:-1;
+        const m15Aligned=m15Ready&&(side===1?
+          c15.e9>c15.e21&&c15.e21>c15.e50&&c15.close>c15.e21:
+          c15.e9<c15.e21&&c15.e21<c15.e50&&c15.close<c15.e21);
+        if(!m15Aligned){diagnostics.m15Rejected++;continue;}
+        const m5Aligned=m5Ready&&(side===1?
+          c5.e9>c5.e21&&c5.close>c5.e21&&c5.close>p5.high:
+          c5.e9<c5.e21&&c5.close<c5.e21&&c5.close<p5.low);
+        if(!m5Aligned){diagnostics.m5Rejected++;continue;}
+        passing.push({...candidateSignal,reasons:[...candidateSignal.reasons,
+          "M15 regime aligned","M5 structure confirmed","spread and M1 ATR gates passed"]});
+      }
+      if(!passing.length)continue;
+      passing.sort((a,b)=>b.score-a.score);
+      const signal=passing[0];
       const trade=simulatePredatorTradeForResearch(rows,i,signal,config);diagnostics.signals++;
       if(!trade){diagnostics.openAtSegmentEnd++;nextAvailable=rows.length;break;}
       nextAvailable=trade.exitIndex+1;delete trade.exitIndex;all[signal.strategy].push(trade);
