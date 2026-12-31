@@ -109,3 +109,20 @@ Filtered replay diagnostics: 3,886 trades/signals recorded; 508,424 spread vetoe
 Added `runPredatorRollingDevelopmentFolds` to compare the baseline and M15/M5/M1 filter over five non-overlapping chronological windows drawn exclusively from the original first 60% development portion of the archive. Within each window, the first 60% is used as local warm-up/development and the final 40% is scored. The final 40% of the full five-year archive is excluded from this analysis. The runner records each fold's exact evaluation boundaries, per-strategy baseline and filtered metrics, and filter diagnostics.
 
 This avoids repeatedly tuning on the already-consumed global holdout. Fold results have not yet been generated for this new protocol; the next direct Node replay must complete successfully before any performance conclusion is made. This is still development research, not a fresh final forward test.
+
+
+### Rolling development-fold replay results (2026-12-31)
+
+Direct Node replay completed successfully on the 1,772,348-row five-year Dukascopy archive. Five non-overlapping chronological windows were evaluated entirely inside the original first 60% development partition; the final 40% (708,940 bars) remained excluded. Each fold scored only its final 40% after a local 60% warm-up.
+
+**Result: no strategy passed.** Baseline strategies were deeply negative in every fold. Trend Pullback baseline PF ranged 0.107–0.320; Breakout 0.120–0.293; Liquidity Sweep 0.130–0.370. Baseline expectancy remained negative throughout.
+
+The M15/M5/M1 filter reduced trade counts substantially but did not establish robust positive expectancy:
+- Trend Pullback filtered: fold PF 1.083 (45 trades, expectancy +$0.0759) in fold 1 only; folds 2–5 PF 0.510–0.775 and negative expectancy.
+- Breakout filtered: all five folds negative, PF 0.324–0.828.
+- Liquidity Sweep filtered: only 3 trades total across folds with any entries; statistically inconclusive.
+- Range Reversion: no trades.
+
+Filtered fold trade counts are too small for reliable confidence, and the isolated positive first-fold result is not a validated edge. Spread vetoes were approximately 63,787–66,409 per fold, confirming the current spread gate blocks most candidates. Do not loosen it without broker-specific spread and execution evidence.
+
+**Decision:** reject all current strategies for production. The baseline's very low win rates and PF values suggest the present signal/exit formulation is not viable as coded. The MTF gate improves selectivity but does not fix the underlying expectancy. No merging, no Cloudflare deployment, and no live alerts change. Next work should audit trade-side execution, entry/exit ordering, stop/target fill assumptions and bid/ask accounting before adding further indicators; then test a materially different setup rather than tuning thresholds against these same folds.
