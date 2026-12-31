@@ -66,7 +66,7 @@ function candidate(strategy,direction,score,reasons,f,config) {
     stopDistance:round(stop),targetDistance:round(target),reasons};
 }
 function evaluateAt(bars,i,config) {
-  const f=featuresAt(bars,i,config);
+  const f=featuresAt(bars,i,series);
   if (!f) return {candidates:[],diagnostics:["INDICATOR_WARMUP"]};
   const b=f.bar, out=[], diag=[];
   const trendUp=f.e9>f.e21&&f.e21>f.e50&&b.close>f.e21;
