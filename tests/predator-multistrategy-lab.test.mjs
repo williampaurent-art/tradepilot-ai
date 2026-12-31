@@ -137,3 +137,57 @@ test("simulator fills a short stop at the adverse Ask opening gap",()=>{
   assert.equal(trade.exit,101.25);
   assert.ok(trade.exit>101.15);
 });
+
+
+test("simulator enters long at Ask and exits TP on Bid with adverse slippage",()=>{
+  const bars=[
+    {time:1_700_000_000,open:100,high:100.2,low:99.8,close:100,askOpen:100.2,askHigh:100.4,askLow:100,askClose:100.2},
+    {time:1_700_000_060,open:100,high:100.5,low:99.9,close:100.2,askOpen:100.2,askHigh:100.7,askLow:100.1,askClose:100.4},
+    {time:1_700_000_120,open:100.2,high:102,low:100.1,close:101.8,askOpen:100.4,askHigh:102.2,askLow:100.3,askClose:102}
+  ];
+  const trade=simulatePredatorTradeForResearch(bars,0,
+    {strategy:"TEST",direction:"BUY",stopDistance:1,targetDistance:1.5},
+    {slippagePerSide:0.05,maxHoldBars:2});
+  assert.equal(trade.entry,100.25);
+  assert.equal(trade.outcome,"TP");
+  assert.equal(trade.exit,101.7);
+});
+
+test("simulator enters short at Bid and exits TP on Ask with adverse slippage",()=>{
+  const bars=[
+    {time:1_700_000_000,open:100,high:100.2,low:99.8,close:100,askOpen:100.2,askHigh:100.4,askLow:100,askClose:100.2},
+    {time:1_700_000_060,open:100,high:100.5,low:99.9,close:100.2,askOpen:100.2,askHigh:100.7,askLow:100.1,askClose:100.4},
+    {time:1_700_000_120,open:99,high:99.5,low:97,close:98,askOpen:99.2,askHigh:99.7,askLow:97.2,askClose:98.2}
+  ];
+  const trade=simulatePredatorTradeForResearch(bars,0,
+    {strategy:"TEST",direction:"SELL",stopDistance:1,targetDistance:1.5},
+    {slippagePerSide:0.05,maxHoldBars:2});
+  assert.equal(trade.entry,99.95);
+  assert.equal(trade.outcome,"TP");
+  assert.equal(trade.exit,98.5);
+});
+
+test("same-candle TP and SL collision resolves conservatively as SL",()=>{
+  const bars=[
+    {time:1_700_000_000,open:100,high:100.2,low:99.8,close:100},
+    {time:1_700_000_060,open:100,high:102,low:99,close:101}
+  ];
+  const trade=simulatePredatorTradeForResearch(bars,0,
+    {strategy:"TEST",direction:"BUY",stopDistance:1,targetDistance:1.5},
+    {spreadFallback:0.2,slippagePerSide:0.05,maxHoldBars:1});
+  assert.equal(trade.outcome,"SL");
+  assert.equal(trade.exit,99.2);
+});
+
+test("maxHoldBars includes the entry candle and times out on the final available candle",()=>{
+  const bars=[
+    {time:1_700_000_000,open:100,high:100.2,low:99.8,close:100},
+    {time:1_700_000_060,open:100,high:100.3,low:99.9,close:100.1}
+  ];
+  const trade=simulatePredatorTradeForResearch(bars,0,
+    {strategy:"TEST",direction:"BUY",stopDistance:10,targetDistance:15},
+    {spreadFallback:0.2,slippagePerSide:0.05,maxHoldBars:1});
+  assert.equal(trade.outcome,"TIMEOUT");
+  assert.equal(trade.exit,100.05);
+  assert.equal(trade.barsHeld,1);
+});
