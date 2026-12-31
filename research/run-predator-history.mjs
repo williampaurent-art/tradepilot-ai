@@ -1,0 +1,49 @@
+import fs from "node:fs";
+import path from "node:path";
+import zlib from "node:zlib";
+import { runPredatorMultiStrategyWalkForward } from "../src/predator-multistrategy-lab.js";
+
+const input=process.env.HISTORY_GZ;
+const output=process.env.REPORT_JSON || "predator-history-report.json";
+if(!input || !fs.existsSync(input)) throw new Error("Historical .json.gz input is missing");
+console.log("Reading compressed historical Bid/Ask M1 archive...");
+const compressed=fs.readFileSync(input);
+const json=zlib.gunzipSync(compressed).toString("utf8");
+const rows=JSON.parse(json);
+console.log("Rows loaded:",rows.length);
+const bars=rows.map(r=>({
+  time:Number(r.ts),open:Number(r.o),high:Number(r.h),low:Number(r.l),close:Number(r.c),
+  askOpen:Number(r.ao),askHigh:Number(r.ah),askLow:Number(r.al),askClose:Number(r.ac),
+  volume:Number(r.v)
+}));
+const scenarios=[
+  {name:"BASELINE",minScore:65,stopAtr:1,rewardRisk:1.5,maxHoldBars:60,slippagePerSide:0.05,commissionPerSide:0},
+  {name:"HIGHER_SLIPPAGE",minScore:65,stopAtr:1,rewardRisk:1.5,maxHoldBars:60,slippagePerSide:0.10,commissionPerSide:0},
+  {name:"SLIPPAGE_AND_COMMISSION",minScore:65,stopAtr:1,rewardRisk:1.5,maxHoldBars:60,slippagePerSide:0.10,commissionPerSide:0.02}
+];
+const reports=[];
+for(const scenario of scenarios){
+  const {name,...options}=scenario;
+  console.log("Running scenario:",name);
+  const started=Date.now();
+  const result=runPredatorMultiStrategyWalkForward(bars,{...options,instrument:"XAUUSD"});
+  if(!result.ok) throw new Error(name+" failed: "+result.status);
+  reports.push({scenario:name,options,result,elapsedSeconds:Math.round((Date.now()-started)/1000)});
+  console.log(name,"complete in",reports.at(-1).elapsedSeconds,"seconds");
+}
+const manifest={
+  schema:"TRADEPILOT_PREDATOR_HISTORICAL_BACKTEST_V1",
+  source:"Dukascopy Bid/Ask M1 archive; not broker-specific execution data",
+  archiveRows:rows.length,
+  firstTimestamp:bars[0]?.time,lastTimestamp:bars.at(-1)?.time,
+  scenarios:reports
+};
+fs.writeFileSync(output,JSON.stringify(manifest,null,2));
+console.log("REPORT_WRITTEN",output);
+for(const report of reports){
+  console.log("\nSCENARIO",report.scenario);
+  for(const [strategy,data] of Object.entries(report.result.strategies)){
+    console.log(strategy,JSON.stringify({development:data.development,holdout:data.holdout,evidence:data.evidence}));
+  }
+  console.log("DIAGNOSTICS",JSON.stringify(report.result.diagnostics));
+}
