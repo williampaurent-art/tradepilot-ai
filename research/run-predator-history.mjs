@@ -111,7 +111,8 @@ const manifest={
   scenarios:reports,
   mtfExperiment:mtfReport, 
   rollingDevelopment:rollingReport,
-  spreadSensitivity
+  spreadSensitivity,
+  rewardRiskSensitivity
 };
 fs.writeFileSync(output,JSON.stringify(manifest,null,2));
 console.log("REPORT_WRITTEN",output);
