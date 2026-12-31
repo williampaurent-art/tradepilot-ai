@@ -80,3 +80,25 @@ A separate research function, `runPredatorMtfFilteredWalkForward`, now tests a s
 - M5/M15 bars are built only from complete UTC-aligned contiguous M1 buckets. Incomplete buckets are ignored; indicators never cross missing-minute gaps.
 
 These initial thresholds are hypotheses, not optimized parameters or broker-calibrated limits. The new filtered replay is added to the direct Node historical runner as a separate experiment alongside the unchanged baseline. Its comparison on the previously inspected 60/40 split is diagnostic only: that holdout is consumed and must not be used to tune filters. Use development-only rolling folds for any refinement and reserve a fresh untouched forward period for final evaluation. No filtered performance result is claimed until the updated Node replay finishes successfully.
+
+
+## Direct JavaScript M15/M5/M1 filtered replay (2026-12-31)
+
+Workflow run #6 completed successfully on commit `0343dcdd3b900a852e48bc8b73ac8db2e646a778`. Artifact: `predator-direct-node-replay`. The filtered experiment ran directly in Node.js against the same 1,772,348-row Dukascopy archive. This is a diagnostic comparison only because the chronological 60/40 holdout had already been inspected for the baseline and is therefore consumed.
+
+Baseline costs: actual Bid/Ask, $0.05 slippage per side, zero commission.
+
+| Strategy | Baseline holdout trades | Baseline PF | Filtered holdout trades | Filtered PF | Filtered expectancy | Filtered win rate |
+|---|---:|---:|---:|---:|---:|---:|
+| Trend pullback | 64,196 | 0.503 | 1,617 | 0.760 | -$0.5340 | 33.95% |
+| Liquidity sweep | 15,035 | 0.539 | 24 | 0.624 | -$0.9793 | 33.33% |
+| Breakout | 27,230 | 0.486 | 923 | 0.687 | -$0.7199 | 31.20% |
+| Range reversion | 0 | — | 0 | — | — | — |
+
+Filtered development results: Trend Pullback 766 trades, PF 0.709, expectancy -$0.3530; Liquidity Sweep 11 trades, insufficient sample; Breakout 543 trades, PF 0.665, expectancy -$0.4120; Range Reversion 0 trades.
+
+Filtered replay diagnostics: 3,886 trades/signals recorded; 508,424 spread vetoes; 2,644 volatility vetoes; 42,125 M15 regime vetoes; 10,211 M5 structure vetoes; 6,418 overlapping candidates suppressed; 2 positions open at segment ends. The 508,424 spread vetoes show that the initial spread threshold is very restrictive on this data feed and needs careful broker-specific calibration rather than arbitrary loosening.
+
+**Interpretation:** the MTF filters materially reduce trade frequency and improve holdout PF versus the baseline for Trend Pullback and Breakout, but every adequately sampled filtered strategy still has negative holdout expectancy and PF below 1. Liquidity Sweep has fewer than 30 holdout trades and is inconclusive. This is not a profitable or deployable system.
+
+**Data governance:** do not tune thresholds against these holdout figures. They are reported for diagnosis only. Future research must use rolling folds entirely within the development period for any refinement, and then evaluate a fresh untouched forward period. The current result uses Dukascopy, not the user's broker execution feed.
