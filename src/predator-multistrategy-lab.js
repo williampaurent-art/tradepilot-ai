@@ -147,7 +147,8 @@ export function evaluatePredatorMultiStrategy(bars=[],options={}) {
     diagnostics:evaluated.diagnostics,features:evaluated.features||null,
     disclaimer:"Scores are heuristic evidence indices, not calibrated win probabilities or trade instructions."};
 }
-function simulateOne(bars,signalIndex,signal,config) {
+export function simulatePredatorTradeForResearch(bars,signalIndex,signal,options={}) {
+  const config={...DEFAULTS,...options};
   const entryBar=bars[signalIndex+1];
   if (!entryBar) return null;
   const hasAsk=finite(entryBar.askOpen)&&finite(entryBar.askHigh)&&finite(entryBar.askLow)&&finite(entryBar.askClose);
@@ -244,7 +245,7 @@ export function runPredatorMultiStrategyWalkForward(bars=[],options={}) {
       const eligible=e.candidates.filter(c=>c.score>=config.minScore);
       if(!eligible.length)continue;
       if(i<nextAvailable){diagnostics.overlapSignalsSuppressed++;continue;}
-      const signal=eligible[0],trade=simulateOne(rows,i,signal,config);
+      const signal=eligible[0],trade=simulatePredatorTradeForResearch(rows,i,signal,config);
       diagnostics.signals++;
       if(!trade){diagnostics.openAtSegmentEnd++;nextAvailable=rows.length;break;}
       nextAvailable=trade.exitIndex+1;
@@ -378,7 +379,7 @@ export function runPredatorMtfFilteredWalkForward(bars=[],options={}) {
       if(!m5Aligned){diagnostics.m5Rejected++;continue;}
       const signal={...candidates[0],reasons:[...candidates[0].reasons,
         "M15 regime aligned","M5 structure confirmed","spread and M1 ATR gates passed"]};
-      const trade=simulateOne(rows,i,signal,config);diagnostics.signals++;
+      const trade=simulatePredatorTradeForResearch(rows,i,signal,config);diagnostics.signals++;
       if(!trade){diagnostics.openAtSegmentEnd++;nextAvailable=rows.length;break;}
       nextAvailable=trade.exitIndex+1;delete trade.exitIndex;all[signal.strategy].push(trade);
     }
