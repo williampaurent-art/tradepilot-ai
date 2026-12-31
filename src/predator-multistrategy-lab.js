@@ -221,11 +221,11 @@ export function runPredatorMultiStrategyWalkForward(bars=[],options={}) {
     const rows=segment.rows,series=buildFeatureSeries(rows);
     let nextAvailable=59;
     for(let i=59;i<rows.length-1;i++){
-      if(i<nextAvailable){diagnostics.overlapSignalsSuppressed++;continue;}
       const e=evaluateAt(rows,i,config,series);
       if(!e.candidates.length)continue;
       const eligible=e.candidates.filter(c=>c.score>=config.minScore);
       if(!eligible.length)continue;
+      if(i<nextAvailable){diagnostics.overlapSignalsSuppressed++;continue;}
       const signal=eligible[0],trade=simulateOne(rows,i,signal,config);
       diagnostics.signals++;
       if(!trade){diagnostics.openAtSegmentEnd++;nextAvailable=rows.length;break;}
