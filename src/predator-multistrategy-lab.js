@@ -127,9 +127,11 @@ function simulateOne(bars,signalIndex,signal,config) {
   if(exit===null&&end<bars.length-1){const b=bars[end],s=finite(b.spread)?b.spread:config.spreadFallback;exit=b.close+(side===1?0:s)-side*config.slippagePerSide;outcome="TIMEOUT";exitIndex=end;}
   if(exit===null)return null;
   const gross=(exit-entry)*side;
-  const entryCost=spread+config.slippagePerSide+config.commissionPerSide;
-  const exitCost=config.slippagePerSide+config.commissionPerSide;
-  const net=gross-entryCost-exitCost;
+  // Bid/Ask spread is already embedded in executable entry/exit prices:
+  // BUY enters Ask and exits Bid; SELL enters Bid and exits Ask.
+  // Subtracting spread again would double-count it.
+  const executionCosts=2*config.slippagePerSide+2*config.commissionPerSide;
+  const net=gross-executionCosts;
   return {strategy:signal.strategy,direction:signal.direction,signalTime:bars[signalIndex].time,entryTime:entryBar.time,exitTime:bars[exitIndex].time,
     outcome,entry:round(entry),exit:round(exit),spread:round(spread),gross:round(gross),net:round(net),
     risk:signal.stopDistance,netR:round(net/signal.stopDistance),barsHeld:exitIndex-signalIndex};
