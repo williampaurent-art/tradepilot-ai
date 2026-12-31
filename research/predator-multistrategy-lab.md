@@ -148,3 +148,36 @@ The correction changes exits, which in turn changes when the next signal can be 
 MTF filtered holdout after correction: Trend Pullback 1,617 trades / PF 0.760 / expectancy -$0.5342; Liquidity Sweep 24 / PF 0.624 / expectancy -$0.9797 (inconclusive sample); Breakout 923 / PF 0.687 / expectancy -$0.7199; Range Reversion 0. All adequately sampled strategies remain negative after costs.
 
 **Decision unchanged:** no production promotion. The gap audit removed an optimistic fill assumption but did not reveal a profitable edge. The current signal hypotheses still fail. Next step is to audit the strategy directional/entry logic and the quality of the source feed, not to adjust thresholds until a backtest looks positive.
+
+
+## Stop-distance / reward-risk grid and breakout candidate validation (2026-12-31)
+
+The direct Node runner tested 25 combinations on five non-overlapping rolling folds inside the original development partition only:
+- Stop distance: 0.6, 0.8, 1.0, 1.2 and 1.5 × M1 ATR.
+- Target: 0.75R, 1.0R, 1.25R, 1.5R and 2.0R.
+- M15/M5/M1 filters retained; $0.05 slippage per side; zero commission; same spread/volatility gates.
+
+The best relative result among sufficiently sampled strategies was Breakout at stop 1.5 ATR / target 2R: 150 trades, net -$6.59, expectancy -$0.044 per trade. Only two of five folds were positive; one fold had only three trades. It is not a validated edge. Trend Pullback's best sampled combination was stop 1.5 ATR / target 1.5R: 237 trades, net -$38.86, expectancy -$0.164 per trade. Liquidity Sweep's apparently positive combinations had only three trades total and are statistically inconclusive. No combination passed.
+
+Execution-cost stress for the Breakout 1.5 ATR / 2R candidate ($0.10 slippage per side and $0.02 commission per side) produced 153 trades, net -$33.88 and expectancy -$0.221 per trade.
+
+### One-time chronological candidate check
+
+After selecting the candidate using development-only folds, the runner evaluated stop 1.5 ATR / target 2R on the final 40% partition. This partition had already been inspected for earlier baseline settings, so this is not described as a pristine untouched holdout; it is a one-time candidate check and must not be used for further tuning.
+
+| Strategy | Final-period trades | Net | Expectancy | PF |
+|---|---:|---:|---:|---:|
+| Breakout, base costs | 717 | -$419.69 | -$0.5853 | 0.831 |
+| Breakout, higher costs | 719 | -$567.81 | -$0.7897 | 0.779 |
+
+Trend Pullback also remained negative in the final period (1,139 trades, -$552.76 net, -$0.4853 expectancy, PF 0.860 at base costs). Liquidity Sweep had only 22 final-period trades and is inconclusive. No strategy passed.
+
+### Session diagnostics
+
+UTC-hour breakdowns are descriptive only, not a basis for selecting hours. Development-fold results showed some positive 12:00–14:00 UTC samples, but the final-period breakout sample was not consistent: 12:00 UTC was only marginally positive before higher costs (75 trades, +$7.33, PF 1.029) and negative after higher costs (-$7.38); 13:00 and 14:00 UTC were negative. Other isolated positive hours had small samples and did not repeat reliably. Do not hard-code a session filter from these observations.
+
+### MTF candidate-selection audit
+
+The MTF research loop was corrected to evaluate each eligible strategy candidate against its own M15/M5 directional filters before choosing the highest-scored candidate that actually passes. Previously, the highest-scored candidate could veto lower-scored candidates before their independent MTF checks. The corrected replay and both CI test workflows completed successfully. The tested grid's best breakout result did not materially change, and the negative final-period result remains.
+
+**Decision: reject all current parameter combinations for production.** Do not promote the 1.5 ATR / 2R candidate, do not tune against the final partition, and do not change production or Cloudflare. The next research step must change the entry hypothesis itself (for example, a confirmed breakout-retest rather than immediate close-through entry), use development-only evaluation, then reserve a prospective shadow period for confirmation. All figures remain Dukascopy OHLC simulations, not broker-validated fills.
