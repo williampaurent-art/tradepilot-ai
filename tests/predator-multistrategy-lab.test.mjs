@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { evaluatePredatorMultiStrategy, normalizeDukascopyRows, runPredatorMultiStrategyWalkForward } from "../src/predator-multistrategy-lab.js";
+import { evaluatePredatorMultiStrategy, normalizeDukascopyRows, runPredatorMultiStrategyWalkForward, runPredatorMtfFilteredWalkForward } from "../src/predator-multistrategy-lab.js";
 
 function sampleBars(n=500) {
   const out=[]; let p=2300;
@@ -69,4 +69,26 @@ test("Dukascopy normalizer rejects malformed Ask below Bid",()=>{
   const r=normalizeDukascopyRows([{ts:1_700_000_000,o:2300,h:2301,l:2299,c:2300.5,ao:2299.9,ah:2301.2,al:2299.2,ac:2300.7,v:12}]);
   assert.equal(r.ok,false);
   assert.equal(r.status,"INVALID_BID_ASK_OHLC");
+});
+
+
+test("MTF research filter reports closed-timeframe gates and remains research-only",()=>{
+  const bars=sampleBars(6000);
+  const r=runPredatorMtfFilteredWalkForward(bars);
+  assert.equal(r.ok,true);
+  assert.equal(r.status,"RESEARCH_ONLY_MTF_FILTER_EXPERIMENT");
+  assert.equal(r.liveTrading,false);
+  assert.equal(r.filters.m15.includes("fully closed"),true);
+  assert.ok(Number.isInteger(r.diagnostics.m15Rejected));
+  assert.ok(Number.isInteger(r.diagnostics.m5Rejected));
+  assert.ok(Number.isInteger(r.diagnostics.spreadRejected));
+  assert.deepEqual(Object.keys(r.strategies).sort(),["BREAKOUT","LIQUIDITY_SWEEP","RANGE_REVERSION","TREND_PULLBACK"]);
+});
+test("MTF filter rejects invalid chronology and does not bridge gaps",()=>{
+  const bars=sampleBars(600);
+  bars[300].time+=3600;
+  const r=runPredatorMtfFilteredWalkForward(bars);
+  assert.equal(r.ok,true);
+  assert.equal(r.liveTrading,false);
+  assert.ok(r.diagnostics.usableSegments>=2);
 });
