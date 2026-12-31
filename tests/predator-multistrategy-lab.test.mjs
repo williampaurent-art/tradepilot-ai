@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { evaluatePredatorMultiStrategy, normalizeDukascopyRows, runPredatorMultiStrategyWalkForward, runPredatorMtfFilteredWalkForward } from "../src/predator-multistrategy-lab.js";
+import { evaluatePredatorMultiStrategy, normalizeDukascopyRows, runPredatorMultiStrategyWalkForward, runPredatorMtfFilteredWalkForward, runPredatorRollingDevelopmentFolds } from "../src/predator-multistrategy-lab.js";
 
 function sampleBars(n=500) {
   const out=[]; let p=2300;
@@ -91,4 +91,20 @@ test("MTF filter rejects invalid chronology and does not bridge gaps",()=>{
   assert.equal(r.ok,true);
   assert.equal(r.liveTrading,false);
   assert.ok(r.diagnostics.usableSegments>=2);
+});
+
+
+test("rolling folds are disjoint, chronological, development-only and research-only",()=>{
+  const bars=sampleBars(6000);
+  const r=runPredatorRollingDevelopmentFolds(bars,{foldCount:3});
+  assert.equal(r.ok,true);
+  assert.equal(r.status,"DEVELOPMENT_ONLY_ROLLING_FOLDS");
+  assert.equal(r.liveTrading,false);
+  assert.equal(r.foldCount,3);
+  assert.ok(r.excludedFinalHoldoutBars>0);
+  for(let i=0;i<r.folds.length;i++){
+    assert.ok(r.folds[i].evaluationStart<r.folds[i].evaluationEndExclusive);
+    if(i)assert.ok(r.folds[i-1].evaluationEndExclusive<=r.folds[i].evaluationStart);
+  }
+  assert.ok(r.folds.at(-1).evaluationEndExclusive<=r.globalDevelopmentEnd+60);
 });
