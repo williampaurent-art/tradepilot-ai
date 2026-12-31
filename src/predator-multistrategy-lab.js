@@ -164,10 +164,18 @@ function simulateOne(bars,signalIndex,signal,config) {
     // Long exits execute on Bid; short exits execute on Ask.
     const exitHigh=side===1?bar.high:(askComplete?bar.askHigh:bar.high+s);
     const exitLow=side===1?bar.low:(askComplete?bar.askLow:bar.low+s);
+    const executableOpen=side===1?bar.open:(askComplete?bar.askOpen:bar.open+s);
     const hitStop=side===1?exitLow<=stop:exitHigh>=stop;
     const hitTarget=side===1?exitHigh>=target:exitLow<=target;
+    // A stop gapped through at the bar open must fill at the worse executable
+    // open, not at the unavailable stop price. Target gaps remain conservatively
+    // filled at the limit price (no assumed price improvement).
+    const stopGap=side===1?executableOpen<stop:executableOpen>stop;
     // Conservative ordering when OHLC cannot reveal which level came first.
-    if(hitStop){exit=stop-side*config.slippagePerSide;outcome="SL";exitIndex=j;break;}
+    if(hitStop){
+      const stopFill=stopGap?executableOpen:stop;
+      exit=stopFill-side*config.slippagePerSide;outcome=stopGap?"SL_GAP":"SL";exitIndex=j;break;
+    }
     if(hitTarget){exit=target-side*config.slippagePerSide;outcome="TP";exitIndex=j;break;}
   }
   if(exit===null&&end<bars.length-1){
