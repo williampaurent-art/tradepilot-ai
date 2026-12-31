@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import zlib from "node:zlib";
-import { runPredatorMultiStrategyWalkForward } from "../src/predator-multistrategy-lab.js";
+import { runPredatorMultiStrategyWalkForward, runPredatorMtfFilteredWalkForward } from "../src/predator-multistrategy-lab.js";
 
 const input=process.env.HISTORY_GZ;
 const output=process.env.REPORT_JSON || "predator-history-report.json";
@@ -31,12 +31,27 @@ for(const scenario of scenarios){
   reports.push({scenario:name,options,result,elapsedSeconds:Math.round((Date.now()-started)/1000)});
   console.log(name,"complete in",reports.at(-1).elapsedSeconds,"seconds");
 }
+console.log("Running M15/M5/M1 filtered experiment (research only)...");
+const mtfStarted=Date.now();
+const mtfResult=runPredatorMtfFilteredWalkForward(bars,{
+  minScore:65,stopAtr:1,rewardRisk:1.5,maxHoldBars:60,
+  slippagePerSide:0.05,commissionPerSide:0,
+  maxSpread:0.8,maxSpreadAtrRatio:0.25,minAtr:0.05,maxAtr:8,
+  instrument:"XAUUSD"
+});
+if(!mtfResult.ok)throw new Error("MTF_FILTERED experiment failed: "+mtfResult.status);
+const mtfReport={scenario:"M15_M5_M1_FILTERED_EXPERIMENT",result:mtfResult,
+  elapsedSeconds:Math.round((Date.now()-mtfStarted)/1000)};
+console.log("MTF experiment complete in",mtfReport.elapsedSeconds,"seconds");
+for(const [strategy,data] of Object.entries(mtfResult.strategies))
+  console.log("MTF",strategy,JSON.stringify({development:data.development,holdout:data.holdout,evidence:data.evidence}));
+console.log("MTF DIAGNOSTICS",JSON.stringify(mtfResult.diagnostics));
 const manifest={
   schema:"TRADEPILOT_PREDATOR_HISTORICAL_BACKTEST_V1",
   source:"Dukascopy Bid/Ask M1 archive; not broker-specific execution data",
   archiveRows:rows.length,
   firstTimestamp:bars[0]?.time,lastTimestamp:bars.at(-1)?.time,
-  scenarios:reports
+  scenarios:reports,\n  mtfExperiment:mtfReport
 };
 fs.writeFileSync(output,JSON.stringify(manifest,null,2));
 console.log("REPORT_WRITTEN",output);
