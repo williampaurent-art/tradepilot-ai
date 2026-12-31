@@ -128,6 +128,8 @@ export function evaluatePredatorMultiStrategy(bars=[],options={}) {
   const config={...DEFAULTS,...options};
   const invalid=validBars(bars);
   if (invalid) return {ok:false,status:invalid,liveTrading:false,candidates:[],diagnostics:[invalid]};
+  for(let i=1;i<bars.length;i++)if(bars[i].time-bars[i-1].time!==60)
+    return {ok:false,status:"NON_CONTIGUOUS_INPUT",liveTrading:false,candidates:[],diagnostics:["NON_CONTIGUOUS_INPUT"]};
   const series=buildFeatureSeries(bars);
   const evaluated=evaluateAt(bars,bars.length-1,config,series);
   return {ok:true,status:evaluated.candidates.length?"CANDIDATES":"WAIT",instrument:options.instrument||"XAUUSD",
