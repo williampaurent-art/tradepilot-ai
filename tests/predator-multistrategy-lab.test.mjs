@@ -46,9 +46,7 @@ test("Dukascopy rows normalize into explicit Bid/Ask OHLC",()=>{
   assert.deepEqual(r.bars[0],{time:1_700_000_000,open:2300,high:2301,low:2299,close:2300.5,askOpen:2300.2,askHigh:2301.2,askLow:2299.2,askClose:2300.7,volume:12});
 });
 test("walk-forward segments market closures instead of rejecting or bridging gaps",()=>{
-  const bars=sampleBars(600);
-  bars.splice(260,0,...sampleBars(4).map((b,i)=>({...b,time:bars[259].time+3600+(i*60)})));
-  bars.sort((a,b)=>a.time-b.time);
+  const bars=sampleBars(600).map((b,i)=>i>=260?{...b,time:b.time+3600}:b);
   const r=runPredatorMultiStrategyWalkForward(bars);
   assert.equal(r.ok,true);
   assert.ok(r.segments>=2);
