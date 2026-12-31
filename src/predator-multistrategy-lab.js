@@ -136,7 +136,9 @@ function simulateOne(bars,signalIndex,signal,config) {
   // Bid/Ask spread is already embedded in executable entry/exit prices:
   // BUY enters Ask and exits Bid; SELL enters Bid and exits Ask.
   // Subtracting spread again would double-count it.
-  const executionCosts=2*config.slippagePerSide+2*config.commissionPerSide;
+  // Slippage is already embedded in executable entry/exit prices; only
+  // commissions remain to be deducted here.
+  const executionCosts=2*config.commissionPerSide;
   const net=gross-executionCosts;
   return {strategy:signal.strategy,direction:signal.direction,signalTime:bars[signalIndex].time,entryTime:entryBar.time,exitTime:bars[exitIndex].time,
     outcome,entry:round(entry),exit:round(exit),spread:round(spread),gross:round(gross),net:round(net),
