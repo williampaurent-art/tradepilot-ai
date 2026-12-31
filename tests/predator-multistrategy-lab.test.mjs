@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { evaluatePredatorMultiStrategy, normalizeDukascopyRows, runPredatorMultiStrategyWalkForward, runPredatorMtfFilteredWalkForward, runPredatorRollingDevelopmentFolds } from "../src/predator-multistrategy-lab.js";
+import { evaluatePredatorMultiStrategy, normalizeDukascopyRows, runPredatorMultiStrategyWalkForward, runPredatorMtfFilteredWalkForward, runPredatorRollingDevelopmentFolds, simulatePredatorTradeForResearch } from "../src/predator-multistrategy-lab.js";
 
 function sampleBars(n=500) {
   const out=[]; let p=2300;
@@ -107,4 +107,33 @@ test("rolling folds are disjoint, chronological, development-only and research-o
     if(i)assert.ok(r.folds[i-1].evaluationEndExclusive<=r.folds[i].evaluationStart);
   }
   assert.ok(r.folds.at(-1).evaluationEndExclusive<=r.globalDevelopmentEnd+60);
+});
+
+
+test("simulator fills a long stop at the adverse opening gap, not at the stop price",()=>{
+  const bars=[
+    {time:1_700_000_000,open:100,high:100.2,low:99.8,close:100},
+    {time:1_700_000_060,open:100,high:100.3,low:99.9,close:100.1},
+    {time:1_700_000_120,open:98,high:99,low:97.5,close:98.5}
+  ];
+  const trade=simulatePredatorTradeForResearch(bars,0,
+    {strategy:"TEST",direction:"BUY",stopDistance:1,targetDistance:1.5},
+    {spreadFallback:0.2,slippagePerSide:0.05,maxHoldBars:10});
+  assert.equal(trade.outcome,"SL_GAP");
+  assert.equal(trade.exit,97.95);
+  assert.ok(trade.exit<99.25);
+});
+
+test("simulator fills a short stop at the adverse Ask opening gap",()=>{
+  const bars=[
+    {time:1_700_000_000,open:100,high:100.2,low:99.8,close:100},
+    {time:1_700_000_060,open:100,high:100.3,low:99.9,close:100.1},
+    {time:1_700_000_120,open:101,high:102,low:100.8,close:101.5}
+  ];
+  const trade=simulatePredatorTradeForResearch(bars,0,
+    {strategy:"TEST",direction:"SELL",stopDistance:1,targetDistance:1.5},
+    {spreadFallback:0.2,slippagePerSide:0.05,maxHoldBars:10});
+  assert.equal(trade.outcome,"SL_GAP");
+  assert.equal(trade.exit,101.25);
+  assert.ok(trade.exit>101.15);
 });
