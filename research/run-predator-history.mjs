@@ -68,7 +68,8 @@ const manifest={
   archiveRows:rows.length,
   firstTimestamp:bars[0]?.time,lastTimestamp:bars.at(-1)?.time,
   scenarios:reports,
-  mtfExperiment:mtfReport,\n  rollingDevelopment:rollingReport
+  mtfExperiment:mtfReport, 
+  rollingDevelopment:rollingReport
 };
 fs.writeFileSync(output,JSON.stringify(manifest,null,2));
 console.log("REPORT_WRITTEN",output);
