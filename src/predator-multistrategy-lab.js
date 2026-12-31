@@ -225,7 +225,7 @@ export function runPredatorMultiStrategyWalkForward(bars=[],options={}) {
   }
   const all={TREND_PULLBACK:[],LIQUIDITY_SWEEP:[],BREAKOUT:[],RANGE_REVERSION:[]};
   const diagnostics={inputBars:bars.length,usableSegments:segments.length,usableBars:segments.reduce((n,x)=>n+x.rows.length,0),
-    shortFragmentsExcluded:0,signals:0,overlapSignalsSuppressed:0,openAtSegmentEnd:0};
+    shortFragmentsExcluded:0,signals:0,overlapSignalsSuppressed:0,openAtSegmentEnd:0,splitBoundaryTradesExcluded:0};
   diagnostics.shortFragmentsExcluded=bars.length-diagnostics.usableBars;
   for(const segment of segments){
     const rows=segment.rows,series=buildFeatureSeries(rows);
