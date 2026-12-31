@@ -68,3 +68,15 @@ The direct JavaScript baseline reports 300,102 eligible signals and 273,396 over
 ## Earlier preliminary Python reproduction — superseded
 
 The earlier Python reproduction was not a direct execution of the JavaScript module and produced materially different counts and metrics. It is retained only as historical research context and must not be used as the authoritative baseline. Use the direct Node report above for future comparisons.
+
+
+## Experimental M15/M5/M1 filter (added 2026-12-31)
+
+A separate research function, `runPredatorMtfFilteredWalkForward`, now tests a stricter sequence without changing the original baseline:
+- M15 regime: EMA 9/21/50 alignment and close beyond EMA21 on the latest fully closed M15 candle.
+- M5 confirmation: EMA 9/21 alignment and close beyond the prior fully closed M5 candle high (BUY) or low (SELL).
+- M1 trigger: the existing closed-candle candidate rules; simulated execution is no earlier than the next M1 open.
+- Execution-quality vetoes: spread no greater than $0.80 and no greater than 0.25 × M1 ATR; M1 ATR constrained to $0.05–$8.00.
+- M5/M15 bars are built only from complete UTC-aligned contiguous M1 buckets. Incomplete buckets are ignored; indicators never cross missing-minute gaps.
+
+These initial thresholds are hypotheses, not optimized parameters or broker-calibrated limits. The new filtered replay is added to the direct Node historical runner as a separate experiment alongside the unchanged baseline. Its comparison on the previously inspected 60/40 split is diagnostic only: that holdout is consumed and must not be used to tune filters. Use development-only rolling folds for any refinement and reserve a fresh untouched forward period for final evaluation. No filtered performance result is claimed until the updated Node replay finishes successfully.
