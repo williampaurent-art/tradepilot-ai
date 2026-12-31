@@ -29,6 +29,7 @@ test("walk-forward keeps chronological holdout separate and reports all strategy
   assert.equal(r.ok,true);assert.equal(r.status,"RESEARCH_ONLY");assert.equal(r.liveTrading,false);
   assert.deepEqual(Object.keys(r.strategies).sort(),["BREAKOUT","LIQUIDITY_SWEEP","RANGE_REVERSION","TREND_PULLBACK"]);
   assert.ok(r.developmentBoundary>sampleBars(600)[0].time);
+  assert.ok(Number.isInteger(r.diagnostics.splitBoundaryTradesExcluded));
   for(const row of Object.values(r.strategies)) assert.ok(["INSUFFICIENT_HOLDOUT_SAMPLE","MINIMUM_SAMPLE_REACHED"].includes(row.evidence));
 });
 test("walk-forward refuses too-short histories",()=>{
