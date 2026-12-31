@@ -126,3 +126,25 @@ The M15/M5/M1 filter reduced trade counts substantially but did not establish ro
 Filtered fold trade counts are too small for reliable confidence, and the isolated positive first-fold result is not a validated edge. Spread vetoes were approximately 63,787–66,409 per fold, confirming the current spread gate blocks most candidates. Do not loosen it without broker-specific spread and execution evidence.
 
 **Decision:** reject all current strategies for production. The baseline's very low win rates and PF values suggest the present signal/exit formulation is not viable as coded. The MTF gate improves selectivity but does not fix the underlying expectancy. No merging, no Cloudflare deployment, and no live alerts change. Next work should audit trade-side execution, entry/exit ordering, stop/target fill assumptions and bid/ask accounting before adding further indicators; then test a materially different setup rather than tuning thresholds against these same folds.
+
+
+## Adverse stop-gap execution audit (2026-12-31)
+
+The simulator previously filled a stop at its stop price even when the next M1 candle opened beyond that stop. That understated losses on gap-through-stop events. The simulator now detects an adverse opening gap and fills at the worse executable open (Bid for long exits, Ask for short exits), then applies adverse slippage. Target gaps remain conservatively filled at the target limit with no assumed price improvement. The simulator is exported solely to permit deterministic research tests; it remains disconnected from production.
+
+Added deterministic tests for both long and short stop gaps. Bot engine tests, full TradePilot CI, and the five-year direct Node replay all passed on commit 33000d5a95647e6e35cc774fed06e1d2ac109b43.
+
+### Updated direct replay after gap correction
+
+The correction changes exits, which in turn changes when the next signal can be taken. These figures supersede the earlier replay tables for this code version:
+
+| Strategy | Baseline holdout trades | PF | Expectancy |
+|---|---:|---:|---:|
+| Trend pullback | 64,196 | 0.497 | -$0.6951 |
+| Liquidity sweep | 15,035 | 0.532 | -$0.6780 |
+| Breakout | 27,230 | 0.482 | -$0.7916 |
+| Range reversion | 0 | — | — |
+
+MTF filtered holdout after correction: Trend Pullback 1,617 trades / PF 0.760 / expectancy -$0.5342; Liquidity Sweep 24 / PF 0.624 / expectancy -$0.9797 (inconclusive sample); Breakout 923 / PF 0.687 / expectancy -$0.7199; Range Reversion 0. All adequately sampled strategies remain negative after costs.
+
+**Decision unchanged:** no production promotion. The gap audit removed an optimistic fill assumption but did not reveal a profitable edge. The current signal hypotheses still fail. Next step is to audit the strategy directional/entry logic and the quality of the source feed, not to adjust thresholds until a backtest looks positive.
