@@ -266,3 +266,138 @@ export function runPredatorMultiStrategyWalkForward(bars=[],options={}) {
       "Dukascopy Bid/Ask history is not the user's broker execution feed; tick-level fills, commissions and slippage may differ.",
       "Heuristic scores are not probabilities. This module is not connected to production, brokers, Telegram or order execution."]};
 }
+
+
+// Build only fully closed, UTC-aligned higher-timeframe candles. Incomplete
+// buckets and buckets spanning missing M1 minutes are discarded.
+function aggregateClosedBars(m1, minutes) {
+  const width=minutes*60, buckets=new Map();
+  for(const b of m1){
+    const start=Math.floor(b.time/width)*width;
+    if(!buckets.has(start))buckets.set(start,[]);
+    buckets.get(start).push(b);
+  }
+  const out=[];
+  for(const [time,rows] of [...buckets.entries()].sort((a,b)=>a[0]-b[0])){
+    if(rows.length!==minutes)continue;
+    let contiguous=true;
+    for(let i=1;i<rows.length;i++)if(rows[i].time-rows[i-1].time!==60)contiguous=false;
+    if(!contiguous||rows[0].time!==time||rows.at(-1).time!==time+(minutes-1)*60)continue;
+    out.push({time,open:rows[0].open,high:Math.max(...rows.map(x=>x.high)),
+      low:Math.min(...rows.map(x=>x.low)),close:rows.at(-1).close});
+  }
+  return out;
+}
+function higherTimeframeState(bars) {
+  const close=bars.map(b=>b.close),e9=ema(close,9),e21=ema(close,21),e50=ema(close,50);
+  return bars.map((bar,i)=>({time:bar.time,close:bar.close,high:bar.high,low:bar.low,
+    e9:e9[i],e21:e21[i],e50:e50[i]}));
+}
+function latestClosedIndex(series, m1CloseTime, minutes) {
+  let lo=0,hi=series.length-1,found=-1;
+  while(lo<=hi){const mid=(lo+hi)>>1;
+    if(series[mid].time+minutes*60<=m1CloseTime){found=mid;lo=mid+1;}else hi=mid-1;
+  }
+  return found;
+}
+
+/**
+ * Experimental M15 regime + M5 structure + M1 trigger filter.
+ * It is intentionally a separate research replay: existing baseline stays
+ * unchanged. All higher-timeframe candles must be fully closed before use.
+ */
+export function runPredatorMtfFilteredWalkForward(bars=[],options={}) {
+  const config={...DEFAULTS,maxSpread:0.8,maxSpreadAtrRatio:0.25,minAtr:0.05,maxAtr:8,
+    ...options};
+  if(!Array.isArray(bars)||bars.length<160)
+    return {ok:false,status:"INSUFFICIENT_WALK_FORWARD_HISTORY",liveTrading:false};
+  for(let i=0;i<bars.length;i++){
+    const b=bars[i];
+    if(!b||![b.time,b.open,b.high,b.low,b.close].every(finite)||!Number.isInteger(b.time)||
+      b.high<Math.max(b.open,b.close,b.low)||b.low>Math.min(b.open,b.close,b.high)||
+      (i&&b.time<=bars[i-1].time))
+      return {ok:false,status:"INVALID_OR_UNSORTED_OHLC",liveTrading:false};
+    const keys=["askOpen","askHigh","askLow","askClose"],n=keys.filter(k=>b[k]!==undefined).length;
+    if(n!==0&&n!==4)return {ok:false,status:"INCOMPLETE_ASK_OHLC",liveTrading:false};
+    if(n===4&&(!keys.every(k=>finite(b[k]))||b.askOpen<b.open||b.askClose<b.close||
+      b.askHigh<b.high||b.askLow<b.low||b.askHigh<Math.max(b.askOpen,b.askClose,b.askLow)||
+      b.askLow>Math.min(b.askOpen,b.askClose,b.askHigh)))
+      return {ok:false,status:"INVALID_ASK_OHLC",liveTrading:false};
+  }
+  const split=Math.floor(bars.length*.6),splitTime=bars[split].time;
+  const segments=[];let start=0;
+  for(let i=1;i<=bars.length;i++)if(i===bars.length||bars[i].time-bars[i-1].time!==60){
+    if(i-start>=80)segments.push(bars.slice(start,i));start=i;
+  }
+  const names=["TREND_PULLBACK","LIQUIDITY_SWEEP","BREAKOUT","RANGE_REVERSION"];
+  const all=Object.fromEntries(names.map(n=>[n,[]]));
+  const diagnostics={inputBars:bars.length,usableSegments:segments.length,signals:0,
+    spreadRejected:0,volatilityRejected:0,m15Rejected:0,m5Rejected:0,
+    overlapSuppressed:0,openAtSegmentEnd:0,splitBoundaryTradesExcluded:0};
+  for(const rows of segments){
+    const m1Series=buildFeatureSeries(rows);
+    const m5=higherTimeframeState(aggregateClosedBars(rows,5));
+    const m15=higherTimeframeState(aggregateClosedBars(rows,15));
+    let nextAvailable=59;
+    for(let i=59;i<rows.length-1;i++){
+      const e=evaluateAt(rows,i,config,m1Series);
+      const candidates=e.candidates.filter(c=>c.score>=config.minScore);
+      if(!candidates.length)continue;
+      if(i<nextAvailable){diagnostics.overlapSuppressed++;continue;}
+      const signalBar=rows[i],entryBar=rows[i+1];
+      const atrNow=m1Series.atrValues[i];
+      if(!finite(atrNow)||atrNow<config.minAtr||atrNow>config.maxAtr){
+        diagnostics.volatilityRejected++;continue;
+      }
+      const hasAsk=finite(entryBar.askOpen),spread=hasAsk?entryBar.askOpen-entryBar.open:
+        (finite(entryBar.spread)?entryBar.spread:config.spreadFallback);
+      if(!finite(spread)||spread>config.maxSpread||spread/atrNow>config.maxSpreadAtrRatio){
+        diagnostics.spreadRejected++;continue;
+      }
+      const direction=candidates[0].direction,side=direction==="BUY"?1:-1;
+      const m5i=latestClosedIndex(m5,signalBar.time+60,5);
+      const m15i=latestClosedIndex(m15,signalBar.time+60,15);
+      const c5=m5[m5i],p5=m5[m5i-1],c15=m15[m15i];
+      const m15Ready=c15&&[c15.e9,c15.e21,c15.e50].every(finite);
+      const m15Aligned=m15Ready&&(side===1?
+        c15.e9>c15.e21&&c15.e21>c15.e50&&c15.close>c15.e21:
+        c15.e9<c15.e21&&c15.e21<c15.e50&&c15.close<c15.e21);
+      if(!m15Aligned){diagnostics.m15Rejected++;continue;}
+      const m5Ready=c5&&p5&&[c5.e9,c5.e21].every(finite);
+      const m5Aligned=m5Ready&&(side===1?
+        c5.e9>c5.e21&&c5.close>c5.e21&&c5.close>p5.high:
+        c5.e9<c5.e21&&c5.close<c5.e21&&c5.close<p5.low);
+      if(!m5Aligned){diagnostics.m5Rejected++;continue;}
+      const signal={...candidates[0],reasons:[...candidates[0].reasons,
+        "M15 regime aligned","M5 structure confirmed","spread and M1 ATR gates passed"]};
+      const trade=simulateOne(rows,i,signal,config);diagnostics.signals++;
+      if(!trade){diagnostics.openAtSegmentEnd++;nextAvailable=rows.length;break;}
+      nextAvailable=trade.exitIndex+1;delete trade.exitIndex;all[signal.strategy].push(trade);
+    }
+  }
+  const strategies={};
+  for(const [name,trades] of Object.entries(all)){
+    const development=trades.filter(t=>t.signalTime<splitTime&&t.exitTime<splitTime);
+    const crossing=trades.filter(t=>t.signalTime<splitTime&&t.exitTime>=splitTime);
+    const holdout=trades.filter(t=>t.signalTime>=splitTime);
+    diagnostics.splitBoundaryTradesExcluded+=crossing.length;
+    strategies[name]={development:summarizeTrades(development),holdout:summarizeTrades(holdout),
+      evidence:holdout.length>=30?"MINIMUM_SAMPLE_REACHED":"INSUFFICIENT_HOLDOUT_SAMPLE"};
+  }
+  return {ok:true,status:"RESEARCH_ONLY_MTF_FILTER_EXPERIMENT",instrument:options.instrument||"XAUUSD",
+    bars:bars.length,developmentBoundary:splitTime,strategies,diagnostics,
+    filters:{m15:"EMA9/21/50 regime alignment on last fully closed M15 candle",
+      m5:"EMA9/21 alignment plus close beyond prior fully closed M5 candle high/low",
+      m1:"existing closed-candle candidate trigger",
+      spread:"entry spread <= configured maxSpread and <= maxSpreadAtrRatio * M1 ATR",
+      volatility:"minAtr <= M1 ATR <= maxAtr"},
+    costs:{slippagePerSide:config.slippagePerSide,commissionPerSide:config.commissionPerSide,
+      maxSpread:config.maxSpread,maxSpreadAtrRatio:config.maxSpreadAtrRatio,
+      minAtr:config.minAtr,maxAtr:config.maxAtr},
+    execution:"CLOSED_CANDLE_MTF_FILTER_NEXT_BAR_OPEN_SIMULATION",liveTrading:false,
+    caveats:["Research experiment only; thresholds are initial hypotheses, not optimized or broker-calibrated.",
+      "M5/M15 candles are UTC-aligned aggregates of complete contiguous M1 bars; incomplete buckets are excluded.",
+      "No higher-timeframe candle is used before its close; entry spread is sampled at next-bar open.",
+      "Dukascopy history is not the user's broker feed; validate on broker-specific Bid/Ask data.",
+      "The 60/40 holdout is already consumed from prior research and must not be used to tune these filters."]};
+}
