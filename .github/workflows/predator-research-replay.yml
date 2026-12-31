@@ -1,4 +1,5 @@
 name: Predator historical replay (research only)
+# Research replay includes reward-risk sensitivity output.
 
 on:
   push:
