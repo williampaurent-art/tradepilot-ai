@@ -156,7 +156,9 @@ export function simulatePredatorTradeForResearch(bars,signalIndex,signal,options
   const side=signal.direction==="BUY"?1:-1;
   const entry=(side===1?(hasAsk?entryBar.askOpen:entryBar.open+spread):entryBar.open)+side*config.slippagePerSide;
   const stop=entry-side*signal.stopDistance,target=entry+side*signal.targetDistance;
-  const end=Math.min(bars.length-1,signalIndex+1+config.maxHoldBars);
+  // maxHoldBars counts executable M1 bars starting with the entry candle.
+  const maxHoldEnd=signalIndex+Math.max(1,Math.floor(config.maxHoldBars));
+  const end=Math.min(bars.length-1,maxHoldEnd);
   let exit=null,outcome="OPEN",exitIndex=null;
   for(let j=signalIndex+1;j<=end;j++){
     const bar=bars[j];
@@ -179,7 +181,9 @@ export function simulatePredatorTradeForResearch(bars,signalIndex,signal,options
     }
     if(hitTarget){exit=target-side*config.slippagePerSide;outcome="TP";exitIndex=j;break;}
   }
-  if(exit===null&&end<bars.length-1){
+  // Time-exit only when the full holding window exists. If the segment ends
+  // earlier (market closure/data boundary), leave the position unresolved.
+  if(exit===null&&maxHoldEnd<bars.length){
     const b=bars[end],askComplete=finite(b.askClose);
     const s=askComplete?b.askClose-b.close:(finite(b.spread)?b.spread:config.spreadFallback);
     exit=(side===1?b.close:b.close+s)-side*config.slippagePerSide;
