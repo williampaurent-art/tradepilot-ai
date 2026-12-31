@@ -61,7 +61,7 @@ test("walk-forward enforces a single active simulated position",()=>{
 
 test("single-candle evaluator refuses to carry indicators across a market gap",()=>{
   const bars=sampleBars(100);
-  bars[70].time+=3600;
+  for(let i=70;i<bars.length;i++)bars[i].time+=3600;
   assert.equal(evaluatePredatorMultiStrategy(bars).status,"NON_CONTIGUOUS_INPUT");
 });
 test("Dukascopy normalizer rejects malformed Ask below Bid",()=>{
