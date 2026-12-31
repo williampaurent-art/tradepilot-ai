@@ -193,9 +193,17 @@ export function runPredatorMultiStrategyWalkForward(bars=[],options={}) {
   if(!Array.isArray(bars)||bars.length<160)return {ok:false,status:"INSUFFICIENT_WALK_FORWARD_HISTORY",minimumBars:160,liveTrading:false};
   // Validate chronology and each row without fabricating candles over closures.
   for(let i=0;i<bars.length;i++){
-    const rowError=validBars([...(i?bars.slice(i-1,i):[]),bars[i]]);
-    if(rowError)return {ok:false,status:rowError,liveTrading:false};
-    if(i&&bars[i].time<=bars[i-1].time)return {ok:false,status:"UNSORTED_OR_DUPLICATE_TIME",liveTrading:false};
+    const b=bars[i],base=["time","open","high","low","close"];
+    if(!b||!base.every(k=>finite(b[k]))||!Number.isInteger(b.time)||
+      b.high<Math.max(b.open,b.close,b.low)||b.low>Math.min(b.open,b.close,b.high))
+      return {ok:false,status:"INVALID_OHLC",liveTrading:false};
+    if(i&&b.time<=bars[i-1].time)return {ok:false,status:"UNSORTED_OR_DUPLICATE_TIME",liveTrading:false};
+    if(b.spread!==undefined&&(!finite(b.spread)||b.spread<0))return {ok:false,status:"INVALID_SPREAD",liveTrading:false};
+    const ak=["askOpen","askHigh","askLow","askClose"],n=ak.filter(k=>b[k]!==undefined).length;
+    if(n!==0&&n!==4)return {ok:false,status:"INCOMPLETE_ASK_OHLC",liveTrading:false};
+    if(n===4&&(!ak.every(k=>finite(b[k]))||b.askHigh<Math.max(b.askOpen,b.askClose,b.askLow)||
+      b.askLow>Math.min(b.askOpen,b.askClose,b.askHigh)||b.askOpen<b.open||b.askClose<b.close||
+      b.askHigh<b.high||b.askLow<b.low))return {ok:false,status:"INVALID_ASK_OHLC",liveTrading:false};
   }
   const split=Math.floor(bars.length*.6), splitTime=bars[split].time;
   const segments=[];let start=0;
