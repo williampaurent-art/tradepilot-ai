@@ -62,6 +62,28 @@ for(const fold of rollingResult.folds){
   console.log("ROLLING FOLD",fold.fold,JSON.stringify(fold.strategies));
   console.log("ROLLING FILTER DIAGNOSTICS",JSON.stringify(fold.mtfDiagnostics));
 }
+console.log("Running spread-threshold sensitivity on development-only rolling folds...");
+const spreadSensitivity=[];
+for(const variant of [
+  {name:"STRICT_080_025",maxSpread:0.8,maxSpreadAtrRatio:0.25},
+  {name:"BALANCED_100_035",maxSpread:1.0,maxSpreadAtrRatio:0.35},
+  {name:"WIDE_120_050",maxSpread:1.2,maxSpreadAtrRatio:0.50}
+]){
+  const started=Date.now();
+  const result=runPredatorRollingDevelopmentFolds(bars,{
+    foldCount:5,minScore:65,stopAtr:1,rewardRisk:1.5,maxHoldBars:60,
+    slippagePerSide:0.05,commissionPerSide:0,
+    maxSpread:variant.maxSpread,maxSpreadAtrRatio:variant.maxSpreadAtrRatio,
+    minAtr:0.05,maxAtr:8,instrument:"XAUUSD"
+  });
+  if(!result.ok)throw new Error("SPREAD_SENSITIVITY "+variant.name+" failed: "+result.status);
+  spreadSensitivity.push({scenario:variant.name,options:variant,result,
+    elapsedSeconds:Math.round((Date.now()-started)/1000)});
+  console.log("SPREAD SENSITIVITY",variant.name,JSON.stringify(result.folds.map(f=>({
+    fold:f.fold,trend:f.strategies.TREND_PULLBACK.mtf,breakout:f.strategies.BREAKOUT.mtf,
+    diagnostics:f.mtfDiagnostics
+  }))));
+}
 const manifest={
   schema:"TRADEPILOT_PREDATOR_HISTORICAL_BACKTEST_V1",
   source:"Dukascopy Bid/Ask M1 archive; not broker-specific execution data",
@@ -69,7 +91,7 @@ const manifest={
   firstTimestamp:bars[0]?.time,lastTimestamp:bars.at(-1)?.time,
   scenarios:reports,
   mtfExperiment:mtfReport, 
-  rollingDevelopment:rollingReport
+  rollingDevelopment:rollingReport,\n  spreadSensitivity
 };
 fs.writeFileSync(output,JSON.stringify(manifest,null,2));
 console.log("REPORT_WRITTEN",output);
