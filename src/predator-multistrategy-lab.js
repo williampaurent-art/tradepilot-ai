@@ -401,3 +401,58 @@ export function runPredatorMtfFilteredWalkForward(bars=[],options={}) {
       "Dukascopy history is not the user's broker feed; validate on broker-specific Bid/Ask data.",
       "The 60/40 holdout is already consumed from prior research and must not be used to tune these filters."]};
 }
+
+
+/**
+ * Non-overlapping rolling development folds. The original final 40% of the
+ * supplied history is excluded entirely. Each fold uses its first 60% only
+ * as local indicator warm-up/development and scores its final 40%; fold
+ * evaluation intervals are disjoint and all remain inside the global 60%.
+ * This is a research diagnostic, not a final untouched forward test.
+ */
+export function runPredatorRollingDevelopmentFolds(bars=[],options={}) {
+  if(!Array.isArray(bars)||bars.length<1000)
+    return {ok:false,status:"INSUFFICIENT_ROLLING_HISTORY",liveTrading:false};
+  for(let i=0;i<bars.length;i++){
+    const b=bars[i];
+    if(!b||![b.time,b.open,b.high,b.low,b.close].every(finite)||!Number.isInteger(b.time)||
+      b.high<Math.max(b.open,b.close,b.low)||b.low>Math.min(b.open,b.close,b.high)||
+      (i&&b.time<=bars[i-1].time))
+      return {ok:false,status:"INVALID_OR_UNSORTED_OHLC",liveTrading:false};
+  }
+  const globalDevEnd=Math.floor(bars.length*0.6);
+  const dev=bars.slice(0,globalDevEnd);
+  const foldCount=Math.max(3,Math.min(6,Math.floor(options.foldCount||5)));
+  const folds=[];
+  for(let k=0;k<foldCount;k++){
+    const start=Math.floor(k*dev.length/foldCount);
+    const end=Math.floor((k+1)*dev.length/foldCount);
+    const window=dev.slice(start,end);
+    if(window.length<500)return {ok:false,status:"FOLD_TOO_SHORT",liveTrading:false};
+    const localSplit=Math.floor(window.length*0.6);
+    const testStart=window[localSplit].time;
+    const testEnd=window.at(-1).time+60;
+    const baseline=runPredatorMultiStrategyWalkForward(window,options);
+    const mtf=runPredatorMtfFilteredWalkForward(window,options);
+    if(!baseline.ok||!mtf.ok)return {ok:false,status:"FOLD_REPLAY_FAILED",fold:k+1,
+      baselineStatus:baseline.status,mtfStatus:mtf.status,liveTrading:false};
+    const strategies={};
+    for(const name of Object.keys(baseline.strategies)){
+      strategies[name]={baseline:baseline.strategies[name].holdout,
+        mtf:mtf.strategies[name].holdout};
+    }
+    folds.push({fold:k+1,windowStart:window[0].time,windowEnd:window.at(-1).time,
+      warmupBars:localSplit,evaluationStart:testStart,evaluationEndExclusive:testEnd,
+      evaluationBars:window.length-localSplit,strategies,
+      mtfDiagnostics:mtf.diagnostics});
+  }
+  return {ok:true,status:"DEVELOPMENT_ONLY_ROLLING_FOLDS",instrument:options.instrument||"XAUUSD",
+    totalBars:bars.length,globalDevelopmentEnd:dev.at(-1).time,
+    excludedFinalHoldoutBars:bars.length-globalDevEnd,foldCount:folds.length,folds,
+    liveTrading:false,
+    caveats:["All evaluation windows are disjoint and lie strictly before the global 60/40 development boundary.",
+      "Each fold's first 60% is local warm-up/development; its last 40% is scored.",
+      "This is development-only model research, not a fresh final holdout or proof of profitability.",
+      "Do not tune against the previously consumed global holdout.",
+      "Dukascopy history is not broker-specific execution data."]};
+}
