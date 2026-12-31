@@ -10,8 +10,16 @@ function validBars(bars) {
     if (!b || ![b.time,b.open,b.high,b.low,b.close].every(finite) ||
       !Number.isInteger(b.time) || b.high < Math.max(b.open,b.close,b.low) ||
       b.low > Math.min(b.open,b.close,b.high)) return "INVALID_OHLC";
-    if (i && (b.time <= bars[i-1].time || b.time-bars[i-1].time !== 60)) return "NON_CONTIGUOUS_OR_UNSORTED";
+    if (i && b.time <= bars[i-1].time) return "UNSORTED_OR_DUPLICATE_TIME";
     if (b.spread !== undefined && (!finite(b.spread) || b.spread < 0)) return "INVALID_SPREAD";
+    const askKeys=["askOpen","askHigh","askLow","askClose"];
+    const askCount=askKeys.filter(k=>b[k]!==undefined).length;
+    if (askCount!==0 && askCount!==4) return "INCOMPLETE_ASK_OHLC";
+    if (askCount===4 && (!askKeys.every(k=>finite(b[k])) ||
+      b.askHigh < Math.max(b.askOpen,b.askClose,b.askLow) ||
+      b.askLow > Math.min(b.askOpen,b.askClose,b.askHigh) ||
+      b.askOpen < b.open || b.askClose < b.close ||
+      b.askHigh < b.high || b.askLow < b.low)) return "INVALID_ASK_OHLC";
   }
   return null;
 }
@@ -102,6 +110,20 @@ const DEFAULTS=Object.freeze({stopAtr:1,rewardRisk:1.5,maxHoldBars:60,minScore:6
  * completed candle and simulated no earlier than the next candle open.
  * Input OHLC must be a single consistent price basis (preferably Bid).
  */
+/**
+ * Convert Dukascopy rows {ts,o,h,l,c,ao,ah,al,ac,v} into the lab's
+ * explicit Bid/Ask OHLC schema. Timestamps remain UTC Unix seconds.
+ */
+export function normalizeDukascopyRows(rows=[]) {
+  if (!Array.isArray(rows)) return {ok:false,status:"INVALID_ROWS",bars:[]};
+  const bars=rows.map(r=>({
+    time:Number(r.ts),open:Number(r.o),high:Number(r.h),low:Number(r.l),close:Number(r.c),
+    askOpen:Number(r.ao),askHigh:Number(r.ah),askLow:Number(r.al),askClose:Number(r.ac),
+    volume:Number(r.v)
+  }));
+  const invalid=validBars(bars);
+  return invalid?{ok:false,status:invalid,bars:[]}:{ok:true,status:"NORMALIZED_BID_ASK_OHLC",bars};
+}
 export function evaluatePredatorMultiStrategy(bars=[],options={}) {
   const config={...DEFAULTS,...options};
   const invalid=validBars(bars);
@@ -118,32 +140,38 @@ export function evaluatePredatorMultiStrategy(bars=[],options={}) {
 function simulateOne(bars,signalIndex,signal,config) {
   const entryBar=bars[signalIndex+1];
   if (!entryBar) return null;
-  const spread=finite(entryBar.spread)?entryBar.spread:config.spreadFallback;
+  const hasAsk=finite(entryBar.askOpen)&&finite(entryBar.askHigh)&&finite(entryBar.askLow)&&finite(entryBar.askClose);
+  const spread=hasAsk?entryBar.askOpen-entryBar.open:(finite(entryBar.spread)?entryBar.spread:config.spreadFallback);
   const side=signal.direction==="BUY"?1:-1;
-  const entry=entryBar.open+(side===1?spread:0)+side*config.slippagePerSide;
+  const entry=(side===1?(hasAsk?entryBar.askOpen:entryBar.open+spread):entryBar.open)+side*config.slippagePerSide;
   const stop=entry-side*signal.stopDistance,target=entry+side*signal.targetDistance;
   const end=Math.min(bars.length-1,signalIndex+1+config.maxHoldBars);
   let exit=null,outcome="OPEN",exitIndex=null;
   for(let j=signalIndex+1;j<=end;j++){
-    const bar=bars[j], exitSpread=finite(bar.spread)?bar.spread:config.spreadFallback;
-    const hitStop=side===1?bar.low<=stop:bar.high+exitSpread>=stop;
-    const hitTarget=side===1?bar.high>=target:bar.low+exitSpread<=target;
+    const bar=bars[j];
+    const askComplete=finite(bar.askOpen)&&finite(bar.askHigh)&&finite(bar.askLow)&&finite(bar.askClose);
+    const s=askComplete?bar.askOpen-bar.open:(finite(bar.spread)?bar.spread:config.spreadFallback);
+    // Long exits execute on Bid; short exits execute on Ask.
+    const exitHigh=side===1?bar.high:(askComplete?bar.askHigh:bar.high+s);
+    const exitLow=side===1?bar.low:(askComplete?bar.askLow:bar.low+s);
+    const hitStop=side===1?exitLow<=stop:exitHigh>=stop;
+    const hitTarget=side===1?exitHigh>=target:exitLow<=target;
+    // Conservative ordering when OHLC cannot reveal which level came first.
     if(hitStop){exit=stop-side*config.slippagePerSide;outcome="SL";exitIndex=j;break;}
     if(hitTarget){exit=target-side*config.slippagePerSide;outcome="TP";exitIndex=j;break;}
   }
-  if(exit===null&&end<bars.length-1){const b=bars[end],s=finite(b.spread)?b.spread:config.spreadFallback;exit=b.close+(side===1?0:s)-side*config.slippagePerSide;outcome="TIMEOUT";exitIndex=end;}
-  if(exit===null)return null;
+  if(exit===null&&end<bars.length-1){
+    const b=bars[end],askComplete=finite(b.askClose);
+    const s=askComplete?b.askClose-b.close:(finite(b.spread)?b.spread:config.spreadFallback);
+    exit=(side===1?b.close:b.close+s)-side*config.slippagePerSide;
+    outcome="TIMEOUT";exitIndex=end;
+  }
+  if(exit===null)return null; // Still open at the segment boundary: do not recycle the slot.
   const gross=(exit-entry)*side;
-  // Bid/Ask spread is already embedded in executable entry/exit prices:
-  // BUY enters Ask and exits Bid; SELL enters Bid and exits Ask.
-  // Subtracting spread again would double-count it.
-  // Slippage is already embedded in executable entry/exit prices; only
-  // commissions remain to be deducted here.
-  const executionCosts=2*config.commissionPerSide;
-  const net=gross-executionCosts;
+  const net=gross-2*config.commissionPerSide;
   return {strategy:signal.strategy,direction:signal.direction,signalTime:bars[signalIndex].time,entryTime:entryBar.time,exitTime:bars[exitIndex].time,
     outcome,entry:round(entry),exit:round(exit),spread:round(spread),gross:round(gross),net:round(net),
-    risk:signal.stopDistance,netR:round(net/signal.stopDistance),barsHeld:exitIndex-signalIndex};
+    risk:signal.stopDistance,netR:round(net/signal.stopDistance),barsHeld:exitIndex-signalIndex,exitIndex};
 }
 function summarizeTrades(trades) {
   const wins=trades.filter(t=>t.net>0),losses=trades.filter(t=>t.net<0);
@@ -162,37 +190,59 @@ function summarizeTrades(trades) {
  */
 export function runPredatorMultiStrategyWalkForward(bars=[],options={}) {
   const config={...DEFAULTS,...options};
-  const invalid=validBars(bars);
-  if(invalid)return {ok:false,status:invalid,liveTrading:false};
-  const split=Math.floor(bars.length*.6);
-  if(split<80||bars.length-split<80)return {ok:false,status:"INSUFFICIENT_WALK_FORWARD_HISTORY",minimumBars:160,liveTrading:false};
-  const series=buildFeatureSeries(bars);
+  if(!Array.isArray(bars)||bars.length<160)return {ok:false,status:"INSUFFICIENT_WALK_FORWARD_HISTORY",minimumBars:160,liveTrading:false};
+  // Validate chronology and each row without fabricating candles over closures.
+  for(let i=0;i<bars.length;i++){
+    const rowError=validBars([...(i?bars.slice(i-1,i):[]),bars[i]]);
+    if(rowError)return {ok:false,status:rowError,liveTrading:false};
+    if(i&&bars[i].time<=bars[i-1].time)return {ok:false,status:"UNSORTED_OR_DUPLICATE_TIME",liveTrading:false};
+  }
+  const split=Math.floor(bars.length*.6), splitTime=bars[split].time;
+  const segments=[];let start=0;
+  for(let i=1;i<=bars.length;i++){
+    if(i===bars.length||bars[i].time-bars[i-1].time!==60){
+      if(i-start>=80)segments.push({start,end:i,rows:bars.slice(start,i)});
+      start=i;
+    }
+  }
   const all={TREND_PULLBACK:[],LIQUIDITY_SWEEP:[],BREAKOUT:[],RANGE_REVERSION:[]};
-  const diagnostics={evaluated:0,noSetup:0,belowThreshold:0,signals:0};
-  for(let i=59;i<bars.length-1;i++){
-    const e=evaluateAt(bars,i,config,series); diagnostics.evaluated++;
-    if(!e.candidates.length){diagnostics.noSetup++;continue;}
-    const eligible=e.candidates.filter(c=>c.score>=config.minScore);
-    if(!eligible.length){diagnostics.belowThreshold++;continue;}
-    // One candidate per candle avoids counting correlated setups as independent trades.
-    const s=eligible[0];diagnostics.signals++;
-    const trade=simulateOne(bars,i,s,config);
-    if(trade)all[s.strategy].push(trade);
+  const diagnostics={inputBars:bars.length,usableSegments:segments.length,usableBars:segments.reduce((n,x)=>n+x.rows.length,0),
+    shortFragmentsExcluded:0,signals:0,overlapSignalsSuppressed:0,openAtSegmentEnd:0};
+  diagnostics.shortFragmentsExcluded=bars.length-diagnostics.usableBars;
+  for(const segment of segments){
+    const rows=segment.rows,series=buildFeatureSeries(rows);
+    let nextAvailable=59;
+    for(let i=59;i<rows.length-1;i++){
+      if(i<nextAvailable){diagnostics.overlapSignalsSuppressed++;continue;}
+      const e=evaluateAt(rows,i,config,series);
+      if(!e.candidates.length)continue;
+      const eligible=e.candidates.filter(c=>c.score>=config.minScore);
+      if(!eligible.length)continue;
+      const signal=eligible[0],trade=simulateOne(rows,i,signal,config);
+      diagnostics.signals++;
+      if(!trade){diagnostics.openAtSegmentEnd++;nextAvailable=rows.length;break;}
+      nextAvailable=trade.exitIndex+1;
+      delete trade.exitIndex;
+      all[signal.strategy].push(trade);
+    }
   }
   const report={};
   for(const [name,trades] of Object.entries(all)){
-    const train=trades.filter(t=>t.signalTime<bars[split].time);
-    const holdout=trades.filter(t=>t.signalTime>=bars[split].time);
+    const train=trades.filter(t=>t.signalTime<splitTime);
+    const holdout=trades.filter(t=>t.signalTime>=splitTime);
     report[name]={development:summarizeTrades(train),holdout:summarizeTrades(holdout),
       evidence:holdout.length>=30?"MINIMUM_SAMPLE_REACHED":"INSUFFICIENT_HOLDOUT_SAMPLE"};
   }
   return {ok:true,status:"RESEARCH_ONLY",instrument:options.instrument||"XAUUSD",bars:bars.length,
-    developmentBoundary:bars[split].time,holdoutBoundary:bars[split].time,
-    costs:{spread:"per-bar spread if supplied; otherwise configured fallback",slippagePerSide:config.slippagePerSide,
-      commissionPerSide:config.commissionPerSide},diagnostics,strategies:report,
+    developmentBoundary:splitTime,holdoutBoundary:splitTime,segments:segments.length,
+    costs:{spread:"actual Bid/Ask OHLC when available; otherwise per-bar spread or configured fallback",
+      slippagePerSide:config.slippagePerSide,commissionPerSide:config.commissionPerSide},
+    diagnostics,strategies:report,
     execution:"CLOSED_CANDLE_SIGNAL_NEXT_BAR_OPEN_SIMULATION",liveTrading:false,
-    caveats:["One chronological 60/40 split only; use rolling walk-forward and multiple instruments before conclusions.",
+    caveats:["Chronological 60/40 split; add rolling walk-forward and regime analysis before conclusions.",
+      "Only contiguous M1 segments of at least 80 bars are tested; gaps are never synthesized or crossed by indicators/trades.",
+      "At most one position is active per segment; later signals are suppressed until exit.",
       "Intrabar TP/SL collisions are conservatively counted as SL first.",
-      "OHLC cannot reconstruct tick-level execution, queue position or true variable Bid/Ask without source data.",
+      "Dukascopy Bid/Ask history is not the user's broker execution feed; tick-level fills, commissions and slippage may differ.",
       "Heuristic scores are not probabilities. This module is not connected to production, brokers, Telegram or order execution."]};
 }
