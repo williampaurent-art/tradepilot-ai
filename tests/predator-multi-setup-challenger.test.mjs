@@ -49,3 +49,15 @@ test("historical runner rejects unknown strategy names", () => {
   }));
   assert.throws(() => runPredatorHistoricalBacktest(rows, { strategy: "magic" }), /Invalid Predator/);
 });
+
+test("historical report exposes daily opportunity frequency and setup diagnostics", () => {
+  const rows = candles().map(bar => ({
+    ...bar,
+    ao: bar.o + 0.22, ah: bar.h + 0.22, al: bar.l + 0.22, ac: bar.c + 0.22
+  }));
+  const report = runPredatorHistoricalBacktest(rows, { strategy: "challenger" });
+  assert.equal(report.dailyFrequency.activeUtcDays > 0, true);
+  assert.equal(report.dailyFrequency.averageTradesPerActiveDay, 0);
+  assert.deepEqual(report.bySetup, {});
+  assert.equal(report.tradeLog.length, report.all.trades);
+});

@@ -68,6 +68,8 @@ export function runPredatorHistoricalBacktest(rows, options = {}) {
       outcome, pnl: Number(pnl.toFixed(5)),
       spreadAtEntry: Number((entryBar.ao - entryBar.o).toFixed(5)),
       barsHeld: Math.max(1, exitIndex - entryIndex + 1),
+      matchedPatterns: Array.isArray(signal.matchedPatterns) && signal.matchedPatterns.length ? [...signal.matchedPatterns] : ["ABSORPTION_SIMILARITY"],
+      utcDate: new Date(rows[i].ts * 1000).toISOString().slice(0,10),
       utcMonth: new Date(rows[i].ts * 1000).toISOString().slice(0,7)
     });
     activeUntil = exitIndex;
@@ -99,7 +101,21 @@ export function runPredatorHistoricalBacktest(rows, options = {}) {
     };
   };
   const monthly = {};
-  for (const t of trades) (monthly[t.utcMonth] ??= []).push(t);
+  const dailyTrades = {};
+  const activeDates = new Set(rows.map(row => new Date(row.ts * 1000).toISOString().slice(0,10)));
+  const setupTrades = {};
+  for (const t of trades) {
+    (monthly[t.utcMonth] ??= []).push(t);
+    (dailyTrades[t.utcDate] ??= []).push(t);
+    for (const pattern of t.matchedPatterns) (setupTrades[pattern] ??= []).push(t);
+  }
+  const dailyCounts = [...activeDates].sort().map(date => dailyTrades[date]?.length ?? 0);
+  const sortedDailyCounts = [...dailyCounts].sort((a,b)=>a-b);
+  const medianDailyTrades = sortedDailyCounts.length
+    ? (sortedDailyCounts.length % 2
+      ? sortedDailyCounts[(sortedDailyCounts.length-1)/2]
+      : (sortedDailyCounts[sortedDailyCounts.length/2-1] + sortedDailyCounts[sortedDailyCounts.length/2]) / 2)
+    : null;
   return {
     schema: "TRADEPILOT_PREDATOR_HISTORICAL_BACKTEST_V1",
     instrument: "XAUUSD", timeframe: "M1", source: "Dukascopy aligned Bid/Ask historical candles",
@@ -117,6 +133,17 @@ export function runPredatorHistoricalBacktest(rows, options = {}) {
       SELL: summarize(trades.filter(t=>t.direction==="SELL"))
     },
     monthly: Object.fromEntries(Object.entries(monthly).map(([month,items])=>[month,summarize(items)])),
+    bySetup: Object.fromEntries(Object.entries(setupTrades).map(([setup,items])=>[setup,summarize(items)])),
+    dailyFrequency: {
+      activeUtcDays: activeDates.size,
+      daysWithTrades: dailyCounts.filter(count=>count>0).length,
+      averageTradesPerActiveDay: activeDates.size ? Number((trades.length/activeDates.size).toFixed(3)) : null,
+      medianTradesPerActiveDay: medianDailyTrades,
+      maxTradesInOneDay: dailyCounts.length ? Math.max(...dailyCounts) : 0,
+      daysMeetingEightTradeTarget: dailyCounts.filter(count=>count>=8).length,
+      percentActiveDaysMeetingEightTradeTarget: activeDates.size ? Number((dailyCounts.filter(count=>count>=8).length/activeDates.size*100).toFixed(2)) : null,
+      tradesByUtcDate: Object.fromEntries([...activeDates].sort().map(date=>[date,dailyTrades[date]?.length ?? 0]))
+    },
     tradeLog: trades,
     limitations: [
       "Historical Dukascopy Bid/Ask is not the user's broker execution feed.",
