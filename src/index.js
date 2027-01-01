@@ -24,7 +24,6 @@ import { createMovementStudy, updateMovementStudies, summarizeMovementStudies } 
 import { consumeWorkspaceRateLimitNative } from "./workspace-rate-limit.js";
 import { writeKVCoalesced } from "./kv-write-coalescer.js";
 import { advancePredatorShadowJournal, convertMidCandlesToSyntheticBid } from "./tradepilot-predator-shadow-journal.js";
-import { buildPredatorTelegramContext, formatPredatorTelegramContext } from "./predator-telegram-context.js";
 import { CRYPTO_INTERVALS } from "./crypto-intervals.js";
 import { getFalseBreakoutEntryBlock } from "./market-phase-entry-gate.js";
 import { getReversalConflictBlock } from "./reversal-conflict-gate.js";
@@ -2440,6 +2439,40 @@ async function sendTelegram(env, textMessage) {
       telegramMessageId: result.result?.message_id ?? null
     }
   };
+}
+
+// Read-only bridge: Predator shadow output enriches a confirmed alert but never creates an entry.
+function buildPredatorTelegramContext(shadowStatus, signal, now = Date.now()) {
+  const evaluation = shadowStatus?.lastEvaluation;
+  const signalTs = Number(evaluation?.signalTs);
+  const completedAt = (signalTs + 60) * 1000;
+  if (shadowStatus?.ok !== true || shadowStatus?.mode !== "SHADOW_ONLY" ||
+      !Number.isFinite(signalTs) || !Number.isFinite(completedAt) ||
+      completedAt > now + 30_000 || now - completedAt > 6 * 60_000) {
+    return { status: "UNAVAILABLE", direction: "WAIT", alignment: "NOT_CHECKED" };
+  }
+  const direction = ["BUY", "SELL"].includes(evaluation.action) ? evaluation.action : "WAIT";
+  const mainDirection = signal?.signal === "ACHAT" ? "BUY" : signal?.signal === "VENTE" ? "SELL" : "WAIT";
+  const alignment = direction === "WAIT" ? "NO_SETUP"
+    : mainDirection === "WAIT" ? "MAIN_WAIT"
+      : direction === mainDirection ? "CONCORDANT" : "DIVERGENT";
+  return { status: "FRESH_SHADOW_OBSERVATION", direction, alignment };
+}
+
+function formatPredatorTelegramContext(context) {
+  if (!context || context.status !== "FRESH_SHADOW_OBSERVATION") {
+    return ["🧪 Predator LAB : observation indisponible / périmée — aucune confirmation ajoutée."];
+  }
+  const direction = context.direction === "BUY" ? "ACHAT" : context.direction === "SELL" ? "VENTE" : "ATTENTE";
+  const alignment = context.alignment === "CONCORDANT" ? "concorde avec le moteur principal"
+    : context.alignment === "DIVERGENT" ? "DIVERGENCE avec le moteur principal"
+      : context.alignment === "MAIN_WAIT" ? "moteur principal en attente"
+        : "aucune configuration Predator";
+  return [
+    "🧪 Predator LAB (simulation) : " + direction,
+    "Lecture croisée : " + alignment,
+    "⚠️ Recherche expérimentale uniquement — ne constitue pas un signal d'entrée."
+  ];
 }
 
 function buildAlertMessage(signal) {
