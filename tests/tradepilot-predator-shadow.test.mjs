@@ -18,9 +18,9 @@ function observation(overrides = {}) {
 
 test("creates a deterministic BUY observation at next contiguous M1 Ask open", () => {
   const item = observation();
-  assert.equal(item.entryPrice, 2000.2);
-  assert.equal(item.tpPrice, 2005.2);
-  assert.equal(item.slPrice, 1995.2);
+  assert.equal(item.entryPrice, 2000.22);
+  assert.equal(item.tpPrice, 2005.22);
+  assert.equal(item.slPrice, 1995.22);
   assert.equal(item.status, "OPEN");
   assert.equal(item.id, `XAUUSD:absorption-v1:BUY:${signalBar.ts}`);
 });
@@ -87,7 +87,7 @@ test("deduplicates identical observation IDs and rejects conflicting duplicates"
 test("creates a SELL observation at next contiguous M1 Bid open with mirrored targets", () => {
   const result = createPredatorShadowObservation({
     signal: { action: "SELL", status: "SHADOW_ONLY" }, signalBar, nextBar,
-    spread: 0.2, strategyVersion: "absorption-bidirectional-v2"
+    spread: 0.22, strategyVersion: "absorption-bidirectional-v2"
   });
   assert.equal(result.ok, true);
   assert.equal(result.observation.entryPrice, 2000);
@@ -99,7 +99,7 @@ test("creates a SELL observation at next contiguous M1 Bid open with mirrored ta
 test("resolves SELL TP from Bid low and SELL SL from Bid high", () => {
   const opened = createPredatorShadowObservation({
     signal: { action: "SELL", status: "SHADOW_ONLY" }, signalBar, nextBar,
-    spread: 0.2, strategyVersion: "absorption-bidirectional-v2"
+    spread: 0.22, strategyVersion: "absorption-bidirectional-v2"
   }).observation;
   const tp = resolvePredatorShadowObservation(opened, [
     nextBar, { ts: nextBar.ts + 60, o: 2000, h: 2001, l: 1994, c: 1996 }
