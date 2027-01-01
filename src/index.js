@@ -24,6 +24,7 @@ import { createMovementStudy, updateMovementStudies, summarizeMovementStudies } 
 import { consumeWorkspaceRateLimitNative } from "./workspace-rate-limit.js";
 import { writeKVCoalesced } from "./kv-write-coalescer.js";
 import { advancePredatorShadowJournal, convertMidCandlesToSyntheticBid } from "./tradepilot-predator-shadow-journal.js";
+import { advancePredatorPullbackReclaimJournal } from "./tradepilot-predator-reclaim-forward.js";
 import { CRYPTO_INTERVALS } from "./crypto-intervals.js";
 import { getFalseBreakoutEntryBlock } from "./market-phase-entry-gate.js";
 import { getReversalConflictBlock } from "./reversal-conflict-gate.js";
@@ -315,7 +316,7 @@ function normalizeBars(payload) {
 // RECUPERATION DES BOUGIES
 // --------------------------------------------------
 
-async function fetchCandles(timeframe, limit = 200, env = null) {
+async function fetchCandles(timeframe, limit = 200, env = null, maxCandles = CONFIG.MAX_CANDLES) {
   const tf = TIMEFRAMES[timeframe];
 
   if (!tf) {
@@ -326,7 +327,7 @@ async function fetchCandles(timeframe, limit = 200, env = null) {
   url.searchParams.set("interval", tf.interval);
   url.searchParams.set(
     "limit",
-    String(Math.min(CONFIG.MAX_CANDLES, Math.max(30, limit)))
+    String(Math.min(maxCandles, Math.max(30, limit)))
   );
 
   const response = await fetch(url.toString(), {
@@ -357,7 +358,7 @@ async function fetchCandles(timeframe, limit = 200, env = null) {
     );
   }
 
-  const selected = closed.slice(-Math.min(limit, CONFIG.MAX_CANDLES));
+  const selected = closed.slice(-Math.min(limit, maxCandles));
   selected.sourceIntegrity = bars.sourceIntegrity;
   return selected;
 }
@@ -3701,12 +3702,40 @@ async function runPredatorShadowForwardCycle(env) {
   if (!env?.TP_STATE || typeof env.TP_STATE.get !== "function" || typeof env.TP_STATE.put !== "function") {
     throw new Error("KV shadow storage unavailable");
   }
-  const bars = await fetchCandles("M1", 250, env);
+  const bars = await fetchCandles("M1", 400, env, 400);
   let observedSpread = 0.22;
   // BiQuote OHLC is Mid, not Bid. Convert using the configured spread assumption.
   const converted = convertMidCandlesToSyntheticBid(bars, observedSpread);
   if (!converted.ok) throw new Error(converted.reason);
   const closedM1 = converted.bars;
+  // Separate forward-only journal for the isolated Pullback Reclaim hypothesis.
+  // This journal never sends Telegram messages and never touches production signals.
+  const reclaimJournalKey = "predator_pullback_reclaim_forward_journal_v1";
+  const reclaimStatusKey = "predator_pullback_reclaim_forward_status_v1";
+  try {
+    let reclaimState = {};
+    const reclaimRaw = await env.TP_STATE.get(reclaimJournalKey);
+    if (reclaimRaw) {
+      try { reclaimState = JSON.parse(reclaimRaw); }
+      catch { throw new Error("Pullback Reclaim shadow journal state is invalid JSON"); }
+    }
+    const reclaimResult = advancePredatorPullbackReclaimJournal(reclaimState, closedM1, Date.now(), undefined, observedSpread);
+    if (!reclaimResult.ok) throw new Error(reclaimResult.reason);
+    await env.TP_STATE.put(reclaimJournalKey, JSON.stringify(reclaimResult.state), { expirationTtl: 365 * 86400 });
+    await writeKVCoalesced(env, reclaimStatusKey, {
+      ok: true, mode: "SHADOW_ONLY", liveTrading: false, instrument: "XAUUSD",
+      strategyVersion: reclaimResult.state.strategyVersion,
+      created: reclaimResult.created, open: reclaimResult.open, total: reclaimResult.total,
+      stats: reclaimResult.stats, lastEvaluation: reclaimResult.lastEvaluation || null,
+      updatedAt: new Date().toISOString()
+    }, 30 * 86400);
+  } catch (reclaimError) {
+    await writeKVCoalesced(env, reclaimStatusKey, {
+      ok: false, mode: "SHADOW_ONLY", liveTrading: false,
+      reason: String(reclaimError?.message || reclaimError),
+      updatedAt: new Date().toISOString()
+    }, 7 * 86400);
+  }
   const newest = closedM1[closedM1.length - 1];
   const newestBarAgeSeconds = (Date.now() - (newest.ts + 60) * 1000) / 1000;
   if (!Number.isFinite(newestBarAgeSeconds) || newestBarAgeSeconds < -5 || newestBarAgeSeconds > 180) {
@@ -7502,7 +7531,7 @@ async function handleWorkerRequest(request, env) {
     ]);
     const publicApiRoutes = new Set([
       "/api/public-config", "/signal-history", "/x10",
-      "/dashboard-data", "/api/oracle/market", "/edge-stats", "/sniper-stats", "/api/market-vision/performance", "/api/regime-transition/performance", "/api/oracle/latest", "/api/predator-trades"
+      "/dashboard-data", "/api/oracle/market", "/edge-stats", "/sniper-stats", "/api/market-vision/performance", "/api/regime-transition/performance", "/api/oracle/latest", "/api/predator-trades", "/api/predator-reclaim-trades"
     ]);
     if (request.method === "GET" && upstreamRoutes.has(path)) {
       const limited = await enforcePublicRateLimit(request, env, path, "upstream");
@@ -7531,6 +7560,30 @@ async function handleWorkerRequest(request, env) {
 
       if (path === "/status") {
         return await handleStatus(env);
+      }
+
+      if (path === "/api/predator-reclaim-trades" && request.method === "GET") {
+        if (!env?.TP_STATE || typeof env.TP_STATE.get !== "function") {
+          return json({ ok: false, error: "Pullback Reclaim journal storage unavailable", records: [] }, 503);
+        }
+        try {
+          const [rawJournal, rawStatus] = await Promise.all([
+            env.TP_STATE.get("predator_pullback_reclaim_forward_journal_v1"),
+            env.TP_STATE.get("predator_pullback_reclaim_forward_status_v1")
+          ]);
+          const journal = rawJournal ? JSON.parse(rawJournal) : null;
+          const status = rawStatus ? JSON.parse(rawStatus) : null;
+          const records = Array.isArray(journal?.records) ? journal.records.slice(-100).reverse() : [];
+          return json({
+            ok: status?.ok === true, instrument: "XAUUSD",
+            strategyVersion: journal?.strategyVersion || "predator-pullback-reclaim-forward-v1",
+            mode: "SHADOW_ONLY", liveTrading: false,
+            total: Array.isArray(journal?.records) ? journal.records.length : 0,
+            stats: status?.stats || null, status, records
+          });
+        } catch {
+          return json({ ok: false, error: "Pullback Reclaim journal unreadable", records: [] }, 500);
+        }
       }
 
       if (path === "/api/predator-trades" && request.method === "GET") {
