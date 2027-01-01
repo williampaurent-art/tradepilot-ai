@@ -316,7 +316,7 @@ function normalizeBars(payload) {
 // RECUPERATION DES BOUGIES
 // --------------------------------------------------
 
-async function fetchCandles(timeframe, limit = 200, env = null, maxCandles = CONFIG.MAX_CANDLES) {
+async function fetchCandles(timeframe, limit = 200, env = null, maxCandles = CONFIG.MAX_CANDLES, minClosedCandles = 55) {
   const tf = TIMEFRAMES[timeframe];
 
   if (!tf) {
@@ -351,7 +351,7 @@ async function fetchCandles(timeframe, limit = 200, env = null, maxCandles = CON
     bar.time + tf.ms <= now
   );
 
-  if (closed.length < 55) {
+  if (closed.length < minClosedCandles) {
     throw new Error(
       `Historique insuffisant pour ${timeframe} : ` +
       `${closed.length} bougies cloturees.`
@@ -3702,7 +3702,7 @@ async function runPredatorShadowForwardCycle(env) {
   if (!env?.TP_STATE || typeof env.TP_STATE.get !== "function" || typeof env.TP_STATE.put !== "function") {
     throw new Error("KV shadow storage unavailable");
   }
-  const bars = await fetchCandles("M1", 400, env, 400);
+  const bars = await fetchCandles("M1", 300, env, 300, 200);
   let observedSpread = 0.22;
   // BiQuote OHLC is Mid, not Bid. Convert using the configured spread assumption.
   const converted = convertMidCandlesToSyntheticBid(bars, observedSpread);
@@ -3719,13 +3719,31 @@ async function runPredatorShadowForwardCycle(env) {
       try { reclaimState = JSON.parse(reclaimRaw); }
       catch { throw new Error("Pullback Reclaim shadow journal state is invalid JSON"); }
     }
-    const reclaimResult = advancePredatorPullbackReclaimJournal(reclaimState, closedM1, Date.now(), undefined, observedSpread);
+    // BiQuote's documented rolling M1 window is capped at 300 bars. Pull
+    // M5/M15 independently so the feature engine still has 25/21 completed
+    // higher-timeframe candles without pretending 360 M1 candles exist.
+    const [m5Raw, m15Raw] = await Promise.all([
+      fetchCandles("M5", 30, env, 250, 25),
+      fetchCandles("M15", 25, env, 250, 21)
+    ]);
+    const m5Converted = convertMidCandlesToSyntheticBid(m5Raw, observedSpread);
+    const m15Converted = convertMidCandlesToSyntheticBid(m15Raw, observedSpread);
+    if (!m5Converted.ok) throw new Error("M5 context: " + m5Converted.reason);
+    if (!m15Converted.ok) throw new Error("M15 context: " + m15Converted.reason);
+    const higherTimeframes = {
+      m5Bars: m5Converted.bars,
+      m15Bars: m15Converted.bars
+    };
+    const reclaimResult = advancePredatorPullbackReclaimJournal(
+      reclaimState, closedM1, Date.now(), undefined, observedSpread, higherTimeframes
+    );
     if (!reclaimResult.ok) throw new Error(reclaimResult.reason);
     await env.TP_STATE.put(reclaimJournalKey, JSON.stringify(reclaimResult.state), { expirationTtl: 365 * 86400 });
     await writeKVCoalesced(env, reclaimStatusKey, {
       ok: true, mode: "SHADOW_ONLY", liveTrading: false, instrument: "XAUUSD",
       strategyVersion: reclaimResult.state.strategyVersion,
       created: reclaimResult.created, open: reclaimResult.open, total: reclaimResult.total,
+      sourceBars: { m1: closedM1.length, m5: m5Converted.bars.length, m15: m15Converted.bars.length },
       stats: reclaimResult.stats, lastEvaluation: reclaimResult.lastEvaluation || null,
       updatedAt: new Date().toISOString()
     }, 30 * 86400);
