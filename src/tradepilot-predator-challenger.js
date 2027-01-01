@@ -1,4 +1,5 @@
 const finite = Number.isFinite;
+const currentTime = bar => bar.ts + 60;
 
 const wait = (reason, features = {}) => Object.freeze({
   action: "WAIT",
@@ -66,6 +67,25 @@ function completedCandles(bars, minutes) {
     .map(({ lastTs, ...bar }) => bar);
 }
 
+function normalizeHigherTimeframeBars(bars, minutes) {
+  if (!Array.isArray(bars)) return [];
+  const step = minutes * 60;
+  const valid = bars.map(bar => ({
+    ts: Number(bar?.ts), o: Number(bar?.o), h: Number(bar?.h), l: Number(bar?.l), c: Number(bar?.c)
+  }));
+  let contiguous = [];
+  for (const bar of valid) {
+    if (!Object.values(bar).every(finite) || !Number.isInteger(bar.ts) || bar.ts % step !== 0 ||
+        bar.h < Math.max(bar.o, bar.c, bar.l) || bar.l > Math.min(bar.o, bar.c, bar.h)) {
+      contiguous = [];
+      continue;
+    }
+    if (contiguous.length && bar.ts !== contiguous.at(-1).ts + step) contiguous = [];
+    contiguous.push(bar);
+  }
+  return contiguous;
+}
+
 function bollinger(values, period = 20, deviations = 2) {
   if (values.length < period) return null;
   const sample = values.slice(-period);
@@ -80,9 +100,11 @@ function bollinger(values, period = 20, deviations = 2) {
  * M15 regime. Research/shadow only: thresholds are candidates, not calibrated
  * probabilities or live trade instructions.
  */
-export function buildPredatorMultiSetupSignal(bars = []) {
-  if (!Array.isArray(bars) || bars.length < 360) return wait("at_least_360_m1_bars_required");
-  const window = bars.slice(-360);
+export function buildPredatorMultiSetupSignal(bars = [], higherTimeframes = {}) {
+  // 200 M1 candles are enough for the longest M1 feature (EMA50/MACD warmup).
+  // M5 and M15 confirmations are fetched from their own deeper rolling windows.
+  if (!Array.isArray(bars) || bars.length < 200) return wait("at_least_200_m1_bars_required");
+  const window = bars.slice(-Math.min(360, bars.length));
   for (let i = 0; i < window.length; i += 1) {
     const bar = window[i];
     if (!bar || ![bar.ts, bar.o, bar.h, bar.l, bar.c].every(finite) ||
@@ -92,9 +114,17 @@ export function buildPredatorMultiSetupSignal(bars = []) {
     if (i > 0 && bar.ts - window[i - 1].ts !== 60) return wait("quote_gap_in_feature_window");
   }
 
-  const m5 = completedCandles(window, 5);
-  const m15 = completedCandles(window, 15);
+  const m5 = Array.isArray(higherTimeframes?.m5Bars)
+    ? normalizeHigherTimeframeBars(higherTimeframes.m5Bars, 5)
+    : completedCandles(window, 5);
+  const m15 = Array.isArray(higherTimeframes?.m15Bars)
+    ? normalizeHigherTimeframeBars(higherTimeframes.m15Bars, 15)
+    : completedCandles(window, 15);
   if (m5.length < 25 || m15.length < 21) return wait("higher_timeframe_warmup_incomplete");
+  const latestM1End = currentTime(window.at(-1));
+  if (m5.at(-1).ts + 300 > latestM1End || m15.at(-1).ts + 900 > latestM1End) {
+    return wait("higher_timeframe_candle_not_closed");
+  }
 
   const closes = window.map(bar => bar.c);
   const previousCloses = closes.slice(0, -1);
