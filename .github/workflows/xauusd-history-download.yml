@@ -7,6 +7,8 @@ on:
       - "scripts/download-xauusd-history.mjs"
       - "src/dukascopy-history.js"
       - "tests/dukascopy-history.test.mjs"
+      - "scripts/predator-historical-backtest.mjs"
+      - "tests/predator-historical-backtest.test.mjs"
       - ".github/workflows/xauusd-history-download.yml"
   workflow_dispatch:
     inputs:
@@ -56,11 +58,17 @@ jobs:
             --output "$RUNNER_TEMP/xauusd-m1-normalized.json" \
             --timeframe M1 \
             --instrument XAUUSD
-      - name: Upload historical dataset and manifest
+      - name: Run Predator historical backtest (TP +5 USD / SL -5 USD)
+        run: |
+          node scripts/predator-historical-backtest.mjs \
+            "data/dukascopy/xauusd-m1-${{ inputs.from_date || '2021-12-28' }}-${{ inputs.to_date || '2026-12-28' }}.json.gz" \
+            "$RUNNER_TEMP/predator-backtest.json"
+      - name: Upload historical dataset, manifest and Predator report
         uses: actions/upload-artifact@v4
         with:
           name: xauusd-m1-five-year-${{ github.run_id }}
           path: |
             data/dukascopy/xauusd-m1-${{ inputs.from_date || '2021-12-28' }}-${{ inputs.to_date || '2026-12-28' }}.json.gz
             data/dukascopy/xauusd-m1-${{ inputs.from_date || '2021-12-28' }}-${{ inputs.to_date || '2026-12-28' }}.manifest.json
+            $RUNNER_TEMP/predator-backtest.json
           retention-days: 30
