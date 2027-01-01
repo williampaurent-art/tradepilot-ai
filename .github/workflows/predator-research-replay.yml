@@ -1,0 +1,55 @@
+name: Predator historical replay (research only)
+# Research replay includes reward-risk sensitivity output.
+
+on:
+  push:
+    branches:
+      - research/predator-multistrategy-lab
+    paths:
+      - ".github/workflows/predator-research-replay.yml"
+      - "src/predator-multistrategy-lab.js"
+      - "research/run-predator-history.mjs"
+  pull_request:
+    branches:
+      - main
+    types: [opened, synchronize, reopened]
+    paths:
+      - ".github/workflows/predator-research-replay.yml"
+      - "src/predator-multistrategy-lab.js"
+      - "research/run-predator-history.mjs"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Download existing five-year history artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: xauusd-m1-five-year-52941173121
+          repository: williampaurent-art/tradepilot-ai
+          run-id: 52941173121
+          github-token: ${{ github.token }}
+          path: history
+      - name: Locate archive and run JavaScript laboratory directly
+        shell: bash
+        run: |
+          set -euo pipefail
+          ARCHIVE="$(find history -type f -name '*.json.gz' -print -quit)"
+          test -n "$ARCHIVE"
+          HISTORY_GZ="$ARCHIVE" REPORT_JSON=predator-history-report.json node research/run-predator-history.mjs
+      - name: Upload direct Node report
+        uses: actions/upload-artifact@v4
+        with:
+          name: predator-direct-node-replay
+          path: predator-history-report.json
+          if-no-files-found: error
