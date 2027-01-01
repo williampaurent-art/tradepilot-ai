@@ -40,7 +40,8 @@ test("forward journal rejects mixed setup-family signals", () => {
 });
 
 test("forward journal refuses short or malformed history", () => {
-  assert.equal(advancePredatorPullbackReclaimJournal({}, candles(250)).reason, "insufficient_closed_m1_history");
+  assert.equal(advancePredatorPullbackReclaimJournal({}, candles(200)).reason, "insufficient_closed_m1_history");
+  assert.equal(advancePredatorPullbackReclaimJournal({}, candles(201), Date.now(), reclaim, 0.22).ok, true);
   const broken = candles();
   broken[200].ts += 1;
   assert.equal(advancePredatorPullbackReclaimJournal({}, broken).reason, "invalid_or_unsorted_m1_history");

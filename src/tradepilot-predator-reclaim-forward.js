@@ -14,9 +14,12 @@ const STRATEGY_VERSION = "predator-pullback-reclaim-forward-v1";
  * synthetic Bid OHLC and executable-side BUY entry/exit. Never sends alerts.
  */
 export function advancePredatorPullbackReclaimJournal(
-  state = {}, bars = [], now = Date.now(), signalBuilder = buildPredatorMultiSetupSignal, spread = 0.22
+  state = {}, bars = [], now = Date.now(), signalBuilder = buildPredatorMultiSetupSignal, spread = 0.22,
+  higherTimeframes = {}
 ) {
-  if (!Array.isArray(bars) || bars.length < 360) {
+  // 300 M1 candles are enough for the 240-bar virtual trade horizon; the
+  // feature engine uses 200 M1 candles plus separately fetched M5/M15 history.
+  if (!Array.isArray(bars) || bars.length < 201) {
     return Object.freeze({ ok: false, reason: "insufficient_closed_m1_history" });
   }
   if (!finite(spread) || spread < 0) return Object.freeze({ ok: false, reason: "invalid_spread" });
@@ -65,9 +68,9 @@ export function advancePredatorPullbackReclaimJournal(
     if (signalBar.ts % 300 !== 240 || nextBar.ts !== signalBar.ts + 60) continue;
     if (records.some(item => item.status === "OPEN")) continue;
     if (records.some(item => item.signalTs === signalBar.ts)) continue;
-    if (i < 359) continue;
+    if (i < 199) continue;
 
-    const signal = signalBuilder(normalized.slice(i - 359, i + 1));
+    const signal = signalBuilder(normalized.slice(i - 199, i + 1), higherTimeframes);
     lastEvaluation = Object.freeze({
       signalTs: signalBar.ts,
       action: signal?.action || "WAIT",

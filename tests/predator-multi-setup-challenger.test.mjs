@@ -61,3 +61,32 @@ test("historical report exposes daily opportunity frequency and setup diagnostic
   assert.deepEqual(report.bySetup, {});
   assert.equal(report.tradeLog.length, report.all.trades);
 });
+
+test("live challenger accepts 200 M1 bars with independently fetched closed M5 and M15 context", () => {
+  const m1 = candles(200);
+  const m1End = m1.at(-1).ts + 60;
+  const makeHigher = (count, seconds, lastOpen) => {
+    const rows = [];
+    let price = 2000;
+    for (let i = 0; i < count; i += 1) {
+      const close = price + (i % 2 ? 0.02 : -0.02);
+      rows.push({
+        ts: lastOpen - (count - 1 - i) * seconds,
+        o: price, h: Math.max(price, close) + 0.1,
+        l: Math.min(price, close) - 0.1, c: close
+      });
+      price = close;
+    }
+    return rows;
+  };
+  const m5LastOpen = Math.floor(m1End / 300) * 300 - 300;
+  const m15LastOpen = Math.floor(m1End / 900) * 900 - 900;
+  const signal = buildPredatorMultiSetupSignal(m1, {
+    m5Bars: makeHigher(30, 300, m5LastOpen),
+    m15Bars: makeHigher(25, 900, m15LastOpen)
+  });
+  assert.equal(signal.status, "SHADOW_ONLY");
+  assert.notEqual(signal.reason, "at_least_200_m1_bars_required");
+  assert.notEqual(signal.reason, "higher_timeframe_warmup_incomplete");
+  assert.equal(signal.action, "WAIT");
+});
