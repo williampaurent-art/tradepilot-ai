@@ -133,10 +133,11 @@ export function runPredatorHistoricalBacktest(rows, options = {}) {
 async function main() {
   const input = process.argv[2];
   const output = process.argv[3] || "artifacts/predator-backtest.json";
+  const strategy = process.argv[4] || "absorption";
   if (!input) throw new Error("Usage: node scripts/predator-historical-backtest.mjs <xauusd-m1.json.gz> [report.json]");
   const compressed = await readFile(input);
   const rows = JSON.parse(gunzipSync(compressed).toString("utf8"));
-  const report = runPredatorHistoricalBacktest(rows);
+  const report = runPredatorHistoricalBacktest(rows, { strategy });
   await mkdir(output.slice(0, output.lastIndexOf("/")) || ".", { recursive: true });
   await writeFile(output, JSON.stringify(report, null, 2) + "\n");
   console.log(JSON.stringify({ output, data: report.data, all: report.all, train: report.train, outOfSample: report.outOfSample, byDirection: report.byDirection }, null, 2));
