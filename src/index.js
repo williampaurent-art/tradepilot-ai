@@ -24,6 +24,7 @@ import { createMovementStudy, updateMovementStudies, summarizeMovementStudies } 
 import { consumeWorkspaceRateLimitNative } from "./workspace-rate-limit.js";
 import { writeKVCoalesced } from "./kv-write-coalescer.js";
 import { advancePredatorShadowJournal, convertMidCandlesToSyntheticBid } from "./tradepilot-predator-shadow-journal.js";
+import { buildPredatorTelegramContext, formatPredatorTelegramContext } from "./predator-telegram-context.js";
 import { CRYPTO_INTERVALS } from "./crypto-intervals.js";
 import { getFalseBreakoutEntryBlock } from "./market-phase-entry-gate.js";
 import { getReversalConflictBlock } from "./reversal-conflict-gate.js";
@@ -2467,6 +2468,7 @@ function buildAlertMessage(signal) {
     triggerWarning,
     calendarWarning,
     ...reasons,
+    ...(signal.predatorContext ? formatPredatorTelegramContext(signal.predatorContext) : []),
     "📡 Source de cotation : BiQuote.",
     "Aucun ordre réel exécuté."
   ].filter(Boolean).join("\n");
@@ -3995,6 +3997,12 @@ async function scheduledCheck(env, ctx) {
 
       return signal;
     }
+
+    // Add Predator's latest shadow observation to the confirmed signal message.
+    // Shadow output is informational only: it never upgrades, downgrades, or creates an entry.
+    let predatorShadowStatus = null;
+    try { predatorShadowStatus = JSON.parse(await readKV(env, "predator_forward_shadow_status") || "null"); } catch {}
+    signal.predatorContext = buildPredatorTelegramContext(predatorShadowStatus, signal, Date.now());
 
     const telegramResult = await sendTelegram(env, buildAlertMessage(signal));
     signal.telegramDelivery = telegramResult.delivery;
