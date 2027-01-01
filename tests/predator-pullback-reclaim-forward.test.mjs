@@ -4,7 +4,7 @@ import { advancePredatorPullbackReclaimJournal } from "../src/tradepilot-predato
 
 function candles(count = 400) {
   const result = [];
-  const start = 1_700_000_060; // UTC timestamp aligned so index 398 is an M5 close.
+  const start = 1_700_000_160; // UTC timestamp aligned so index 398 is an M5 close.
   let price = 2000;
   for (let i = 0; i < count; i += 1) {
     const ts = start + i * 60;
