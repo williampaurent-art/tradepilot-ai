@@ -60,17 +60,19 @@ jobs:
             --output "$RUNNER_TEMP/xauusd-m1-normalized.json" \
             --timeframe M1 \
             --instrument XAUUSD
-      - name: Run Predator historical backtest (TP +5 USD / SL -5 USD)
+      - name: Run legacy and multi-setup Predator backtests (TP +5 USD / SL -5 USD)
         run: |
-          node scripts/predator-historical-backtest.mjs \
-            "data/dukascopy/xauusd-m1-${{ inputs.from_date || '2026-10-01' }}-${{ inputs.to_date || '2027-01-01' }}.json.gz" \
-            "$RUNNER_TEMP/predator-backtest.json"
-      - name: Upload historical dataset, manifest and Predator report
+          mkdir -p artifacts
+          INPUT="data/dukascopy/xauusd-m1-${{ inputs.from_date || '2026-10-01' }}-${{ inputs.to_date || '2027-01-01' }}.json.gz"
+          node scripts/predator-historical-backtest.mjs "$INPUT" "artifacts/predator-absorption.json" absorption
+          node scripts/predator-historical-backtest.mjs "$INPUT" "artifacts/predator-challenger.json" challenger
+      - name: Upload historical dataset, manifest and both Predator reports
         uses: actions/upload-artifact@v4
         with:
           name: xauusd-m1-three-month-${{ github.run_id }}
           path: |
             data/dukascopy/xauusd-m1-${{ inputs.from_date || '2026-10-01' }}-${{ inputs.to_date || '2027-01-01' }}.json.gz
             data/dukascopy/xauusd-m1-${{ inputs.from_date || '2026-10-01' }}-${{ inputs.to_date || '2027-01-01' }}.manifest.json
-            $RUNNER_TEMP/predator-backtest.json
+            artifacts/predator-absorption.json
+            artifacts/predator-challenger.json
           retention-days: 30
