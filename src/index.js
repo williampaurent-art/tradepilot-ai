@@ -2441,6 +2441,40 @@ async function sendTelegram(env, textMessage) {
   };
 }
 
+// Read-only bridge: Predator shadow output enriches a confirmed alert but never creates an entry.
+function buildPredatorTelegramContext(shadowStatus, signal, now = Date.now()) {
+  const evaluation = shadowStatus?.lastEvaluation;
+  const signalTs = Number(evaluation?.signalTs);
+  const completedAt = (signalTs + 60) * 1000;
+  if (shadowStatus?.ok !== true || shadowStatus?.mode !== "SHADOW_ONLY" ||
+      !Number.isFinite(signalTs) || !Number.isFinite(completedAt) ||
+      completedAt > now + 30_000 || now - completedAt > 6 * 60_000) {
+    return { status: "UNAVAILABLE", direction: "WAIT", alignment: "NOT_CHECKED" };
+  }
+  const direction = ["BUY", "SELL"].includes(evaluation.action) ? evaluation.action : "WAIT";
+  const mainDirection = signal?.signal === "ACHAT" ? "BUY" : signal?.signal === "VENTE" ? "SELL" : "WAIT";
+  const alignment = direction === "WAIT" ? "NO_SETUP"
+    : mainDirection === "WAIT" ? "MAIN_WAIT"
+      : direction === mainDirection ? "CONCORDANT" : "DIVERGENT";
+  return { status: "FRESH_SHADOW_OBSERVATION", direction, alignment };
+}
+
+function formatPredatorTelegramContext(context) {
+  if (!context || context.status !== "FRESH_SHADOW_OBSERVATION") {
+    return ["🧪 Predator LAB : observation indisponible / périmée — aucune confirmation ajoutée."];
+  }
+  const direction = context.direction === "BUY" ? "ACHAT" : context.direction === "SELL" ? "VENTE" : "ATTENTE";
+  const alignment = context.alignment === "CONCORDANT" ? "concorde avec le moteur principal"
+    : context.alignment === "DIVERGENT" ? "DIVERGENCE avec le moteur principal"
+      : context.alignment === "MAIN_WAIT" ? "moteur principal en attente"
+        : "aucune configuration Predator";
+  return [
+    "🧪 Predator LAB (simulation) : " + direction,
+    "Lecture croisée : " + alignment,
+    "⚠️ Recherche expérimentale uniquement — ne constitue pas un signal d'entrée."
+  ];
+}
+
 function buildAlertMessage(signal) {
   const action = signal.signal === "ACHAT" ? "ACHAT" : "VENTE";
   const entrySide = signal.signal === "ACHAT" ? "ASK" : "BID";
@@ -2467,6 +2501,7 @@ function buildAlertMessage(signal) {
     triggerWarning,
     calendarWarning,
     ...reasons,
+    ...(signal.predatorContext ? formatPredatorTelegramContext(signal.predatorContext) : []),
     "📡 Source de cotation : BiQuote.",
     "Aucun ordre réel exécuté."
   ].filter(Boolean).join("\n");
@@ -3995,6 +4030,12 @@ async function scheduledCheck(env, ctx) {
 
       return signal;
     }
+
+    // Add Predator's latest shadow observation to the confirmed signal message.
+    // Shadow output is informational only: it never upgrades, downgrades, or creates an entry.
+    let predatorShadowStatus = null;
+    try { predatorShadowStatus = JSON.parse(await readKV(env, "predator_forward_shadow_status") || "null"); } catch {}
+    signal.predatorContext = buildPredatorTelegramContext(predatorShadowStatus, signal, Date.now());
 
     const telegramResult = await sendTelegram(env, buildAlertMessage(signal));
     signal.telegramDelivery = telegramResult.delivery;
