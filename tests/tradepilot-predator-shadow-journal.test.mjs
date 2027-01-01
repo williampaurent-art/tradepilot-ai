@@ -28,10 +28,10 @@ function motifBars() {
 test("converts BiQuote Mid OHLC into synthetic Bid using half the fixed spread", () => {
   const result = convertMidCandlesToSyntheticBid([{
     time: 1_699_974_240_000, open: 2000, high: 2002, low: 1998, close: 2001
-  }], 0.2);
+  }], 0.22);
   assert.equal(result.ok, true);
   assert.deepEqual(result.bars[0], {
-    ts: 1_699_974_240, o: 1999.9, h: 2001.9, l: 1997.9, c: 2000.9
+    ts: 1_699_974_240, o: 1999.89, h: 2001.89, l: 1997.89, c: 2000.89
   });
 });
 
@@ -39,7 +39,7 @@ test("excludes BiQuote backfilled candles from synthetic Bid conversion", () => 
   const result = convertMidCandlesToSyntheticBid([
     { time: 1_699_974_240_000, open: 2000, high: 2002, low: 1998, close: 2001 },
     { time: 1_699_974_300_000, open: 2001, high: 2003, low: 2000, close: 2002, backfilled: true }
-  ], 0.2);
+  ], 0.22);
   assert.equal(result.ok, true);
   assert.equal(result.bars.length, 1);
   assert.equal(result.bars[0].ts, 1_699_974_240);
@@ -64,7 +64,7 @@ test("does not use future candles to close a position before later signals", () 
   bars[210] = { ...bars[210], h: 1006 };
   const initial = createPredatorShadowObservation({
     signal: { action: "BUY", status: "SHADOW_ONLY" },
-    signalBar: bars[189], nextBar: bars[190], spread: 0.2
+    signalBar: bars[189], nextBar: bars[190], spread: 0.22
   });
   assert.equal(initial.ok, true);
   const result = advancePredatorShadowJournal(
@@ -88,7 +88,7 @@ test("does not use future candles to close a position before they arrive", () =>
   bars[210] = { ...bars[210], h: 1006 };
   const initial = createPredatorShadowObservation({
     signal: { action: "BUY", status: "SHADOW_ONLY" },
-    signalBar: bars[189], nextBar: bars[190], spread: 0.2
+    signalBar: bars[189], nextBar: bars[190], spread: 0.22
   });
   assert.equal(initial.ok, true);
   const state = { lastProcessedTs: priorSignalTs, records: [initial.observation] };
@@ -134,7 +134,7 @@ test("exposes the latest WAIT reason and measured features without creating an o
   const bars = motifBars();
   const result = advancePredatorShadowJournal({}, bars, Date.now(), () => ({
     action: "WAIT", status: "SHADOW_ONLY", reason: "no_volatility_exhaustion_match",
-    features: { atr14_over_atr50: 1.1, rsi14: 52, close_location: 0.7, utc_hour: 15, return_15_atr: 0.2 }
+    features: { atr14_over_atr50: 1.1, rsi14: 52, close_location: 0.7, utc_hour: 15, return_15_atr: 0.22 }
   }));
   assert.equal(result.ok, true);
   assert.equal(result.created, 0);

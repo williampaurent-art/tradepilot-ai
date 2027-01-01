@@ -10,7 +10,7 @@ const fail = (reason) => Object.freeze({ ok: false, reason });
  * and its immediately following M1 execution candle. Research only.
  */
 export function createPredatorShadowObservation({
-  signal, signalBar, nextBar, spread = 0.2, strategyVersion = "absorption-v1",
+  signal, signalBar, nextBar, spread = 0.22, strategyVersion = "absorption-v1",
   tpDistance = 5, slDistance = 5, maxHoldBars = 240
 } = {}) {
   if (!signal || !["BUY", "SELL"].includes(signal.action) || signal.status !== "SHADOW_ONLY") {

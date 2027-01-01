@@ -11,7 +11,7 @@ const MAX_RECORDS = 500;
  * Convert BiQuote Mid OHLC bars into synthetic Bid OHLC using a fixed spread.
  * Entry Ask is then reconstructed by adding the full spread to Bid open.
  */
-export function convertMidCandlesToSyntheticBid(bars = [], spread = 0.2) {
+export function convertMidCandlesToSyntheticBid(bars = [], spread = 0.22) {
   if (!Array.isArray(bars) || !Number.isFinite(spread) || spread < 0) {
     return Object.freeze({ ok: false, reason: "invalid_mid_candle_input" });
   }
@@ -39,7 +39,7 @@ export function convertMidCandlesToSyntheticBid(bars = [], spread = 0.2) {
  * Advance a frozen, forward-only shadow journal using closed contiguous M1 bars.
  * Bars use Unix seconds and Bid OHLC. No network, alerts, or order execution.
  */
-export function advancePredatorShadowJournal(state = {}, bars = [], now = Date.now(), signalBuilder = buildAbsorptionSimilaritySignal, spread = 0.2) {
+export function advancePredatorShadowJournal(state = {}, bars = [], now = Date.now(), signalBuilder = buildAbsorptionSimilaritySignal, spread = 0.22) {
   if (!Array.isArray(bars) || bars.length < 200) {
     return Object.freeze({ ok: false, reason: "insufficient_closed_m1_history" });
   }
