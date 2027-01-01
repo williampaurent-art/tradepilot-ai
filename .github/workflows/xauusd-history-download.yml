@@ -1,4 +1,4 @@
-name: XAUUSD five-year M1 historical data
+name: XAUUSD three-month M1 Predator screening
 
 on:
   push:
@@ -15,11 +15,11 @@ on:
       from_date:
         description: "Start date inclusive (UTC, YYYY-MM-DD)"
         required: true
-        default: "2021-12-28"
+        default: "2026-10-01"
       to_date:
         description: "End date exclusive (UTC, YYYY-MM-DD)"
         required: true
-        default: "2026-12-28"
+        default: "2027-01-01"
 
 permissions:
   contents: read
@@ -27,7 +27,7 @@ permissions:
 jobs:
   download:
     runs-on: ubuntu-latest
-    timeout-minutes: 360
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -42,10 +42,10 @@ jobs:
             ${{ runner.os }}-dukascopy-xauusd-m1-
       - name: Install pinned historical data client
         run: npm install --no-save --no-package-lock dukascopy-node@1.52.0
-      - name: Download and pair five years of Bid/Ask M1 candles
+      - name: Download and pair three months of Bid/Ask M1 candles
         env:
-          FROM_DATE: ${{ inputs.from_date || '2021-12-28' }}
-          TO_DATE: ${{ inputs.to_date || '2026-12-28' }}
+          FROM_DATE: ${{ inputs.from_date || '2026-10-01' }}
+          TO_DATE: ${{ inputs.to_date || '2027-01-01' }}
         run: |
           node scripts/download-xauusd-history.mjs \
             --from "$FROM_DATE" \
@@ -54,21 +54,21 @@ jobs:
       - name: Validate final archive with TradePilot importer
         run: |
           node scripts/import-ev-history.mjs \
-            --input "data/dukascopy/xauusd-m1-${{ inputs.from_date || '2021-12-28' }}-${{ inputs.to_date || '2026-12-28' }}.json.gz" \
+            --input "data/dukascopy/xauusd-m1-${{ inputs.from_date || '2026-10-01' }}-${{ inputs.to_date || '2027-01-01' }}.json.gz" \
             --output "$RUNNER_TEMP/xauusd-m1-normalized.json" \
             --timeframe M1 \
             --instrument XAUUSD
       - name: Run Predator historical backtest (TP +5 USD / SL -5 USD)
         run: |
           node scripts/predator-historical-backtest.mjs \
-            "data/dukascopy/xauusd-m1-${{ inputs.from_date || '2021-12-28' }}-${{ inputs.to_date || '2026-12-28' }}.json.gz" \
+            "data/dukascopy/xauusd-m1-${{ inputs.from_date || '2026-10-01' }}-${{ inputs.to_date || '2027-01-01' }}.json.gz" \
             "$RUNNER_TEMP/predator-backtest.json"
       - name: Upload historical dataset, manifest and Predator report
         uses: actions/upload-artifact@v4
         with:
-          name: xauusd-m1-five-year-${{ github.run_id }}
+          name: xauusd-m1-three-month-${{ github.run_id }}
           path: |
-            data/dukascopy/xauusd-m1-${{ inputs.from_date || '2021-12-28' }}-${{ inputs.to_date || '2026-12-28' }}.json.gz
-            data/dukascopy/xauusd-m1-${{ inputs.from_date || '2021-12-28' }}-${{ inputs.to_date || '2026-12-28' }}.manifest.json
+            data/dukascopy/xauusd-m1-${{ inputs.from_date || '2026-10-01' }}-${{ inputs.to_date || '2027-01-01' }}.json.gz
+            data/dukascopy/xauusd-m1-${{ inputs.from_date || '2026-10-01' }}-${{ inputs.to_date || '2027-01-01' }}.manifest.json
             $RUNNER_TEMP/predator-backtest.json
           retention-days: 30
