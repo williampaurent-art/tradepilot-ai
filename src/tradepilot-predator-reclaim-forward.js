@@ -19,7 +19,7 @@ export function advancePredatorPullbackReclaimJournal(
 ) {
   // 300 M1 candles are enough for the 240-bar virtual trade horizon; the
   // feature engine uses 200 M1 candles plus separately fetched M5/M15 history.
-  if (!Array.isArray(bars) || bars.length < 200) {
+  if (!Array.isArray(bars) || bars.length < 201) {
     return Object.freeze({ ok: false, reason: "insufficient_closed_m1_history" });
   }
   if (!finite(spread) || spread < 0) return Object.freeze({ ok: false, reason: "invalid_spread" });
