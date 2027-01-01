@@ -6,25 +6,29 @@
 import { readFile, writeFile, mkdir } from "node:fs/promises";
 import { gunzipSync } from "node:zlib";
 import { buildAbsorptionSimilaritySignal } from "../src/tradepilot-absorption-similarity.js";
+import { buildPredatorMultiSetupSignal } from "../src/tradepilot-predator-challenger.js";
 import { validateDukascopyEvRows } from "../src/dukascopy-history.js";
 
-const DEFAULTS = Object.freeze({ tp: 5, sl: 5, maxHoldBars: 240, referenceSpread: 0.22, trainFraction: 0.7 });
+const DEFAULTS = Object.freeze({ tp: 5, sl: 5, maxHoldBars: 240, referenceSpread: 0.22, trainFraction: 0.7, strategy: "absorption" });
 
 export function runPredatorHistoricalBacktest(rows, options = {}) {
   const cfg = { ...DEFAULTS, ...options };
   validateDukascopyEvRows(rows);
   if (!(cfg.tp > 0 && cfg.sl > 0) || !Number.isInteger(cfg.maxHoldBars) || cfg.maxHoldBars < 1 ||
-      !(cfg.trainFraction > 0.5 && cfg.trainFraction < 1)) throw new Error("Invalid Predator backtest parameters.");
+      !(cfg.trainFraction > 0.5 && cfg.trainFraction < 1) || !["absorption", "challenger"].includes(cfg.strategy)) throw new Error("Invalid Predator backtest parameters.");
   const trades = [];
   let activeUntil = -1;
   let gapWindows = 0;
-  for (let i = 199; i < rows.length - 1; i++) {
-    if (i <= activeUntil || rows[i].ts % 300 !== 240) continue;
-    const window = rows.slice(i - 199, i + 1);
+  const minimumBars = cfg.strategy === "challenger" ? 360 : 200;
+  for (let i = minimumBars - 1; i < rows.length - 1; i++) {
+    if (i <= activeUntil || (cfg.strategy === "absorption" && rows[i].ts % 300 !== 240)) continue;
+    const window = rows.slice(i - minimumBars + 1, i + 1);
     // Do not allow the classifier to bridge missing minutes.
     if (window.some((bar, k) => k > 0 && bar.ts !== window[k - 1].ts + 60)) { gapWindows++; continue; }
     const bidBars = window.map(r => ({ ts:r.ts, o:r.o, h:r.h, l:r.l, c:r.c }));
-    const signal = buildAbsorptionSimilaritySignal(bidBars);
+    const signal = cfg.strategy === "challenger"
+      ? buildPredatorMultiSetupSignal(bidBars)
+      : buildAbsorptionSimilaritySignal(bidBars);
     if (!["BUY", "SELL"].includes(signal.action) || signal.status !== "SHADOW_ONLY") continue;
     const direction = signal.action;
     const entryIndex = i + 1;
@@ -58,7 +62,7 @@ export function runPredatorHistoricalBacktest(rows, options = {}) {
     }
     const pnl = direction === "BUY" ? exit - entry : entry - exit;
     trades.push({
-      strategyVersion: "absorption-bidirectional-v2",
+      strategyVersion: signal.strategyVersion ?? "absorption-bidirectional-v2",
       direction, signalTs: rows[i].ts, entryTs: entryBar.ts,
       entry, tp, sl, exitTs: rows[exitIndex].ts, exit,
       outcome, pnl: Number(pnl.toFixed(5)),

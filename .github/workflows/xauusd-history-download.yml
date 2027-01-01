@@ -6,9 +6,11 @@ on:
     paths:
       - "scripts/download-xauusd-history.mjs"
       - "src/dukascopy-history.js"
+      - "src/tradepilot-predator-challenger.js"
       - "tests/dukascopy-history.test.mjs"
       - "scripts/predator-historical-backtest.mjs"
       - "tests/predator-historical-backtest.test.mjs"
+      - "tests/predator-multi-setup-challenger.test.mjs"
       - ".github/workflows/xauusd-history-download.yml"
   workflow_dispatch:
     inputs:
